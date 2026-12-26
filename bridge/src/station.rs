@@ -70,7 +70,7 @@ pub struct Files {
 impl Files {
     pub fn open(p4k: &Path) -> Result<Files> {
         let index = crate::p4k::index(p4k, |n| {
-            n.starts_with("data/objectcontainers/pu/") && n.ends_with(".socpak") || n.starts_with("data/objects/") && !["spaceships/", "characters/", "vehicles/", "animals/", "fps_weapons/", "planet/"].iter().any(|w| n[13..].starts_with(w)) && (n.ends_with(".cgf") || n.ends_with(".cgfm") || n.ends_with(".cga") || n.ends_with(".cgam"))
+            n.starts_with("data/objectcontainers/pu/") && n.ends_with(".socpak") || n.starts_with("data/objects/") && (n[13..].starts_with("spaceships/derelicts/") || !["spaceships/", "characters/", "vehicles/", "animals/", "fps_weapons/", "planet/"].iter().any(|w| n[13..].starts_with(w))) && (n.ends_with(".cgf") || n.ends_with(".cgfm") || n.ends_with(".cga") || n.ends_with(".cgam"))
         })?;
         Ok(Files { p4k: p4k.to_path_buf(), index })
     }
@@ -286,7 +286,7 @@ pub fn list(f: &Files) -> Vec<Place> {
 /// Pieces of a station you don't see from outside, or that aren't part of it.
 fn inside(path: &str) -> bool {
     let p = path.split("objectcontainers/").nth(1).unwrap_or(path);
-    ["/int/", "_int_", "/rooms/", "interior", "/shop", "/setup/", "elev", "/hab/", "visarea", "/props/", "lightgroup", "/medical", "transit", "/flair", "wpn_pltfrm", "secdock", "gascloud", "spawncloset"].iter().any(|w| p.contains(w))
+    ["/int/", "_int_", "/reststop_entry/", "/reststop_habs/", "/reststop_comm/", "/reststop_refin/", "/reststop_cargo/", "/reststop_opendungeon/", "/reststop_int/", "/rooms/", "interior", "/shop", "/setup/", "elev", "/hab/", "visarea", "/props/", "lightgroup", "/medical", "transit", "/flair", "wpn_pltfrm", "secdock", "gascloud", "spawncloset"].iter().any(|w| p.contains(w))
 }
 fn is_rock(model: &str) -> bool {
     model.contains("/asteroid") || model.contains("rockcover")
