@@ -268,7 +268,8 @@ pub fn list(f: &Files) -> Vec<Place> {
         for c in children(&pak, &path) {
             if is_station(&c.path) {
                 if !c.record.is_empty() && f.index.contains_key(&c.path) {
-                    out.push(Place { record: c.record, path: c.path });
+                    // (Written byte-swapped here, as contract ids are in the log.)
+                    out.push(Place { record: crate::gamedata::contract_key(&c.record), path: c.path });
                 }
             } else if depth < 4 && c.path.contains("/pu/system/") && !["/outpost/", "/derelict/", "gascloud", "childcloud", "/cave"].iter().any(|w| c.path.contains(w)) {
                 todo.push((c.path, depth + 1));
