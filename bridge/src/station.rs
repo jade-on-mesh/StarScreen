@@ -168,9 +168,9 @@ fn brushes(soc: &[u8]) -> Vec<Brush> {
         let mut p = 8 + n * 256;
         p += 4 + 256 * (u16_at(b, p) as usize + u16_at(b, p + 2) as usize) + 32;
         let is_brush = |p: usize| {
-            u32_at(b, p) == 1 && u32_at(b, p + 52) == 0 && (0..3).all(|k| {
+            u32_at(b, p) == 1 && (u16_at(b, p + 60) as usize) < n && (0..3).all(|k| {
                 let (lo, hi) = (f64_at(b, p + 4 + k * 8), f64_at(b, p + 28 + k * 8));
-                lo <= hi && lo.abs() < 1e7 && hi.abs() < 1e7
+                lo <= hi && lo.abs() < 1e7 && hi.abs() < 1e7 && (0..12).all(|i| f64_at(b, p + 64 + i * 8).abs() < 1e7)
             })
         };
         while p + 208 <= b.len() {
