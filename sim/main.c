@@ -931,8 +931,8 @@ int main(int argc, char **argv) {
                 for (int k = 0; k < 3; k++) { s_now += 20; lv_indev_read(tp); lv_timer_handler(); }
                 s_ptr_down = 0;
                 for (int k = 0; k < 3; k++) { s_now += 20; lv_indev_read(tp); lv_timer_handler(); }
-                settle(tn + 1 < taps ? 4 : taps > 1 ? 30 : 4);
-                apply_sets(keep, 1, 0); vmfd_core_tick(); lv_timer_handler();
+                static const char *up[] = {"0x0200=f:11"};   // keeps the link up
+                for (int q = 0; q < (tn + 1 < taps || taps == 1 ? 1 : 10); q++) { apply_sets(up, 1, 0); settle(4); }
                 }
             }
             snprintf(path, sizeof path, "%s/%s%s_%s.ppm", out, prefix, strcmp(theme, "auto") ? vmfd_theme_code(ti) : "AUTO", gauge ? "GAUGE" : panel ? "PANEL" : pi >= 0 ? vmfd_ui_page_name(pi) : "CURRENT");

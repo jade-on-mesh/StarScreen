@@ -476,7 +476,7 @@ pub fn build(f: &Files, path: &str, key: &str) -> Result<Station> {
     let mut best: Option<Station> = None;
     // Some stations trail long bare arms and arcs: with too little to see, a closer look.
     for trim in [0.05, 0.13, 0.22, CLOSE] {
-        let s = frame(&parts, &mut models, trim, path, key)?;
+        let Ok(s) = frame(&parts, &mut models, trim, path, key) else { continue };
         let enough = s.lines.len() / REC >= 2500;
         if best.as_ref().is_none_or(|b| s.lines.len() > b.lines.len()) {
             best = Some(s);
@@ -504,6 +504,13 @@ fn frame(parts: &Parts, models: &mut Models, trim: f64, path: &str, key: &str) -
         let share = b.size / room;
         let lod = if *rock { 4 } else if share > 0.3 { 1 } else if share > 0.06 { 2 } else if share > 0.02 { 3 } else { 4 };
         let m = models.get(&b.model, lod);
+        #[cfg(test)]
+        if m.is_empty() && std::env::var("WHY").is_ok() {
+            let raw = models.f.get(&b.model);
+            let (st, ext) = b.model.rsplit_once('.').unwrap_or_default();
+            let m = models.f.get(&format!("{st}.{ext}m"));
+            println!("EMPTY {:.0} m {} in index {} raw {:?} m {:?} mesh {:?}", b.size, b.model, models.f.index.contains_key(&b.model), raw.as_ref().map(Vec::len), m.as_ref().map(Vec::len), m.or(raw).map(|x| crate::scfiles::mesh(&x).map(|m| m.tri.len()).map_err(|e| e.to_string())));
+        }
         if metres.len() + m.len() > MAX_TRIS {
             continue;
         }
@@ -791,6 +798,7 @@ mod tests {
         }
         let mut paths: Vec<&String> = f.index.keys().filter(|k| k.ends_with(&format!("/{want}.socpak"))).collect();
         paths.sort();
+        println!("{paths:?}");
         let s = build(&f, paths[0], "k").unwrap();
         let (l1, l2) = crate::hololines::levels(&s.lines);
         println!("{} lines ({l1}, {l2}) {} pads {:.0} m {:?}", s.lines.len() / REC, s.pads.len(), s.size_m, t.elapsed());
