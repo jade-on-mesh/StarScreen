@@ -19,7 +19,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, Mutex};
 
 const VERSION: u32 = 1;
 pub const PAD: usize = 5;
@@ -70,7 +70,7 @@ pub struct Files {
 impl Files {
     pub fn open(p4k: &Path) -> Result<Files> {
         let index = crate::p4k::index(p4k, |n| {
-            n.starts_with("data/objectcontainers/pu/") && n.ends_with(".socpak") || n.starts_with("data/objects/") && (n.ends_with(".cgf") || n.ends_with(".cgfm") || n.ends_with(".cga") || n.ends_with(".cgam"))
+            n.starts_with("data/objectcontainers/pu/") && n.ends_with(".socpak") || n.starts_with("data/objects/") && !["spaceships/", "characters/", "vehicles/", "animals/", "fps_weapons/", "planet/"].iter().any(|w| n[13..].starts_with(w)) && (n.ends_with(".cgf") || n.ends_with(".cgfm") || n.ends_with(".cga") || n.ends_with(".cgam"))
         })?;
         Ok(Files { p4k: p4k.to_path_buf(), index })
     }
@@ -589,9 +589,170 @@ pub fn picture(s: &Station, rev: i32) -> PlanetTex {
     PlanetTex { kind: 9, rev, w: n as u16, h: REC as u16, lat0: s.unit_m, lon0: s.size_m, dlat: pads.len() as f32, dlon: LAYOUT, px: Arc::new(px) }
 }
 
+// ---------------------------------------------------------------- the one to show
+
+/// Where the player is or is going, as the game names it: record names and display names.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Ask {
+    pub ids: Vec<String>,
+    pub names: Vec<String>,
+}
+
+/// The station's name and its picture.
+type Shown = Arc<Mutex<Option<(String, Arc<PlanetTex>)>>>;
+
+pub struct Service {
+    tx: std::sync::mpsc::Sender<Ask>,
+    pub shown: Shown,
+    asked: Ask,
+}
+
+/// "StarMapObject.Stanton4_Tressler" -> "stanton4tressler".
+fn plain(s: &str) -> String {
+    s.rsplit('.').next().unwrap_or(s).chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// Which of the stations is meant, and what the game calls it.
+fn pick<'a>(ask: &Ask, all: &'a [Place], names: &HashMap<String, (String, String)>) -> Option<(&'a Place, String)> {
+    let ids: Vec<String> = ask.ids.iter().map(|i| plain(i)).filter(|i| !i.is_empty()).collect();
+    let said: Vec<String> = ask.names.iter().map(|n| plain(n)).filter(|n| !n.is_empty()).collect();
+    let find = |by: &dyn Fn(&(String, String)) -> bool| all.iter().find_map(|p| names.get(&p.record).filter(|n| by(n)).map(|n| (p, n.1.clone())));
+    find(&|n| ids.contains(&plain(&n.0))).or_else(|| find(&|n| said.contains(&plain(&n.1))))
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Index {
+    version: u32,
+    key: String,
+    places: Vec<Place>,
+}
+
+fn read<T: serde::de::DeserializeOwned>(p: &Path) -> Option<T> {
+    serde_json::from_slice(&std::fs::read(p).ok()?).ok()
+}
+fn write<T: Serialize>(p: &Path, v: &T) {
+    if let Some(d) = p.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    if let Ok(b) = serde_json::to_vec(v) {
+        let _ = std::fs::write(p, b);
+    }
+}
+
+/// Finds and, the first time, builds the station asked for. None: it isn't one.
+fn fetch(dir: &Path, p4k: &Path, names: &HashMap<String, (String, String)>, ask: &Ask) -> Result<Option<(String, Station)>> {
+    let key = format!("{}:{VERSION}", crate::rig::p4k_key(p4k));
+    let mut files: Option<Files> = None;
+    let list_file = dir.join("index.json");
+    let index = match read::<Index>(&list_file).filter(|i| i.key == key && i.version == VERSION) {
+        Some(i) => i,
+        None => {
+            let f = Files::open(p4k)?;
+            let i = Index { version: VERSION, key: key.clone(), places: list(&f) };
+            tracing::info!("{} stations in the game's files", i.places.len());
+            write(&list_file, &i);
+            files = Some(f);
+            i
+        }
+    };
+    let Some((place, label)) = pick(ask, &index.places, names) else { return Ok(None) };
+    let file = dir.join(format!("{}.json", stem(&place.path)));
+    if let Some(s) = read::<Station>(&file).filter(|s| s.key == key && s.version == VERSION && s.path == place.path) {
+        return Ok(Some((label, s)));
+    }
+    let t = std::time::Instant::now();
+    let f = match files {
+        Some(f) => f,
+        None => Files::open(p4k)?,
+    };
+    let s = build(&f, &place.path, &key).with_context(|| format!("drawing {label}"))?;
+    tracing::info!("station ready in {:.1} s: {label}, {} lines, {} pads", t.elapsed().as_secs_f32(), s.lines.len() / REC, s.pads.len());
+    write(&file, &s);
+    Ok(Some((label, s)))
+}
+
+impl Service {
+    pub fn start(data_dir: &Path) -> Service {
+        let (tx, rx) = std::sync::mpsc::channel::<Ask>();
+        let shown: Shown = Arc::default();
+        let (out, dir) = (Arc::clone(&shown), data_dir.join("stations"));
+        std::thread::spawn(move || {
+            let mut rev = 0i32;
+            while let Ok(mut ask) = rx.recv() {
+                loop {
+                    // Only where you are now matters.
+                    while let Ok(a) = rx.try_recv() {
+                        ask = a;
+                    }
+                    let (Some(gd), Some(p4k)) = (crate::gamedata::current().filter(|g| !g.places.is_empty()), crate::gamedata::p4k_path()) else {
+                        // The game's data is still being read: again in a while.
+                        match rx.recv_timeout(std::time::Duration::from_secs(5)) {
+                            Ok(a) => ask = a,
+                            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+                            Err(_) => {}
+                        }
+                        continue;
+                    };
+                    let got = fetch(&dir, &p4k, &gd.places, &ask).unwrap_or_else(|e| {
+                        tracing::warn!("stations: {e:#}");
+                        None
+                    });
+                    rev = rev.wrapping_add(1).max(1);
+                    *out.lock().expect("station") = got.map(|(label, s)| (label, Arc::new(picture(&s, rev))));
+                    break;
+                }
+            }
+        });
+        Service { tx, shown, asked: Ask::default() }
+    }
+
+    /// Call each time round with where you are (or are travelling to).
+    pub fn ask(&mut self, ask: Ask) {
+        if ask == self.asked {
+            return;
+        }
+        // Another place: the old station goes at once, not when the new one's ready.
+        *self.shown.lock().expect("station") = None;
+        self.asked = ask.clone();
+        if !(ask.ids.is_empty() && ask.names.is_empty()) {
+            let _ = self.tx.send(ask);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_station_you_are_at_is_found_by_record_or_name() {
+        let all = [Place { record: "aa".into(), path: "data/x/rs_ext_mic-leo1.socpak".into() }, Place { record: "bb".into(), path: "data/x/rs_asmbl_keeger_02.socpak".into() }];
+        let names = HashMap::from([("aa".to_owned(), ("StarMapObject.RR_MIC_LEO".to_owned(), "Port Tressler".to_owned())), ("bb".to_owned(), ("StarMapObject.PSS_Delta".to_owned(), "People's Service Station Delta".to_owned()))]);
+        let by = |id: &str, name: &str| pick(&Ask { ids: vec![id.into()], names: vec![name.into()] }, &all, &names).map(|x| x.1);
+        assert_eq!(by("RR_MIC_LEO", "Hafen Tressler").as_deref(), Some("Port Tressler"), "any language");
+        assert_eq!(by("", "People's Service Station Delta").as_deref(), Some("People's Service Station Delta"));
+        assert_eq!(by("Stanton4", "microTech"), None);
+        assert_eq!(by("", ""), None);
+    }
+
+    #[test]
+    fn placing_pieces() {
+        // A quarter turn about the vertical, then moved.
+        let m = placed([std::f64::consts::FRAC_1_SQRT_2, 0.0, 0.0, std::f64::consts::FRAC_1_SQRT_2], [10.0, 0.0, 5.0]);
+        let p = at(&m, [1.0, 0.0, 0.0]);
+        assert!((p[0] - 10.0).abs() < 1e-9 && (p[1] - 1.0).abs() < 1e-9 && (p[2] - 5.0).abs() < 1e-9, "{p:?}");
+        let q = at(&mul(&m, &m), [1.0, 0.0, 0.0]);
+        assert!(q.iter().zip(at(&m, p)).all(|(a, b)| (a - b).abs() < 1e-9));
+        assert_eq!((pad_number("LandingArea_006"), pad_number("[PROC]LandingArea_Pad_MedB-001"), size_letter(3), size_letter(5)), (6, 0, "S", "L"));
+    }
+
+    #[test]
+    fn a_picture_carries_the_pads_after_the_lines() {
+        let s = Station { lines: vec![7; REC * 3], pads: vec![Pad { pos: [1.0, -2.0, 3.0], number: 4, class: 5 }], unit_m: 15.0, size_m: 3997.0, ..Default::default() };
+        let t = picture(&s, 9);
+        assert_eq!((t.kind, t.w as usize, t.h as usize, t.dlat, t.px.len()), (9, 3, REC, 1.0, REC * 3 + PAD));
+        assert_eq!(&t.px[REC * 3..], &[64, (-128i16) as u16, 192, 4 | 5 << 8, 0]);
+    }
 
     /// Development: a real station. P4K=path STATION=part of its container's name OUT=file
     #[test]
@@ -601,6 +762,16 @@ mod tests {
         let f = Files::open(Path::new(&std::env::var("P4K").unwrap())).unwrap();
         println!("index {:?}", t.elapsed());
         let want = std::env::var("STATION").unwrap();
+        if want == "names" {
+            // Which stations have a name in the game's data (about a minute).
+            let p4k = std::path::PathBuf::from(std::env::var("P4K").unwrap());
+            let gd = crate::gamedata::read_and_cache(&std::env::temp_dir(), &p4k).unwrap();
+            println!("{} places", gd.places.len());
+            for p in list(&f) {
+                println!("  {:?} {}", gd.places.get(&p.record), stem(&p.path));
+            }
+            return;
+        }
         if want == "list" {
             let l = list(&f);
             println!("{} stations {:?}", l.len(), t.elapsed());
