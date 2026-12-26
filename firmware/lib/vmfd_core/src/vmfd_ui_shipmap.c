@@ -464,7 +464,8 @@ static void map_draw_cb(lv_event_t *e) {
     }
     const chart_t *c = W.chart;
 
-    if (s_map_view == 0 || W.planet < 0) {
+    bool close_up = s_map_view == 1 && (s_globe_on || s_station_on);   // the body or station has its own object
+    if (!close_up && (s_map_view == 0 || W.planet < 0)) {
         // System view: star, orbits, planets, belts, gateways.
         int mx = g_compact ? 50 : 64;   // room for labels at the ends of the widest orbit
         float rmax = (w / 2 - mx) < (h / 2 - 14) / TILT ? (w / 2 - mx) : (h / 2 - 14) / TILT;
@@ -590,7 +591,7 @@ static void map_draw_cb(lv_event_t *e) {
         if (!c) draw_text(layer, cx, a.y2 - 12, "No chart for this system", tiny, faint, LV_OPA_COVER, true);
         pos_ctx_t pc = {c, cx, cy, step, -1};
         draw_markers(layer, c, sys_pos, &pc, tiny);
-    } else if (s_globe_on || s_station_on) {
+    } else if (close_up) {
         // VerseGuide knows where you are on a body: the globe (its own object) shows it; here only
         // its name.
         const char *vb = vmfd_get_s(s_station_on ? VF_NAV_STATION : VF_VG_BODY);

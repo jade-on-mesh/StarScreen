@@ -475,7 +475,18 @@ static void planet_draw_cb_(lv_event_t *e) {
         const char *name = NULL, *nend = NULL;
         if (S >= 200 && !st->closeup && vmfd_planet(11, &nm)) { name = (const char *)nm.px; nend = name + (size_t)nm.w * 2; }
         static lv_area_t used[40];
-        int nu = 0, most = st->zoom < 1.5f ? 8 : st->zoom < 4 ? 16 : 40;
+        int nu = 0, most = st->zoom < 1.5f ? 10 : st->zoom < 4 ? 18 : 40;
+        // Kept clear for you, the destination and the scale bar.
+        int bh = lv_font_get_line_height(F.body) / 2 + 2;
+        for (int k = 0; k < 2; k++) {
+            if (!(k == 0 ? yv : dv)) continue;
+            int mx = a.x1 + (int)(k == 0 ? yx : dx), my = a.y1 + (int)(k == 0 ? yy : dy);
+            const char *w = k == 0 ? ui_up("You") : ui_up(st->dest);
+            int ww = 18 + lv_text_get_width(w, (uint32_t)strlen(w), F.body, 2);
+            bool right = mx - a.x1 <= S / 2;
+            used[nu++] = (lv_area_t){right ? mx - 8 : mx - ww, my - bh, right ? mx + ww : mx + 8, my + bh};
+        }
+        used[nu++] = (lv_area_t){a.x1 + S - S / 5 - 10, a.y1 + S - 26, a.x1 + S, a.y1 + S};
         lv_draw_label_dsc_t ld;
         lv_draw_label_dsc_init(&ld);
         ld.font = &lv_font_montserrat_12;

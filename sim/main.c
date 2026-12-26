@@ -932,6 +932,7 @@ int main(int argc, char **argv) {
                 s_ptr_down = 0;
                 for (int k = 0; k < 3; k++) { s_now += 20; lv_indev_read(tp); lv_timer_handler(); }
                 settle(tn + 1 < taps ? 4 : taps > 1 ? 30 : 4);
+                apply_sets(keep, 1, 0); vmfd_core_tick(); lv_timer_handler();
                 }
             }
             snprintf(path, sizeof path, "%s/%s%s_%s.ppm", out, prefix, strcmp(theme, "auto") ? vmfd_theme_code(ti) : "AUTO", gauge ? "GAUGE" : panel ? "PANEL" : pi >= 0 ? vmfd_ui_page_name(pi) : "CURRENT");

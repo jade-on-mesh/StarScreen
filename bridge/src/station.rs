@@ -390,6 +390,9 @@ pub struct Station {
     pub size_m: f32,
 }
 
+/// The trim that means "just round the pads".
+const CLOSE: f64 = 0.3;
+
 /// The box round the station itself: where nearly all that's built is, near its pads. A mast can be
 /// several times as long as the station is wide (it runs off the picture), and asteroids, buoys and
 /// gun platforms can lie many km off.
@@ -447,6 +450,11 @@ fn extent(p: &Parts, trim: f64) -> Option<([f64; 3], [f64; 3])> {
         lo[k] = at(trim);
         hi[k] = at(1.0 - trim);
     }
+    // The closest look of all: the kilometre or so round the pads (else round the middle).
+    if trim >= CLOSE {
+        let mid: [f64; 3] = std::array::from_fn(|k| if p.pads.is_empty() { (lo[k] + hi[k]) / 2.0 } else { p.pads.iter().map(|q| q.pos[k]).sum::<f64>() / p.pads.len() as f64 });
+        (lo, hi) = (mid.map(|x| x - 900.0), mid.map(|x| x + 900.0));
+    }
     let room = (0..3).map(|k| hi[k] - lo[k]).fold(80.0, f64::max);
     for k in 0..3 {
         lo[k] -= room * 0.08;
@@ -467,7 +475,7 @@ pub fn build(f: &Files, path: &str, key: &str) -> Result<Station> {
     let mut models = Models { f, got: HashMap::new() };
     let mut best: Option<Station> = None;
     // Some stations trail long bare arms and arcs: with too little to see, a closer look.
-    for trim in [0.05, 0.13, 0.22] {
+    for trim in [0.05, 0.13, 0.22, CLOSE] {
         let s = frame(&parts, &mut models, trim, path, key)?;
         let enough = s.lines.len() / REC >= 2500;
         if best.as_ref().is_none_or(|b| s.lines.len() > b.lines.len()) {
