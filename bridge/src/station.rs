@@ -292,7 +292,7 @@ fn is_rock(model: &str) -> bool {
     model.contains("/asteroid") || model.contains("rockcover")
 }
 fn is_clutter(model: &str) -> bool {
-    ["/light/", "_light_", "decal", "/signage/", "/debris/", "railing", "fog", "volume", "_proxy"].iter().any(|w| model.contains(w))
+    ["/light/", "_light_", "decal", "/signage/", "/debris/", "railing", "fog", "nebula", "volume", "_proxy"].iter().any(|w| model.contains(w))
 }
 
 #[derive(Default)]
@@ -301,10 +301,50 @@ struct Parts {
     pads: Vec<Pad>,
 }
 
-fn gather(f: &Files, path: &str, xf: &M34, depth: u32, out: &mut Parts) {
+/// How far a container's boxes are from its pieces. The boxes were written where the artist had the
+/// container open, which can be 100 km from where its pieces are placed: measured on the biggest few.
+fn box_shift(list: &[Brush], models: &mut Models) -> [f64; 3] {
+    let mut by_size: Vec<&Brush> = list.iter().filter(|b| !is_clutter(&b.model)).collect();
+    by_size.sort_by(|a, b| b.size.total_cmp(&a.size));
+    let mut off: Vec<[f64; 3]> = Vec::new();
+    for b in by_size.into_iter().take(12) {
+        let m = models.get(&b.model, 4);
+        if m.is_empty() {
+            continue;
+        }
+        let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
+        for v in m.iter().flatten() {
+            let q = at(&b.xf, v.map(f64::from));
+            for k in 0..3 {
+                lo[k] = lo[k].min(q[k]);
+                hi[k] = hi[k].max(q[k]);
+            }
+        }
+        off.push(std::array::from_fn(|k| b.mid[k] - (lo[k] + hi[k]) / 2.0));
+        if off.len() == 5 {
+            break;
+        }
+    }
+    if off.is_empty() {
+        return [0.0; 3];
+    }
+    std::array::from_fn(|k| {
+        let mut v: Vec<f64> = off.iter().map(|o| o[k]).collect();
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    })
+}
+
+fn gather(models: &mut Models, path: &str, xf: &M34, depth: u32, out: &mut Parts) {
+    let f = models.f;
     let Some(pak) = f.pak(path) else { return };
     if let Some(soc) = pak.get(&format!("{}.soc", stem(path))) {
-        for b in brushes(&soc) {
+        let mut list = brushes(&soc);
+        let shift = box_shift(&list, models);
+        for b in &mut list {
+            b.mid = std::array::from_fn(|k| b.mid[k] - shift[k]);
+        }
+        for b in list {
             if b.size < 3.0 || is_clutter(&b.model) {
                 continue;
             }
@@ -318,7 +358,7 @@ fn gather(f: &Files, path: &str, xf: &M34, depth: u32, out: &mut Parts) {
     if depth < 8 {
         for c in children(&pak, path) {
             if !inside(&c.path) {
-                gather(f, &c.path, &mul(xf, &c.xf), depth + 1, out);
+                gather(models, &c.path, &mul(xf, &c.xf), depth + 1, out);
             }
         }
     }
@@ -471,8 +511,8 @@ fn extent(p: &Parts, trim: f64) -> Option<([f64; 3], [f64; 3])> {
 
 pub fn build(f: &Files, path: &str, key: &str) -> Result<Station> {
     let mut parts = Parts::default();
-    gather(f, path, &ID, 0, &mut parts);
     let mut models = Models { f, got: HashMap::new() };
+    gather(&mut models, path, &ID, 0, &mut parts);
     let mut best: Option<Station> = None;
     // Some stations trail long bare arms and arcs: with too little to see, a closer look.
     for trim in [0.05, 0.13, 0.22, CLOSE] {
