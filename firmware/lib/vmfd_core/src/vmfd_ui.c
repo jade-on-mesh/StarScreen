@@ -4254,14 +4254,14 @@ static lv_obj_t *s_root;
 static lv_obj_t *s_caps, *s_origin_title, *s_origin_hdg, *s_origin_spd, *s_picker;
 static void origin_after_page(void);
 // A page with no buttons of its own takes the strip under it where they'd be (until the next page).
-static int s_content_h0;
+static int s_lent_h0;  // its height before that
 void ui_content_taller(void) {
     if (T->chrome != VT_CHROME_ORIGIN && T->chrome != VT_CHROME_STD) return;
     lv_obj_update_layout(s_actions);
     int more = lv_obj_get_y(s_actions) + lv_obj_get_height(s_actions) - lv_obj_get_y(s_content) - lv_obj_get_height(s_content);
     if (more <= 0 || lv_obj_get_y(s_actions) < lv_obj_get_y(s_content) + lv_obj_get_height(s_content) - 8) return;
-    s_content_h0 = lv_obj_get_height(s_content);
-    lv_obj_set_height(s_content, s_content_h0 + more);
+    s_lent_h0 = lv_obj_get_height(s_content);
+    lv_obj_set_height(s_content, s_lent_h0 + more);
 }
 static void fit_hdg_spd(void);
 
@@ -4429,11 +4429,14 @@ static int s_act_x0 = -1, s_act_w0;  // the buttons' column as the layout made i
 // width (and is as big as on the centre panel).
 static bool slim_buttons(void) { return T->frame == VT_FRAME_ELBOW && !trip_centred() && s_page == PG_SELF && s_content_w0 && s_act_x0 >= 0; }
 
+// For the simulator's check: how much of the screen's height the page has.
+int vmfd_ui_test_page_h(void) { if (!s_content) return 0; lv_obj_update_layout(s_content); return (int)lv_obj_get_height(s_content); }
+
 static void build_page(void) {
     s_trip_panel = 1;  // the first panel takes periwinkle
     lv_obj_clean(s_content);
     lv_obj_clean(s_actions);
-    if (s_content_h0) { lv_obj_set_height(s_content, s_content_h0); s_content_h0 = 0; }
+    if (s_lent_h0) { lv_obj_set_height(s_content, s_lent_h0); s_lent_h0 = 0; }
     if (s_content_w0) { lv_obj_set_pos(s_content, s_content_x0, lv_obj_get_y(s_content)); lv_obj_set_width(s_content, s_content_w0); lv_obj_remove_flag(s_actions, LV_OBJ_FLAG_HIDDEN); }
     if (s_content_w0 && s_act_x0 >= 0) { lv_obj_set_x(s_actions, s_act_x0); lv_obj_set_width(s_actions, s_act_w0); }
     if (slim_buttons()) {
@@ -7169,7 +7172,7 @@ void ui_rebuild(void) {
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
     lv_obj_set_style_text_color(scr, C(T->text), 0);
     s_root = scr;
-    s_content_h0 = 0;
+    s_lent_h0 = 0;
     s_content = s_rail = s_actions = s_top_name = s_top_badge = s_top_page = s_top_link = s_top_clock = NULL;
     // StarTrip's big page title belongs to the screen just cleared: a theme without it must not
     // write to it (the 7" crashed going from StarTrip on foot to the ship maker's theme).

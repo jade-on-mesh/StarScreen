@@ -93,6 +93,10 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## Coming next (on main, not in a release yet)
+
+- **Fixed: every page was empty in StarTrip's Centre layout** (since 2.0.3). The build now checks that no page comes up empty, in every theme and layout.
+
 ## New in 2.0.7
 
 - **NAV search says when your PC is behind.** With an updated panel or tablet but StarScreen 2.0.5 or older on the PC, search never answered; now it tells you to update StarScreen there.

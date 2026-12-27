@@ -212,6 +212,18 @@ jobs:
           cmake -S sim -B build -DLVGL_DIR=$PWD/../lvgl
           cmake --build build -j
           ./build/vmfd_sim --check
+      - name: Every page shows something, in every theme and StarTrip layout
+        run: |
+          touch none.wire
+          mkdir -p shots
+          for size in "800 480" "480 320"; do
+            set -- $size
+            ./build/vmfd_sim --wire none.wire --t 1 --layout mfd --w $1 --h $2 --theme all --page all --out shots | grep -v "^theme"
+            for side in --trip-mirror --trip-centre; do
+              ./build/vmfd_sim --wire none.wire --t 1 --layout mfd --w $1 --h $2 --theme TRIP --page all $side --out shots | grep -v "^theme"
+            done
+          done
+        shell: bash
 
   # A tag like v0.2.1 publishes a release. The panels and the bridge find it through the GitHub API
   # and offer the update in Settings. The tag must match VMFD_FW_VERSION and bridge/Cargo.toml.

@@ -514,6 +514,8 @@ int main(int argc, char **argv) {
     double rig_deg = -999;
     const char *rig_file = NULL;
     int list_n = 0; const char *list_file[3]; int nlists = 0;
+    extern int vmfd_ui_test_page_h(void);
+    int empty_pages = 0;
     int nthen = 0, then_x[16], then_y[16];
     const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0, extra_frames = 0, after_frames = 0, seq_frames = 0, trip_mirror = 0, tap_x = -1, tap_y = -1, a11y = 0, hold_x = -1, hold_y = -1, scan_steps = 0; const char *holo_file = NULL;
     const char *station_file = NULL;
@@ -889,6 +891,8 @@ int main(int argc, char **argv) {
         for (int pi = p0; pi < p1; pi++) {
             if (!panel && pi >= 0) vmfd_ui_show_page(pi);
             settle(4 + extra_frames);
+            // A page with next to no height shows nothing: that's never meant.
+            if (!panel && pi >= 0 && vmfd_ui_test_page_h() < h / 3) { printf("EMPTY PAGE: %s %s, %d px high\n", vmfd_theme_code(ti), vmfd_ui_page_name(pi), vmfd_ui_test_page_h()); empty_pages++; }
             apply_sets(sets, nsets, 1);
             if (s_radio_beat) radio_beat(s_radio_beat);
             else settle(14 + after_frames);
@@ -991,6 +995,7 @@ int main(int argc, char **argv) {
         if (!strcmp(theme, "auto")) break;
     }
     if (s_overflow) printf("overflow check: %d problem(s)\n", s_ov_count);
+    if (empty_pages) { printf("%d empty page(s)\n", empty_pages); return 1; }
     printf("wrote screenshots to %s\n", out);
     free(wire.data);
     return 0;
