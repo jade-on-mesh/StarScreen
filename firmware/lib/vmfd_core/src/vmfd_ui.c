@@ -7411,6 +7411,11 @@ static void threat_tick(void) {
     int lvl = vmfd_get_i(VF_THREAT_LEVEL, &lv) ? (int)lv : 0;
     if (lvl < 0 || lvl > 2) lvl = 0;
     if (lvl > s_threat_prev) vmfd_audio_play(lvl == 2 ? VMFD_SND_WARNING : VMFD_SND_CAUTION);
+    // What the stripe is about, once as it comes on. (Not a fight: that shows itself, and a message
+    // for every hit would be in the way.)
+    const char *why = vmfd_get_s(VF_THREAT_WHY);
+    if (lvl > s_threat_prev && why && *why && !strstr(why, "lock") && !strstr(why, "fire") && !strstr(why, "Shields") && !strstr(why, "Hull"))
+        ui_toast(why, lvl == 2 ? SEV_WARNING : SEV_CAUTION);
     s_threat_prev = lvl;
     if (!s_stripe || !lv_obj_is_valid(s_stripe)) {
         s_stripe = lv_obj_create(lv_layer_top());

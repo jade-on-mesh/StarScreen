@@ -74,9 +74,29 @@ pub fn sex_of_chf(b: &[u8]) -> Option<Sex> {
 pub struct Worn {
     pub ports: BTreeMap<String, String>,
     pub rev: u32,
+    /// Seen before it was known who you are (the log so far, when StarScreen starts mid-game).
+    waiting: Vec<LogEvent>,
 }
 
 impl Worn {
+    /// Something from the log, in order. Kept until your handle is known: the game writes what
+    /// you're wearing only when you put it on or join, so it must not be missed.
+    pub fn hear(&mut self, e: &LogEvent) {
+        if matches!(e, LogEvent::Attached { .. } | LogEvent::JoinPu { .. }) {
+            self.waiting.push(e.clone());
+        }
+    }
+
+    /// Works out what's worn from what was heard, once it's known who you are.
+    pub fn settle(&mut self, handle: &str) {
+        if handle.is_empty() {
+            return;
+        }
+        for e in std::mem::take(&mut self.waiting) {
+            self.note_log(&e, handle);
+        }
+    }
+
     pub fn note_log(&mut self, e: &LogEvent, handle: &str) {
         match e {
             LogEvent::Attached { actor, class, port, .. } if !handle.is_empty() && actor.eq_ignore_ascii_case(handle) => {
@@ -389,6 +409,24 @@ mod tests {
         assert_eq!(region(0.4, 1.2, 0.0, 1.8), 3);
         assert_eq!(region(-0.4, 1.2, 0.0, 1.8), 4);
         assert_eq!(region(-0.1, 0.4, 0.0, 1.8), 6);
+    }
+
+    /// StarScreen started again mid-game: the armour put on before is still on the hologram.
+    #[test]
+    fn what_was_put_on_before_starscreen_started_counts() {
+        let line = |class: &str, port: &str| crate::gamelog::parse_line(&format!("<2026-12-27T02:04:42.242Z> [Notice] <AttachmentReceived> Player[JadeStarwatcher] Attachment[{class}_9, {class}, 9] Status[persistent] Port[{port}] Elapsed[0.1] [Team_CoreGameplayFeatures][Inventory]")).unwrap();
+        let join = crate::gamelog::parse_line("<2026-12-27T02:04:04.688Z> [Notice] <Join PU> address[1.2.3.4] port[64351] shard[pub_euw1b_1_160] locationId[1] [Team_GameServices][GIM][Matchmaking]").unwrap();
+        let mut w = Worn::default();
+        for e in [line("rsi_odyssey_undersuit_01_01_01", "Armor_Undersuit"), line("menu_helmet", "Armor_Helmet"), join, line("outlaw_legacy_medium_armor_core_02_01_01", "Armor_Torso")] {
+            w.hear(&e);
+        }
+        w.settle("");
+        assert!(w.ports.is_empty());
+        w.settle("jadestarwatcher");
+        assert_eq!(w.ports.iter().map(|(p, c)| (p.as_str(), c.as_str())).collect::<Vec<_>>(), [("Armor_Torso", "outlaw_legacy_medium_armor_core_02_01_01")]);
+        w.hear(&line("rsi_deckcrew_armor_light_helmet_01_01_10", "Armor_Helmet"));
+        w.settle("JadeStarwatcher");
+        assert_eq!(w.ports.len(), 2);
     }
 
     #[test]

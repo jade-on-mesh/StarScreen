@@ -96,6 +96,8 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 ## Coming next (on main, not in a release yet)
 
 - **NAV search says when your PC is behind.** With an updated panel or tablet but StarScreen 2.0.5 or older on the PC, search never answered; now it tells you to update StarScreen there.
+- **Fixed: your armour vanished from the body hologram when StarScreen restarted mid-game.** It now reads what you're already wearing from the game's log.
+- **The hazard stripe says why.** When it comes on outside a fight, a message names the reason ("Food 15% · Water 13%").
 - **Fixed: a tablet didn't come back after StarScreen restarted.** Over Wi-Fi it could sit waiting on the old connection until you connected it again by hand. It now notices within a few seconds and reconnects by itself, after an update, a restart or the PC sleeping. Panel windows on the PC too.
 
 ## New in 2.0.6

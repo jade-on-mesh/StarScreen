@@ -963,6 +963,8 @@ async fn main() -> Result<()> {
         // Contracts taken before StarScreen started are in the log already.
         for e in gamelog::so_far(args.game_dir.as_deref()) {
             objectives.note_log(&e);
+            // ...and so is what you're wearing.
+            body.worn.hear(&e);
         }
         gamelog::follow(args.game_dir.clone(), log_tx);
         stash = Some(inventory::start(paths::data_dir(), passphrase::channel_dirs(args.game_dir.as_deref())));
@@ -1288,6 +1290,7 @@ async fn main() -> Result<()> {
                     let (p, b) = (txt(fields_gen::id::LOC_PLACE), txt(fields_gen::id::LOC_BODY));
                     if p.is_empty() || p == b { b } else if b.is_empty() { p } else { format!("{p}, {b}") }
                 };
+                body.worn.settle(&logbook.handle);
                 while let Ok(e) = log_rx.try_recv() {
                     if let gamelog::LogEvent::RefineryDone(line) = &e {
                         refinery::BOOK.lock().expect("refinery").log_says_done(line);
@@ -1298,7 +1301,7 @@ async fn main() -> Result<()> {
                             comms_say = Some(say.to_owned());
                         }
                     }
-                    body.worn.note_log(&e, &logbook.handle);
+                    body.worn.hear(&e);
                     objectives.note_log(&e);
                     if let Some(s) = &stash {
                         let got = s.lock().expect("inventory").note(&e);
