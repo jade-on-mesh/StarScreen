@@ -211,6 +211,12 @@ pub fn press_action(action: &str, hold_ms: u32) -> anyhow::Result<String> {
     Ok(input)
 }
 
+/// The last hold came to nothing (the game wouldn't take the keyboard): told once.
+static HOLD_FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn hold_failed() -> bool {
+    HOLD_FAILED.swap(false, std::sync::atomic::Ordering::Relaxed)
+}
+
 /// When the held key was last wanted; None: let go.
 static HELD: Mutex<Option<std::time::Instant>> = Mutex::new(None);
 
@@ -231,7 +237,10 @@ pub fn hold(action: &str) -> anyhow::Result<()> {
         *HELD.lock().expect("held") = None;
         match r {
             Ok(()) => tracing::info!("held {input} for {:.1} s", started.elapsed().as_secs_f32()),
-            Err(e) => tracing::warn!("holding {input}: {e:#}"),
+            Err(e) => {
+                tracing::warn!("holding {input}: {e:#}");
+                HOLD_FAILED.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
         }
     });
     Ok(())
@@ -257,7 +266,8 @@ mod send {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, MAPVK_VK_TO_VSC,
     };
-    use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, GetForegroundWindow, SetForegroundWindow};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
+    use crate::gamewin;
 
     fn key(vk: i32, up: bool) {
         if let Some((down, release)) = match vk {
@@ -289,13 +299,9 @@ mod send {
 
     pub fn nudge() -> anyhow::Result<bool> {
         use windows_sys::Win32::UI::Input::KeyboardAndMouse::{INPUT_MOUSE, MOUSEEVENTF_MOVE, MOUSEINPUT};
-        let title: Vec<u16> = "Star Citizen".encode_utf16().chain(std::iter::once(0)).collect();
+        let Some(game) = gamewin::find() else { anyhow::bail!("the game's window isn't open") };
         unsafe {
-            let game = FindWindowW(std::ptr::null(), title.as_ptr());
-            if game.is_null() {
-                anyhow::bail!("the game's window isn't open");
-            }
-            if GetForegroundWindow() != game {
+            if !gamewin::in_front(game) {
                 return Ok(false);
             }
             for dx in [1i32, -1] {
@@ -309,23 +315,15 @@ mod send {
     }
 
     pub fn hold_while(vks: &[i32], more: &mut dyn FnMut() -> bool) -> anyhow::Result<()> {
-        let title: Vec<u16> = "Star Citizen".encode_utf16().chain(std::iter::once(0)).collect();
+        let Some(game) = gamewin::find() else { anyhow::bail!("the game's window isn't open") };
         unsafe {
-            let game = FindWindowW(std::ptr::null(), title.as_ptr());
-            if game.is_null() {
-                anyhow::bail!("the game's window isn't open");
-            }
-            if GetForegroundWindow() != game {
-                SetForegroundWindow(game);
-                std::thread::sleep(Duration::from_millis(250));
-            }
-            if GetForegroundWindow() != game {
+            if !gamewin::to_front(game) {
                 anyhow::bail!("the game isn't the window in front");
             }
             for &v in vks {
                 key(v, false);
             }
-            while more() && GetForegroundWindow() == game {
+            while more() && gamewin::in_front(game) {
                 std::thread::sleep(Duration::from_millis(15));
             }
             for &v in vks.iter().rev() {
@@ -336,16 +334,16 @@ mod send {
     }
 
     pub fn combo(vks: &[i32], hold_ms: u32) -> anyhow::Result<()> {
-        let title: Vec<u16> = "Star Citizen".encode_utf16().chain(std::iter::once(0)).collect();
+        let Some(game) = gamewin::find() else { anyhow::bail!("the game's window isn't open") };
         unsafe {
-            let game = FindWindowW(std::ptr::null(), title.as_ptr());
-            if game.is_null() {
-                anyhow::bail!("the game's window isn't open");
-            }
             let before = GetForegroundWindow();
-            if before != game {
-                SetForegroundWindow(game);
-                std::thread::sleep(Duration::from_millis(250));
+            let was_front = gamewin::in_front(game);
+            // Never typed into whatever else has the keyboard (a chat, a browser).
+            if !gamewin::to_front(game) {
+                anyhow::bail!("the game isn't the window in front");
+            }
+            if !was_front {
+                std::thread::sleep(Duration::from_millis(100));
             }
             for &v in vks {
                 key(v, false);
@@ -354,7 +352,7 @@ mod send {
             for &v in vks.iter().rev() {
                 key(v, true);
             }
-            if before != game && !before.is_null() {
+            if !was_front && !before.is_null() {
                 std::thread::sleep(Duration::from_millis(150));
                 SetForegroundWindow(before);
             }

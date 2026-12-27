@@ -351,7 +351,8 @@ impl Watches {
                 FlightReadyOnSeat => {
                     let pilot = u8v(s, id::CREW_ROLE) == Some(1);
                     if !p.in_veh && in_veh && seated && pilot && b(s, id::PWR_ENGINES) == Some(false) {
-                        out.push(Fx::Press("v_flightready", 0));
+                        // Powered already: the engines' own switch (flight ready can do nothing then).
+                        out.push(Fx::Press(if b(s, id::PWR_PLANTS) == Some(true) { "v_power_toggle_thrusters" } else { "v_flightready" }, 0));
                     }
                 }
                 PowerDownAfterLanding => {

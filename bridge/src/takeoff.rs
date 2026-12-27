@@ -42,6 +42,8 @@ pub struct Takeoff {
     last: Instant,
     climbed: f32,
     gear_done: bool,
+    /// The engines didn't come on the first way: the other was tried.
+    retried: bool,
     hits: i32,
 }
 
@@ -82,9 +84,21 @@ fn maybe_hangar(s: &Snapshot) -> bool {
     HANGARS.iter().any(|h| place.contains(h) || body.contains(h))
 }
 
+const ENGINES: &str = "v_power_toggle_thrusters";
+
+/// What lights the engines (only ever pressed with them off): their own switch when the ship is
+/// powered, flight ready when she's cold.
+fn engines_on(s: &Snapshot) -> &'static str {
+    if b(s, id::PWR_PLANTS) == Some(true) && b(s, id::PWR_ENGINES) == Some(false) { ENGINES } else { "v_flightready" }
+}
+
 impl Takeoff {
+    pub fn busy(&self) -> bool {
+        matches!(self.phase, Phase::Starting | Phase::Climbing)
+    }
+
     pub fn new(now: Instant) -> Takeoff {
-        Takeoff { phase: Phase::Idle, since: now, last: now, climbed: 0.0, gear_done: false, hits: 0 }
+        Takeoff { phase: Phase::Idle, since: now, last: now, climbed: 0.0, gear_done: false, retried: false, hits: 0 }
     }
 
     /// "Take off" was said.
@@ -103,8 +117,9 @@ impl Takeoff {
         let engines = b(s, id::PWR_ENGINES) == Some(true);
         let mut out = Vec::new();
         if !engines {
-            out.push(Do::Press("v_flightready"));
+            out.push(Do::Press(engines_on(s)));
         }
+        self.retried = false;
         self.since = now;
         self.last = now;
         if maybe_hangar(s) && !cleared {
@@ -149,6 +164,11 @@ impl Takeoff {
                 self.phase = Phase::Climbing;
                 self.since = now;
                 return vec![Do::Up(true)];
+            }
+            // Flight ready is sometimes taken and nothing happens.
+            if running > Duration::from_millis(3500) && !self.retried && b(s, id::PWR_ENGINES) == Some(false) {
+                self.retried = true;
+                return vec![Do::Press(if engines_on(s) == ENGINES { "v_flightready" } else { ENGINES })];
             }
             if running > Duration::from_secs(15) {
                 self.phase = Phase::Idle;
@@ -232,6 +252,26 @@ mod tests {
         assert!(matches!(t.ask(&s, t0)[..], [Do::Press("v_atc_request"), Do::Say(_)]));
         assert!(t.tick(&s, t0 + Duration::from_secs(2), true).is_empty());
         assert_eq!(t.ask(&s, t0 + Duration::from_secs(20)), [Do::Up(true)]);
+    }
+
+    /// As on 27 December: powered, engines off, and flight ready did nothing three times.
+    #[test]
+    fn the_engines_are_lit_with_their_own_switch() {
+        let t0 = Instant::now();
+        let at = |ms| t0 + Duration::from_millis(ms);
+        let mut t = Takeoff::new(t0);
+        let mut s = ship("Campsite", false);
+        s.put(id::PWR_PLANTS, Value::Bool(true));
+        assert_eq!(t.ask(&s, t0), [Do::Press("v_power_toggle_thrusters")]);
+        assert!(t.tick(&s, at(3000), true).is_empty());
+        assert_eq!(t.tick(&s, at(4000), true), [Do::Press("v_flightready")], "once more, the other way");
+        assert!(t.tick(&s, at(5000), true).is_empty());
+        s.put(id::PWR_ENGINES, Value::Bool(true));
+        assert_eq!(t.tick(&s, at(6000), true), [Do::Up(true)]);
+        assert!(t.busy());
+        // With them running nothing is pressed that could switch them off.
+        t.stop();
+        assert_eq!(t.ask(&s, at(8000)), [Do::Up(true)]);
     }
 
     #[test]

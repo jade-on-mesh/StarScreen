@@ -209,11 +209,7 @@ mod keys {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         MapVirtualKeyW, SendInput, VkKeyScanW, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, MAPVK_VK_TO_VSC,
     };
-    use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, GetForegroundWindow, SetForegroundWindow};
-
-    fn wide(s: &str) -> Vec<u16> {
-        s.encode_utf16().chain(std::iter::once(0)).collect()
-    }
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
 
     fn scan(sc: u16, up: bool) {
         let ki = KEYBDINPUT { wVk: 0, wScan: sc, dwFlags: KEYEVENTF_SCANCODE | if up { KEYEVENTF_KEYUP } else { 0 }, time: 0, dwExtraInfo: 0 };
@@ -250,15 +246,14 @@ mod keys {
 
     pub fn type_chat(cmd: &str) -> Result<()> {
         unsafe {
-            let title = wide("Star Citizen");
-            let game = FindWindowW(std::ptr::null(), title.as_ptr());
-            if game.is_null() {
-                bail!("the game's window isn't open");
-            }
+            let Some(game) = crate::gamewin::find() else { bail!("the game's window isn't open") };
             let before = GetForegroundWindow();
-            if before != game {
-                SetForegroundWindow(game);
-                std::thread::sleep(Duration::from_millis(250));
+            let was_front = crate::gamewin::in_front(game);
+            if !crate::gamewin::to_front(game) {
+                bail!("the game isn't the window in front");
+            }
+            if !was_front {
+                std::thread::sleep(Duration::from_millis(100));
             }
             const ENTER: u16 = 0x1C;
             const ESC: u16 = 0x01;
@@ -271,7 +266,7 @@ mod keys {
             press(ENTER);
             std::thread::sleep(Duration::from_millis(300));
             press(ESC);
-            if before != game && !before.is_null() {
+            if !was_front && !before.is_null() {
                 std::thread::sleep(Duration::from_millis(200));
                 SetForegroundWindow(before);
             }

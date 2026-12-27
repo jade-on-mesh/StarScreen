@@ -1197,16 +1197,15 @@ impl Toggle {
 
 #[cfg(windows)]
 fn game_in_front() -> bool {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowTextW};
-    unsafe {
-        let w = GetForegroundWindow();
-        if w.is_null() {
-            return false;
-        }
-        let mut buf = [0u16; 128];
-        let n = GetWindowTextW(w, buf.as_mut_ptr(), buf.len() as i32).max(0) as usize;
-        String::from_utf16_lossy(&buf[..n]).starts_with("Star Citizen")
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    // Asked many times a second: the window is looked up every few seconds only.
+    static GAME: Mutex<Option<(isize, Instant)>> = Mutex::new(None);
+    let mut g = GAME.lock().expect("game window");
+    if g.is_none_or(|(_, t)| t.elapsed() > Duration::from_secs(5)) {
+        *g = Some((crate::gamewin::find().map_or(0, |w| w as isize), Instant::now()));
     }
+    g.is_some_and(|(w, _)| w != 0 && crate::gamewin::in_front(w as _))
 }
 
 #[cfg(not(windows))]

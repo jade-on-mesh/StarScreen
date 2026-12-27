@@ -18,6 +18,7 @@ mod extras;
 mod face;
 mod fields_gen;
 mod gamelog;
+mod gamewin;
 mod logbook;
 mod datacore;
 mod p4k;
@@ -756,7 +757,11 @@ async fn main() -> Result<()> {
                             }
                             Ok(Err(e)) => {
                                 tracing::warn!(panel = req.panel, action = req.action, "action is not in the game's allowlist, and no key: {e}");
-                                tell(&req.panel, status::NOT_ALLOWED);
+                                if req.panel == "voice" && e.to_string().contains("in front") {
+                                    *voice::SAY_LATER.lock().expect("say later") = Some("The game isn't the window in front. Click on it and say that again.".to_owned());
+                                } else {
+                                    tell(&req.panel, status::NOT_ALLOWED);
+                                }
                                 (req.reply)(status::NOT_ALLOWED);
                             }
                             Err(_) => (req.reply)(status::NOT_ALLOWED),
@@ -2116,6 +2121,10 @@ async fn main() -> Result<()> {
         // A take-off under way: let go as soon as the telemetry falters.
         do_takeoff(takeoff.tick(&live, now, !is_game || last_new_frame.elapsed() < Duration::from_millis(700)), &act_tx);
         keybinds::keep_holding();
+        if keybinds::hold_failed() && takeoff.busy() {
+            do_takeoff(takeoff.stop(), &act_tx);
+            *voice::SAY_LATER.lock().expect("say later") = Some("I can't reach the controls: the game isn't the window in front. Click on it and say take off again.".to_owned());
+        }
         while later.front().is_some_and(|(t, _, _)| now >= *t) {
             if let Some((_, action, hold)) = later.pop_front() {
                 let req = ActionRequest { panel: "voice".into(), action: action.into(), hold_ms: hold, reply: Box::new(|_| {}) };
@@ -2764,7 +2773,12 @@ fn do_takeoff(todo: Vec<takeoff::Do>, act_tx: &tokio::sync::mpsc::Sender<ActionR
     for d in todo {
         match d {
             takeoff::Do::Press(action) => {
-                let _ = act_tx.try_send(ActionRequest { panel: "voice".into(), action: action.into(), hold_ms: 0, reply: Box::new(|_| {}) });
+                let reply = Box::new(move |code: u8| {
+                    if code != 1 {
+                        tracing::info!("take off: the game answered {action} with {code}");
+                    }
+                });
+                let _ = act_tx.try_send(ActionRequest { panel: "voice".into(), action: action.into(), hold_ms: 0, reply });
             }
             takeoff::Do::Up(true) => {
                 if let Err(e) = keybinds::hold("v_strafe_up") {
