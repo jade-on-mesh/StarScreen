@@ -93,7 +93,7 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
-## Coming next (on main, not in a release yet)
+## New in 2.0.8
 
 - **Fixed: every page was empty in StarTrip's Centre layout** (since 2.0.3). The build now checks that no page comes up empty, in every theme and layout.
 - **Alerts, a page of its own.** *ALERTS* lists what needs your attention, worst first: missile and radar locks, hits, shields, hull, hydrogen and quantum fuel, shields left off, a contract's last ten minutes, health, air, temperature, food and water. Where there's a fix there's a button: turn the shields on, set NAV to the nearest fuel or med bay, open the ship or mission page. What has passed stays below with its time. Tap the hazard stripe to open it, on any panel, or say *"show alerts"*.
