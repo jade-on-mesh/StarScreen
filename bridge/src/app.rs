@@ -599,6 +599,7 @@ pub fn serve(ctx: Ctx) -> Result<()> {
     let ctx = Arc::new(ctx);
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
+            crate::wifi::keep_to_ourselves(&stream);
             let ctx = Arc::clone(&ctx);
             std::thread::spawn(move || {
                 let _ = handle(stream, &ctx);

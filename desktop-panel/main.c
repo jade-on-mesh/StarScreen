@@ -37,7 +37,7 @@ static HWND s_hwnd;
 static uint32_t *s_fb;   // the screen, 32-bit, s_w x s_h
 static BITMAPINFO s_bmi;
 static SOCKET s_sock = INVALID_SOCKET;
-static uint32_t s_next_try;
+static uint32_t s_next_try, s_heard;
 static int s_bright = 100;
 static bool s_down;
 static int s_px, s_py;
@@ -121,6 +121,7 @@ static void link_poll(void) {
         u_long nb = 1;
         ioctlsocket(s, FIONBIO, &nb);
         s_sock = s;
+        s_heard = now;
         char hello[128];
         snprintf(hello, sizeof hello, "STARSCREEN-DESKTOP 1 %s\n", s_name);
         send(s_sock, hello, (int)strlen(hello), 0);
@@ -129,10 +130,12 @@ static void link_poll(void) {
     for (;;) {
         int k = recv(s_sock, (char *)buf, sizeof buf, 0);
         if (k > 0) {
+            s_heard = now;
             vmfd_core_rx(buf, (size_t)k);
             continue;
         }
-        if (k == 0 || WSAGetLastError() != WSAEWOULDBLOCK) {
+        // (The bridge sends something every second: silence means it has gone without a goodbye.)
+        if (k == 0 || WSAGetLastError() != WSAEWOULDBLOCK || now - s_heard > 6000) {
             closesocket(s_sock);
             s_sock = INVALID_SOCKET;
         }

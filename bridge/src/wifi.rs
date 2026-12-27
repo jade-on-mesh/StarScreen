@@ -242,6 +242,23 @@ impl PanelLink for NetLink {
     }
 }
 
+/// Keeps a connection from being handed on to programs StarScreen starts. Windows lets them inherit
+/// an accepted socket: the bridge started again by an update, or its speech helper, then held the
+/// old connection open after the bridge had gone, and the tablet never heard that it closed.
+pub fn keep_to_ourselves(s: &TcpStream) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawSocket;
+        use windows_sys::Win32::Foundation::{SetHandleInformation, HANDLE_FLAG_INHERIT};
+        // SAFETY: the socket is open for as long as `s` is borrowed.
+        unsafe {
+            SetHandleInformation(s.as_raw_socket() as _, HANDLE_FLAG_INHERIT, 0);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = s;
+}
+
 /// Starts the beacon and the listener. Returns once both are running.
 pub fn start(port: u16, published: watch::Receiver<Published>, actions: mpsc::Sender<ActionRequest>, shared: Shared, version: &'static str) -> Result<()> {
     let listener = TcpListener::bind(("0.0.0.0", port)).map_err(|e| anyhow!("Wi-Fi panels: port {port} is taken: {e}"))?;
@@ -259,6 +276,7 @@ pub fn start(port: u16, published: watch::Receiver<Published>, actions: mpsc::Se
     let active: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
     thread::spawn(move || {
         for stream in listener.incoming().flatten() {
+            keep_to_ourselves(&stream);
             let Ok(peer) = stream.peer_addr() else { continue };
             if !is_local(peer.ip()) {
                 tracing::warn!("Wi-Fi panels: refused {} (not on the local network)", peer.ip());
@@ -350,6 +368,7 @@ pub fn start_desktop(published: watch::Receiver<Published>, actions: mpsc::Sende
     let active: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
     thread::spawn(move || {
         for stream in listener.incoming().flatten() {
+            keep_to_ourselves(&stream);
             let Ok(peer) = stream.peer_addr() else { continue };
             if !peer.ip().is_loopback() {
                 continue;

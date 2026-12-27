@@ -35,6 +35,7 @@ impl VerseMfdLink {
             // an old connection ending doesn't hide a module that has already reconnected.
             let newest = Arc::new(std::sync::atomic::AtomicU64::new(0));
             for (n, stream) in listener.incoming().flatten().enumerate() {
+                crate::wifi::keep_to_ourselves(&stream);
                 let n = n as u64 + 1;
                 newest.store(n, std::sync::atomic::Ordering::SeqCst);
                 let (v, newest) = (Arc::clone(&v), Arc::clone(&newest));

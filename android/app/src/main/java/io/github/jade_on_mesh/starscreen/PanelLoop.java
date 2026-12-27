@@ -23,6 +23,12 @@ public final class PanelLoop implements Runnable {
         void flags(int flags);
     }
 
+    /**
+     * The bridge sends something every second. Nothing for this long: it was restarted, or the PC
+     * went to sleep, without the connection being closed. Waiting for it would be waiting forever.
+     */
+    static final long SILENT_MS = 6000;
+
     private final Target target;
     private final Events events;
     private volatile boolean running = true;
@@ -51,7 +57,7 @@ public final class PanelLoop implements Runnable {
     @Override public void run() {
         byte[] buf = new byte[8192];
         BridgeLink link = null;
-        long nextTry = 0, backoff = 1000;
+        long nextTry = 0, backoff = 1000, heard = 0;
         int lastFlags = 0;
         while (running) {
             long now = System.currentTimeMillis();
@@ -60,6 +66,7 @@ public final class PanelLoop implements Runnable {
                 BridgeLink.Result r = BridgeLink.connect(target.host, target.port, target.deviceId, target.deviceName, target.key, target.code);
                 if (r.link != null) {
                     link = r.link;
+                    heard = System.nanoTime() / 1000000;
                     backoff = 1000;
                     if (r.newKey != null) {
                         target.key = r.newKey;
@@ -73,14 +80,20 @@ public final class PanelLoop implements Runnable {
                 } else {
                     events.status(r.error, false);
                     nextTry = now + backoff;
-                    backoff = Math.min(backoff * 2, 8000);
+                    backoff = Math.min(backoff * 2, 4000);
                 }
             }
             if (link != null) {
                 try {
                     int n = link.read(buf);  // waits up to 5 ms
                     if (n < 0) throw new java.io.IOException("the bridge closed the connection");
-                    if (n > 0) Native.rx(buf, n);
+                    long t = System.nanoTime() / 1000000;
+                    if (n > 0) {
+                        heard = t;
+                        Native.rx(buf, n);
+                    } else if (t - heard > SILENT_MS) {
+                        throw new java.io.IOException("nothing from the bridge");
+                    }
                 } catch (java.io.IOException e) {
                     link.close();
                     link = null;
