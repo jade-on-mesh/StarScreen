@@ -121,6 +121,11 @@ fn stem(w: &str) -> &str {
     }
 }
 
+/// Every article's title.
+pub fn titles() -> Vec<String> {
+    INDEX.lock().expect("lore index").iter().map(|e| e.title.clone()).collect()
+}
+
 /// The articles that best fit a question, best first.
 pub fn find(index: &[Entry], question: &str, max: usize) -> Vec<Entry> {
     let q: Vec<String> = words(question).into_iter().filter(|w| !STOP.contains(&w.as_str()) && w.len() > 1).collect();

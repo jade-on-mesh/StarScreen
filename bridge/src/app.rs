@@ -906,6 +906,17 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             }
             json_ok(&stream, &json!({"ok": true}))
         }
+        ("GET", "/api/alerts") => {
+            let t = *crate::alerts::TAKE.lock().expect("take");
+            json_ok(&stream, &json!({"on": t.on, "centre": t.centre, "panel": crate::alerts::PANEL.lock().expect("alerts panel").clone()}))
+        }
+        ("POST", "/api/alerts") => {
+            let mut t = *crate::alerts::TAKE.lock().expect("take");
+            t.on = body["on"].as_bool().unwrap_or(t.on);
+            t.centre = body["centre"].as_bool().unwrap_or(t.centre);
+            crate::alerts::set_take(&data_dir(), t);
+            json_ok(&stream, &json!({"ok": true}))
+        }
         ("GET", "/api/instructor") => {
             let book = crate::instructor::load(&data_dir());
             let drills: Vec<_> = crate::instructor::DRILLS.iter().map(|(k, name)| {

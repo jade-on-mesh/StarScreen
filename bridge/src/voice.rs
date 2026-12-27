@@ -74,6 +74,8 @@ pub enum Cmd {
     Takeoff,
     /// The answer to "Are you sure?" (sure.rs).
     Sure(bool),
+    /// Keep warnings quiet for five minutes, or not.
+    Quiet(bool),
     /// Say something back.
     Say(&'static str),
     /// "Request a song": the companion asks which song or artist.
@@ -139,6 +141,8 @@ pub enum Question {
     Date,
     /// By the sun where you stand on a planet or moon.
     LocalTime,
+    /// "What's wrong?": the ALERTS page, read out.
+    Alerts,
 }
 
 /// The audio inputs voice commands can listen to (Windows; empty elsewhere).
@@ -273,6 +277,21 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         ("show station map", Page("PLAN")),
         ("show contested zone map", Page("PLAN")),
         ("show timers", Page("TIMERS")),
+        ("show alerts", Page("ALERTS")),
+        ("alerts page", Page("ALERTS")),
+        ("show my alerts", Page("ALERTS")),
+        ("what's wrong", Ask(Question::Alerts)),
+        ("what is wrong", Ask(Question::Alerts)),
+        ("what's the problem", Ask(Question::Alerts)),
+        ("what's the matter", Ask(Question::Alerts)),
+        ("read the alerts", Ask(Question::Alerts)),
+        ("read my alerts", Ask(Question::Alerts)),
+        ("any alerts", Ask(Question::Alerts)),
+        ("quiet the alerts", Quiet(true)),
+        ("silence the alerts", Quiet(true)),
+        ("mute the alerts", Quiet(true)),
+        ("alerts back on", Quiet(false)),
+        ("unmute the alerts", Quiet(false)),
         ("timers page", Page("TIMERS")),
         ("show my timers", Page("TIMERS")),
         ("show loot", Page("LOOT")),
@@ -878,6 +897,7 @@ pub fn answer(q: Question, s: &Snapshot) -> String {
         Question::Time => crate::crew::set_time(chrono::Utc::now(), false),
         Question::Date => crate::crew::set_time(chrono::Utc::now(), true),
         Question::LocalTime => crate::crew::time_answer("local time", false, &crate::navigator::local_time()),
+        Question::Alerts => crate::alerts::spoken(s),
         Question::Fuel => {
             let mut out = Vec::new();
             if let Some(h) = fv(s, id::H2_FUEL) {

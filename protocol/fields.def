@@ -686,3 +686,20 @@
 0x1B65  utheme_logo_rev      i32     The boot logo (picture kind 8, RGB565A8; absent: none)
 0x1B66  utheme_boot          i32     The logo (or the words below) fades in at power-up: bit 0 on your theme, bit 1 on every theme
 0x1B67  utheme_boot_text     str     Shown under the logo, or alone on panels that take no pictures (your org's name)
+# What needs your attention (the ALERTS page), worst first
+0x1B70  alert_0              str     "2|fix|Shields down": 1 alert or 2 danger, what its button does (0 none, 1 shields on, 2 course to fuel, 3 way to a med bay, 4 on its way there, 10 SHIP page, 11 MSN page), its name
+0x1B71  alert_1              str     See alert_0
+0x1B72  alert_2              str     See alert_0
+0x1B73  alert_3              str     See alert_0
+0x1B74  alert_4              str     See alert_0
+0x1B75  alert_note_0         str     A line about alert_0: "Refuel at Levski, 48 km"
+0x1B76  alert_note_1         str     About alert_1
+0x1B77  alert_note_2         str     About alert_2
+0x1B78  alert_note_3         str     About alert_3
+0x1B79  alert_note_4         str     About alert_4
+0x1B7A  alert_past_0         str     What has passed, newest first: "21:07|Radar lock, 4 s"
+0x1B7B  alert_past_1         str     See alert_past_0
+0x1B7C  alert_past_2         str     See alert_past_0
+0x1B7D  alert_past_3         str     See alert_past_0
+0x1B7E  alert_past_4         str     See alert_past_0
+0x1B7F  alert_quiet          i32     Seconds warnings stay quiet for (absent: they aren't)

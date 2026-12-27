@@ -38,6 +38,7 @@ mod replay3d;
 mod career;
 mod a11y;
 mod actions;
+mod alerts;
 mod combat;
 mod debrief;
 mod sessions;
@@ -93,6 +94,7 @@ mod starmap;
 mod storage;
 mod usercfg;
 mod refinery;
+mod hearing;
 mod holo;
 mod hololines;
 mod objectives;
@@ -411,6 +413,17 @@ fn split_field(s: &str) -> (String, String) {
     let head = wire::truncate_utf8(s, 63);
     let cut = head.rfind(' ').filter(|&i| i > 20).map_or(head.len(), |i| i + 1);
     (s[..cut].to_owned(), wire::truncate_utf8(&s[cut..], 63).to_owned())
+}
+
+/// An answer in the companion's voice, after which she listens for more; `else_say` without her, or
+/// when what the ship knows isn't to leave this PC.
+fn answer_with(c: &Option<companion::Companion>, line: String, else_say: impl FnOnce(&str)) {
+    match c {
+        Some(c) if c.cfg.sees_flying() => {
+            let _ = c.tx.send(companion::Req::Answer(line));
+        }
+        _ => else_say(&line),
+    }
 }
 
 #[tokio::main]
@@ -1077,6 +1090,9 @@ async fn main() -> Result<()> {
     let mut actions_logged = 0usize;
     let mut landing = landing::Guide::new(&data_dir);
     holo::load_look(&data_dir);
+    alerts::load(&data_dir);
+    let mut alert_list = alerts::Alerts::default();
+    let mut alert_ops: Vec<u8> = Vec::new();
     let mut instructor = instructor::Instructor::new(&data_dir);
     let (mut gear_armed, mut missile_at): (Option<u32>, Option<std::time::Instant>) = (None, None);
     // "Stay alive": when the mouse was last nudged (None: off). "Panic mode": actions still to press, and when.
@@ -1239,6 +1255,7 @@ async fn main() -> Result<()> {
                     }
                 }
                 wire::PanelCmd::NavFind(q) => nav.command(navigator::Cmd::Find(q)),
+                wire::PanelCmd::Alert(op) => alert_ops.push(op),
                 wire::PanelCmd::Speak(t) => {
                     if a11y::CONFIG.lock().expect("a11y").speak {
                         a11y_say = Some(a11y::spoken(&t));
@@ -1338,6 +1355,9 @@ async fn main() -> Result<()> {
                     sessions.note_log(&e, logbook::region_of, now);
                     patch.note_log(&e);
                     if let Some((kind, text)) = gamelog::describe(&e, &player, logbook.geid) {
+                        if kind != 'K' && (text.starts_with("You") || text.starts_with("Killed by") || text.starts_with("Crashed")) {
+                            alert_list.note(&chrono::Local::now().format("%H:%M").to_string(), &text, now);
+                        }
                         extras.push_log(gamelog::utc_of(&e).unwrap_or(game_ms), kind, text);
                     }
                 }
@@ -1477,7 +1497,7 @@ async fn main() -> Result<()> {
                 let course = std::mem::take(&mut course_set).then(|| crew_watch.course_set(now)).flatten();
                 if let Some(ev) = crew_watch.tick(&snap, now).or(course) {
                     if let Some(c) = &companion {
-                        if companion::STATUS.lock().expect("companion").state == 1 {
+                        if companion::STATUS.lock().expect("companion").state == 1 && alerts::quiet_left(now).is_none() {
                             let _ = c.tx.send(companion::Req::React(ev));
                         }
                     }
@@ -1488,7 +1508,18 @@ async fn main() -> Result<()> {
                     companion::CALM.store(!threat, std::sync::atomic::Ordering::Relaxed);
                     *companion::BRIEF.lock().expect("brief") = format!("{} {}", voice::status_report(&snap), navigator::spoken());
                 }
-                if let Some(a) = announcer.check(&snap, now).or(warn).or_else(|| comms_say.take()) {
+                // What needs attention: the ALERTS page, and a panel of your choice when something new does.
+                let hhmm = chrono::Local::now().format("%H:%M").to_string();
+                if let Some(w) = &warn {
+                    alert_list.note(&hhmm, w.trim_end_matches('.'), now);
+                }
+                if let Some(what) = alert_list.tick(&mut snap, &threat.items, nav.dest(), &hhmm, now) {
+                    let take = *alerts::TAKE.lock().expect("take");
+                    if take.on && (alerts::quiet_left(now).is_none() || what.starts_with("Missile")) && coord.lock().expect("coord").show_alerts(take.centre, alerts::TAKE_S, now) {
+                        tracing::info!("alerts: \"{what}\", shown for two minutes");
+                    }
+                }
+                if let Some(a) = announcer.check(&snap, now).or(warn).filter(|a| alerts::may_say(a, now)).or_else(|| comms_say.take()) {
                     match &companion {
                         Some(c) if c.takes_warning(&a) => {
                             let _ = c.tx.send(companion::Req::Fixed(a));
@@ -1504,6 +1535,29 @@ async fn main() -> Result<()> {
             }
         } else if contract.clear() {
             live = Arc::new(snapshot::Snapshot::empty());
+        }
+        // The ALERTS page: its buttons, and a panel it borrowed given back when its time is up.
+        for op in alert_ops.drain(..) {
+            match op {
+                alerts::fix::SHIELDS_ON => {
+                    let action = actions::set_to("v_power_toggle_shields", true).unwrap_or("v_power_toggle_shields");
+                    let _ = act_tx.try_send(ActionRequest { panel: "alerts".into(), action: action.into(), hold_ms: 0, reply: Box::new(|_| {}) });
+                }
+                alerts::fix::TO_FUEL | alerts::fix::TO_MED => {
+                    if let Some(t) = alert_list.place(op, now) {
+                        nav.command(navigator::Cmd::Set(t));
+                        course_set = true;
+                    }
+                }
+                alerts::fix::QUIET => alerts::set_quiet(alerts::quiet_left(now).is_none(), now),
+                alerts::fix::READ => answer_with(&companion, alerts::spoken(&live), |t| a11y_say = Some(t.to_owned())),
+                _ => {}
+            }
+        }
+        {
+            let mut c = coord.lock().expect("coord");
+            c.alerts_over(now);
+            *alerts::PANEL.lock().expect("alerts panel") = c.alert_port(alerts::TAKE.lock().expect("take").centre);
         }
         // Worked out every time round, not only when a frame comes: with the game closed none do.
         let linked = matches!(status, ConnectionStatus::Connected) && last_new_frame.elapsed() < Duration::from_secs(5);
@@ -1553,14 +1607,28 @@ async fn main() -> Result<()> {
                         continue;
                     }
                     companion::Out::WindowsSay(t) => t,
-                    companion::Out::Local(companion::Local::Ask(q)) => voice::answer(q, &live),
+                    companion::Out::Local(companion::Local::Ask(q)) => {
+                        let line = voice::answer(q, &live);
+                        if c.cfg.sees_flying() {
+                            let _ = c.tx.send(companion::Req::Answer(line));
+                            continue;
+                        }
+                        line
+                    }
                     // "Where am I?" in conversation: the companion tells you about the place.
                     companion::Out::Local(companion::Local::WhereAmI) => {
                         let (p, b, s) = here_names(&live);
                         let _ = c.tx.send(companion::Req::AboutHere(p, b, s));
                         continue;
                     }
-                    companion::Out::Local(companion::Local::Status) => voice::status_report(&live),
+                    companion::Out::Local(companion::Local::Status) => {
+                        let line = voice::status_report(&live);
+                        if c.cfg.sees_flying() {
+                            let _ = c.tx.send(companion::Req::Answer(line));
+                            continue;
+                        }
+                        line
+                    }
                 };
                 companion::note_ship(&text);
                 if let Some(v) = &mut voice {
@@ -1912,7 +1980,11 @@ async fn main() -> Result<()> {
                         coord.lock().expect("coord").battle_stations();
                         v.say("Battle stations.");
                     }
-                    voice::Cmd::Status => v.say(&voice::status_report(&live)),
+                    voice::Cmd::Quiet(on) => {
+                        alerts::set_quiet(on, now);
+                        v.say(if on { "Quiet for five minutes. I'll still call out missiles." } else { "Warnings are back on." });
+                    }
+                    voice::Cmd::Status => answer_with(&companion, voice::status_report(&live), |t| v.say(t)),
                     voice::Cmd::Locate => nav.command(navigator::Cmd::Locate),
                     // With the companion: the lore of the place, in its voice; without, the ship's directions.
                     voice::Cmd::WhereAmI => match &companion {
@@ -1937,7 +2009,7 @@ async fn main() -> Result<()> {
                     // The time in the companion's voice when there is one.
                     voice::Cmd::Ask(q @ (voice::Question::Time | voice::Question::Date | voice::Question::LocalTime)) => match &companion {
                         Some(c) => {
-                            let _ = c.tx.send(companion::Req::Say(voice::answer(q, &live)));
+                            let _ = c.tx.send(companion::Req::Answer(voice::answer(q, &live)));
                         }
                         None => v.say(&voice::answer(q, &live)),
                     },
@@ -1948,12 +2020,12 @@ async fn main() -> Result<()> {
                         let line = voice::answer(q, &live);
                         match &companion {
                             Some(c) => {
-                                let _ = c.tx.send(companion::Req::Say(line));
+                                let _ = c.tx.send(companion::Req::Answer(line));
                             }
                             None => v.say(&line),
                         }
                     }
-                    voice::Cmd::Ask(q) => v.say(&voice::answer(q, &live)),
+                    voice::Cmd::Ask(q) => answer_with(&companion, voice::answer(q, &live), |t| v.say(t)),
                     voice::Cmd::Action { action, field, want } => {
                         // Said one way ("gear down"): the action that sets it, whatever it is now.
                         // Only where the game can't, it's flipped, if it isn't that way already.

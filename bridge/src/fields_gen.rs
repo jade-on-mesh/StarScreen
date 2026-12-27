@@ -1239,6 +1239,38 @@ pub mod id {
     pub const UTHEME_BOOT: u16 = 0x1B66;
     /// Shown under the logo, or alone on panels that take no pictures (your org's name)
     pub const UTHEME_BOOT_TEXT: u16 = 0x1B67;
+    /// "2|fix|Shields down": 1 alert or 2 danger, what its button does (0 none, 1 shields on, 2 course to fuel, 3 way to a med bay, 4 on its way there, 10 SHIP page, 11 MSN page), its name
+    pub const ALERT_0: u16 = 0x1B70;
+    /// See alert_0
+    pub const ALERT_1: u16 = 0x1B71;
+    /// See alert_0
+    pub const ALERT_2: u16 = 0x1B72;
+    /// See alert_0
+    pub const ALERT_3: u16 = 0x1B73;
+    /// See alert_0
+    pub const ALERT_4: u16 = 0x1B74;
+    /// A line about alert_0: "Refuel at Levski, 48 km"
+    pub const ALERT_NOTE_0: u16 = 0x1B75;
+    /// About alert_1
+    pub const ALERT_NOTE_1: u16 = 0x1B76;
+    /// About alert_2
+    pub const ALERT_NOTE_2: u16 = 0x1B77;
+    /// About alert_3
+    pub const ALERT_NOTE_3: u16 = 0x1B78;
+    /// About alert_4
+    pub const ALERT_NOTE_4: u16 = 0x1B79;
+    /// What has passed, newest first: "21:07|Radar lock, 4 s"
+    pub const ALERT_PAST_0: u16 = 0x1B7A;
+    /// See alert_past_0
+    pub const ALERT_PAST_1: u16 = 0x1B7B;
+    /// See alert_past_0
+    pub const ALERT_PAST_2: u16 = 0x1B7C;
+    /// See alert_past_0
+    pub const ALERT_PAST_3: u16 = 0x1B7D;
+    /// See alert_past_0
+    pub const ALERT_PAST_4: u16 = 0x1B7E;
+    /// Seconds warnings stay quiet for (absent: they aren't)
+    pub const ALERT_QUIET: u16 = 0x1B7F;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -1859,4 +1891,20 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1B65, "utheme_logo_rev", Ty::I32),
     (0x1B66, "utheme_boot", Ty::I32),
     (0x1B67, "utheme_boot_text", Ty::Str),
+    (0x1B70, "alert_0", Ty::Str),
+    (0x1B71, "alert_1", Ty::Str),
+    (0x1B72, "alert_2", Ty::Str),
+    (0x1B73, "alert_3", Ty::Str),
+    (0x1B74, "alert_4", Ty::Str),
+    (0x1B75, "alert_note_0", Ty::Str),
+    (0x1B76, "alert_note_1", Ty::Str),
+    (0x1B77, "alert_note_2", Ty::Str),
+    (0x1B78, "alert_note_3", Ty::Str),
+    (0x1B79, "alert_note_4", Ty::Str),
+    (0x1B7A, "alert_past_0", Ty::Str),
+    (0x1B7B, "alert_past_1", Ty::Str),
+    (0x1B7C, "alert_past_2", Ty::Str),
+    (0x1B7D, "alert_past_3", Ty::Str),
+    (0x1B7E, "alert_past_4", Ty::Str),
+    (0x1B7F, "alert_quiet", Ty::I32),
 ];

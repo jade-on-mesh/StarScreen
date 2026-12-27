@@ -321,6 +321,11 @@ impl Navigator {
         }
     }
 
+    /// Where it leads now.
+    pub fn dest(&self) -> Option<Target> {
+        self.dest
+    }
+
     /// The destination you've arrived at, if any (its key).
     pub fn arrived_at(&self) -> Option<String> {
         self.dest.filter(|_| self.arrived).map(|t| t.key())
@@ -1452,6 +1457,21 @@ pub fn nearest_service(want: u8, sites: &[crate::services::Site], limit: usize) 
         .collect();
     out.sort_by(|a, b| a.0.unwrap_or(f64::MAX).total_cmp(&b.0.unwrap_or(f64::MAX)));
     out.into_iter().take(limit).map(|(d, n)| (n, d.map(nc::fmt_dist))).collect()
+}
+
+/// The nearest place in your system that offers a service, to set a course to: which it is, its
+/// name and how far. None without a position: the nearest isn't known then.
+pub fn nearest_place(want: u8, sites: &[crate::services::Site]) -> Option<(Target, String, String)> {
+    let data = DATA.lock().expect("starmap");
+    let view = VIEW.lock().expect("nav view").clone();
+    let pos = view.pos?;
+    data.pois
+        .iter()
+        .filter(|p| p.system.eq_ignore_ascii_case(&view.system) && !raw_name(&p.name))
+        .filter(|p| crate::services::at(p, sites) & want != 0)
+        .filter_map(|p| data.container(&p.planet).map(|c| (nc::dist(pos, nc::to_system_m(&c.body, p.local_km, view.at)), p)))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(d, p)| (Target::Poi(p.id), p.name.clone(), nc::fmt_dist(d)))
 }
 
 /// The StarMap kind and name of the place you're at (or nearest to, within 2 km), if known.

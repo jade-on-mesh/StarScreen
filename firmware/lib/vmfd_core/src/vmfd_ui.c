@@ -775,10 +775,10 @@ static bool foot_now(void) {
 }
 
 // The pages that make sense on foot, in the order the rail lists them there.
-static const int FOOT_PAGES[] = {PG_SELF, PG_MSN, PG_RES, PG_TRADE, PG_MAP, PG_NAV, PG_LOOT, PG_TIMERS, PG_PERF, PG_RADIO, PG_COMMS, PG_MINE, PG_SET, PG_WING};
+static const int FOOT_PAGES[] = {PG_SELF, PG_MSN, PG_RES, PG_TRADE, PG_MAP, PG_NAV, PG_LOOT, PG_TIMERS, PG_ALERTS, PG_PERF, PG_RADIO, PG_COMMS, PG_MINE, PG_SET, PG_WING};
 // The order the rail lists every page in a vehicle (Wing comes last, below Settings).
 static const int RAIL_PAGES[PG_COUNT] = {PG_FLT, PG_SHIP, PG_CMBT, PG_SYS, PG_QT, PG_WPN, PG_IFCS, PG_OPS, PG_SELF, PG_NAV, PG_MAP, PG_MSN,
-                                         PG_RES, PG_TRADE, PG_LOOT, PG_TIMERS, PG_LOG, PG_PERF, PG_RADIO, PG_COMMS, PG_MINE, PG_SET, PG_WING};
+                                         PG_RES, PG_TRADE, PG_LOOT, PG_TIMERS, PG_ALERTS, PG_LOG, PG_PERF, PG_RADIO, PG_COMMS, PG_MINE, PG_SET, PG_WING};
 #define FOOT_N ((int)(sizeof FOOT_PAGES / sizeof FOOT_PAGES[0]))
 
 static bool s_on_foot;
@@ -7409,15 +7409,23 @@ static void geiger_tick(void) {
     next = now + (uint32_t)(-logf(1.0f - u * 0.98f) * 1000.0f / rate);
 }
 
+// The stripe leads to the page that says what it's about.
+static void stripe_cb(lv_event_t *e) {
+    (void)e;
+    if (g_layout == VMFD_LAYOUT_MFD && s_page != PG_ALERTS) ui_show_page_later(PG_ALERTS);
+}
+
 static void threat_tick(void) {
     int32_t lv = 0;
     int lvl = vmfd_get_i(VF_THREAT_LEVEL, &lv) ? (int)lv : 0;
     if (lvl < 0 || lvl > 2) lvl = 0;
-    if (lvl > s_threat_prev) vmfd_audio_play(lvl == 2 ? VMFD_SND_WARNING : VMFD_SND_CAUTION);
+    // (Quiet 5 min, on the ALERTS page: only a missile still sounds.)
+    bool quiet = vmfd_i(VF_ALERT_QUIET, 0) > 0;
+    if (lvl > s_threat_prev && !quiet) vmfd_audio_play(lvl == 2 ? VMFD_SND_WARNING : VMFD_SND_CAUTION);
     // What the stripe is about, once as it comes on. (Not a fight: that shows itself, and a message
     // for every hit would be in the way.)
     const char *why = vmfd_get_s(VF_THREAT_WHY);
-    if (lvl > s_threat_prev && why && *why && !strstr(why, "lock") && !strstr(why, "fire") && !strstr(why, "Shields") && !strstr(why, "Hull"))
+    if (lvl > s_threat_prev && !quiet && s_page != PG_ALERTS && why && *why && !strstr(why, "lock") && !strstr(why, "fire") && !strstr(why, "Shields") && !strstr(why, "Hull"))
         ui_toast(why, lvl == 2 ? SEV_WARNING : SEV_CAUTION);
     s_threat_prev = lvl;
     if (!s_stripe || !lv_obj_is_valid(s_stripe)) {
@@ -7426,7 +7434,9 @@ static void threat_tick(void) {
         lv_obj_set_size(s_stripe, LV_PCT(100), g_h >= 600 ? 10 : 6);
         lv_obj_set_pos(s_stripe, 0, 0);
         lv_obj_set_style_bg_opa(s_stripe, LV_OPA_COVER, 0);
-        lv_obj_remove_flag(s_stripe, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_flag(s_stripe, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_ext_click_area(s_stripe, g_compact ? 8 : 12);
+        lv_obj_add_event_cb(s_stripe, stripe_cb, LV_EVENT_CLICKED, NULL);
         lv_obj_add_event_cb(s_stripe, stripe_draw_cb, LV_EVENT_DRAW_MAIN_END, NULL);
         s_threat_shown = -1;
     }

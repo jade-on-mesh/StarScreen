@@ -1284,7 +1284,8 @@ static void alerts(void) {
         if (was && v != was) {
             bool major = v == 5 || v == 6, minor = v == 3 || v == 4;
             bool was_major = was == 5 || was == 6, was_minor = was == 3 || was == 4;
-            if (major && !was_major && VF_ANN_PWR + i != VF_ANN_MISL && VF_ANN_PWR + i != VF_ANN_HIT) vmfd_audio_play(VMFD_SND_WARNING);
+            if (vmfd_i(VF_ALERT_QUIET, 0) > 0) {}   // asked to be quiet: only missiles sound
+            else if (major && !was_major && VF_ANN_PWR + i != VF_ANN_MISL && VF_ANN_PWR + i != VF_ANN_HIT) vmfd_audio_play(VMFD_SND_WARNING);
             else if (minor && !was_minor && !was_major) vmfd_audio_play(VMFD_SND_CAUTION);
         }
         s_ann_prev[i] = (int8_t)v;

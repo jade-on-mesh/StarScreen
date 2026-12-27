@@ -623,6 +623,22 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_UTHEME_LOGO_REV        0x1B65  /* i32: The boot logo (picture kind 8, RGB565A8; absent: none) */
 #define VF_UTHEME_BOOT            0x1B66  /* i32: The logo (or the words below) fades in at power-up: bit 0 on your theme, bit 1 on every theme */
 #define VF_UTHEME_BOOT_TEXT       0x1B67  /* str: Shown under the logo, or alone on panels that take no pictures (your org's name) */
+#define VF_ALERT_0                0x1B70  /* str: "2|fix|Shields down": 1 alert or 2 danger, what its button does (0 none, 1 shields on, 2 course to fuel, 3 way to a med bay, 4 on its way there, 10 SHIP page, 11 MSN page), its name */
+#define VF_ALERT_1                0x1B71  /* str: See alert_0 */
+#define VF_ALERT_2                0x1B72  /* str: See alert_0 */
+#define VF_ALERT_3                0x1B73  /* str: See alert_0 */
+#define VF_ALERT_4                0x1B74  /* str: See alert_0 */
+#define VF_ALERT_NOTE_0           0x1B75  /* str: A line about alert_0: "Refuel at Levski, 48 km" */
+#define VF_ALERT_NOTE_1           0x1B76  /* str: About alert_1 */
+#define VF_ALERT_NOTE_2           0x1B77  /* str: About alert_2 */
+#define VF_ALERT_NOTE_3           0x1B78  /* str: About alert_3 */
+#define VF_ALERT_NOTE_4           0x1B79  /* str: About alert_4 */
+#define VF_ALERT_PAST_0           0x1B7A  /* str: What has passed, newest first: "21:07|Radar lock, 4 s" */
+#define VF_ALERT_PAST_1           0x1B7B  /* str: See alert_past_0 */
+#define VF_ALERT_PAST_2           0x1B7C  /* str: See alert_past_0 */
+#define VF_ALERT_PAST_3           0x1B7D  /* str: See alert_past_0 */
+#define VF_ALERT_PAST_4           0x1B7E  /* str: See alert_past_0 */
+#define VF_ALERT_QUIET            0x1B7F  /* i32: Seconds warnings stay quiet for (absent: they aren't) */
 
-#define VMFD_FIELD_COUNT 617
+#define VMFD_FIELD_COUNT 633
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

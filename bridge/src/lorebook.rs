@@ -189,6 +189,33 @@ pub fn vocabulary() -> String {
     v
 }
 
+/// Every name in here (ships with and without their mark, systems, stars, people), and all of it as
+/// text, whose words are ordinary ones and not misheard names (hearing.rs).
+pub fn names_and_prose() -> (Vec<String>, &'static str) {
+    const ALL: &str = concat!(include_str!("../assets/lore/timeline.csv"), include_str!("../assets/lore/notes.csv"), include_str!("../assets/lore/commlinks.csv"));
+    let mut v: Vec<String> = Vec::new();
+    for src in [NOTES, COMMLINKS] {
+        for line in src.lines().skip(1) {
+            v.extend(fields(line).into_iter().next().unwrap_or_default().split('|').map(|k| k.trim().to_owned()));
+        }
+    }
+    for line in SYSTEM_STARS.lines().skip(1) {
+        v.extend(fields(line).into_iter().next().map(|n| n.trim_end_matches(" System").to_owned()));
+    }
+    for line in SHIP_YEARS.lines().skip(1) {
+        let Some(s) = fields(line).into_iter().next() else { continue };
+        let s = s.trim_end_matches(" Series");
+        v.push(s.to_owned());
+        if let Some((base, _)) = s.split_once(" Mk ") {
+            v.push(base.to_owned());
+        }
+        if let Some((_, model)) = s.split_once(' ') {
+            v.push(model.split(" Mk ").next().unwrap_or(model).to_owned());
+        }
+    }
+    (v, ALL)
+}
+
 /// The notes whose names the question says, best (most specific name) first, at most four.
 fn notes_for(q: &[String]) -> String {
     let mut hits: Vec<(usize, usize, String)> = Vec::new();

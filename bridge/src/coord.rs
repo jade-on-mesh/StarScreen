@@ -61,6 +61,10 @@ struct Panel {
     pin: Option<String>,
     /// Its screen's diagonal in tenths of an inch (from its board), for "the largest panel".
     size: u16,
+    /// Where it sits in the wall of panels (2: the centre).
+    place: u8,
+    /// It's lent to the ALERTS page: the page to go back to, and when.
+    lent: Option<(String, Instant)>,
 }
 
 /// A board's screen diagonal in tenths of an inch (0 when not known).
@@ -128,6 +132,8 @@ impl Coord {
             user_at: None,
             pin: None,
             size: 0,
+            place: 0,
+            lent: None,
         });
         id
     }
@@ -143,6 +149,9 @@ impl Coord {
     /// 5 low). Without a role and before the player picks a page, it starts on the page that suits
     /// the place, unless another panel shows it already.
     pub fn place(&mut self, id: u64, place: u8) {
+        if let Some(p) = self.panels.iter_mut().find(|p| p.id == id) {
+            p.place = place;
+        }
         let pick: &[&str] = match place {
             1 => &["SHIP", "SYS"],
             2 => &["FLT", "NAV"],
@@ -152,7 +161,7 @@ impl Coord {
             _ => return,
         };
         let Some(i) = self.panels.iter().position(|p| p.id == id) else { return };
-        if self.role_for(&self.panels[i].port).is_some() || self.panels[i].user_at.is_some() {
+        if self.role_for(&self.panels[i].port).is_some() || self.panels[i].user_at.is_some() || self.panels[i].lent.is_some() {
             return;
         }
         let used: Vec<String> = self.panels.iter().filter(|p| p.id != id).map(|p| p.page.clone()).collect();
@@ -187,9 +196,13 @@ impl Coord {
             self.panels[i].page = page.to_owned();
             return;
         }
-        let old = std::mem::replace(&mut self.panels[i].page, page.to_owned());
+        let mut old = std::mem::replace(&mut self.panels[i].page, page.to_owned());
         if old == page {
             return;
+        }
+        // Another page picked while ALERTS had the panel: it stays on that one.
+        if let Some((back, _)) = self.panels[i].lent.take() {
+            old = back;
         }
         self.panels[i].touched = Instant::now();
         self.panels[i].user_at = Some(Instant::now());
@@ -204,6 +217,11 @@ impl Coord {
                 p.page = page.to_owned();
                 p.pending = Some(page.to_owned());
                 p.requested = Some(page.to_owned());
+            } else if self.swap && p.lent.as_ref().is_some_and(|l| l.0 == page) && !old.is_empty() && old != "SET" && old != page {
+                // It would have gone back to the page just picked here.
+                if let Some(l) = &mut p.lent {
+                    l.0 = old.clone();
+                }
             } else if self.swap && p.page == page && page != "SET" && !old.is_empty() && old != "SET" {
                 p.page = old.clone();
                 p.pending = Some(old.clone());
@@ -252,6 +270,23 @@ impl Coord {
     /// With `largest_first`, the first page goes to the biggest screen (a contract accepted: the
     /// Mission page on the largest panel), else panels go in the order they connected.
     pub fn apply_situation_as(&mut self, pages: &[&str], why: &str, allowed: Option<&[&str]>, largest_first: bool) {
+        // A panel lent to ALERTS keeps it for its time; what changes is the page it goes back to.
+        let mut kept = Vec::new();
+        for p in self.panels.iter_mut() {
+            if let Some((back, until)) = p.lent.take() {
+                kept.push((p.id, until, std::mem::replace(&mut p.page, back), p.pending.take(), p.requested.take()));
+            }
+        }
+        self.spread(pages, why, allowed, largest_first);
+        for (id, until, page, pending, requested) in kept {
+            if let Some(p) = self.panels.iter_mut().find(|p| p.id == id) {
+                p.lent = Some((std::mem::replace(&mut p.page, page), until));
+                (p.pending, p.requested, p.pending_why) = (pending, requested, None);
+            }
+        }
+    }
+
+    fn spread(&mut self, pages: &[&str], why: &str, allowed: Option<&[&str]>, largest_first: bool) {
         let ctx = self.context.clone();
         // A page the player picked in this context stays; one picked in another context (seconds
         // ago, climbing out of the seat) doesn't fit what they're doing now.
@@ -369,13 +404,53 @@ impl Coord {
         }
     }
 
+    /// The panel ALERTS takes over: the one in the centre of the wall, or the main one (the voice
+    /// commands' panel when one is picked, else the biggest screen). No panel in the centre: the main one.
+    fn alert_panel(&self, centre: bool) -> Option<&Panel> {
+        let at_centre = self.panels.iter().filter(|p| centre && p.place == 2).max_by_key(|p| (p.size, std::cmp::Reverse(p.id)));
+        let voice = self.panels.iter().find(|p| !self.voice_panel.is_empty() && p.port.eq_ignore_ascii_case(&self.voice_panel));
+        at_centre.or(voice).or_else(|| self.panels.iter().max_by_key(|p| (p.size, std::cmp::Reverse(p.id))))
+    }
+
+    /// Which panel that is, by port, and whether it's the one asked for.
+    pub fn alert_port(&self, centre: bool) -> Option<(String, bool)> {
+        self.alert_panel(centre).map(|p| (p.port.clone(), !centre || p.place == 2))
+    }
+
+    /// Something new needs attention: ALERTS on that panel for `for_s` seconds from now, then back
+    /// to the page it's on. Not over its Settings just after they were opened.
+    pub fn show_alerts(&mut self, centre: bool, for_s: u64, now: Instant) -> bool {
+        let Some(id) = self.alert_panel(centre).map(|p| p.id) else { return false };
+        let until = now + std::time::Duration::from_secs(for_s);
+        let p = self.panels.iter_mut().find(|p| p.id == id).expect("panel");
+        if let Some(l) = &mut p.lent {
+            l.1 = until;
+            return true;
+        }
+        if p.page == "ALERTS" || (p.page == "SET" && now.saturating_duration_since(p.touched).as_secs() < 60) {
+            return false;
+        }
+        let back = p.page.clone();
+        self.force(id, "ALERTS");
+        self.panels.iter_mut().find(|p| p.id == id).expect("panel").lent = Some((back, until));
+        true
+    }
+
+    /// Gives back the panels whose time with ALERTS is up.
+    pub fn alerts_over(&mut self, now: Instant) {
+        let due: Vec<(u64, String)> = self.panels.iter().filter_map(|p| p.lent.as_ref().filter(|l| now >= l.1).map(|l| (p.id, l.0.clone()))).collect();
+        for (id, back) in due {
+            self.force(id, &back);
+        }
+    }
+
     /// Puts a page on the voice panel when one is set and connected, else the panel touched last
     /// (voice commands).
     pub fn show_on_primary(&mut self, page: &str) {
         let chosen = (!self.voice_panel.is_empty()).then(|| self.panels.iter().find(|p| p.port.eq_ignore_ascii_case(&self.voice_panel)).map(|p| p.id)).flatten();
         if let Some(id) = chosen.or_else(|| self.panels.iter().max_by_key(|p| p.touched).map(|p| p.id)) {
             // The panel that had this page takes the primary's old one.
-            let old = self.panels.iter().find(|p| p.id == id).map(|p| p.page.clone()).unwrap_or_default();
+            let old = self.panels.iter().find(|p| p.id == id).map(|p| p.lent.as_ref().map_or(&p.page, |l| &l.0).clone()).unwrap_or_default();
             let other = self.panels.iter().find(|p| p.id != id && p.page == page).map(|p| p.id);
             self.force(id, page);
             if let Some(o) = other {
@@ -404,6 +479,7 @@ impl Coord {
     fn force(&mut self, id: u64, page: &str) {
         if let Some(p) = self.panels.iter_mut().find(|p| p.id == id) {
             p.page = page.to_owned();
+            p.lent = None;
             p.pending = Some(page.to_owned());
             p.pending_why = None;
             p.requested = Some(page.to_owned());
@@ -458,6 +534,58 @@ mod tests {
         c.show_on_primary("MAP");
         assert_eq!(c.take_pending(b).as_deref(), Some("MAP"));
         assert_eq!(c.take_pending(a), None);
+    }
+
+    #[test]
+    fn alerts_borrow_a_panel_and_give_it_back() {
+        use std::time::Duration;
+        let mut c = Coord::new(HashMap::new(), Vec::new(), true);
+        let (a, b) = (c.join("COM5"), c.join("COM18"));
+        c.set_board(a, "crow35");
+        c.set_board(b, "crow70");
+        c.place(a, 2);
+        let settle = |c: &mut Coord| {
+            for id in [a, b] {
+                if let Some(p) = c.take_pending(id) {
+                    c.shown(id, &p);
+                }
+            }
+        };
+        settle(&mut c);
+        c.shown(a, "NAV");
+        c.shown(b, "SHIP");
+        settle(&mut c);
+        // The main panel is the biggest, the centre one where the wall says.
+        assert_eq!(c.alert_port(false), Some(("COM18".into(), true)));
+        assert_eq!(c.alert_port(true), Some(("COM5".into(), true)));
+        let t = Instant::now();
+        assert!(c.show_alerts(true, 120, t));
+        assert_eq!(c.take_pending(a).as_deref(), Some("ALERTS"));
+        c.shown(a, "ALERTS");
+        // Another alert a minute in: two minutes from then.
+        assert!(c.show_alerts(true, 120, t + Duration::from_secs(60)));
+        c.alerts_over(t + Duration::from_secs(130));
+        assert_eq!(c.take_pending(a), None);
+        // Out of the seat meanwhile: ALERTS stays, and it goes back to a page for walking.
+        c.set_context("foot");
+        c.apply_situation(&["VIT", "MSN"], "On foot", Some(&["VIT", "MSN", "NAV"]));
+        assert_eq!(c.take_pending(a), None);
+        c.alerts_over(t + Duration::from_secs(181));
+        let back = c.take_pending(a).unwrap();
+        assert!(["VIT", "MSN"].contains(&back.as_str()), "{back}");
+        c.shown(a, &back);
+        assert!(c.panels.iter().all(|p| p.lent.is_none()));
+        // Another page picked while it's up: that one stays.
+        settle(&mut c);
+        assert!(c.show_alerts(false, 120, t));
+        assert_eq!(c.take_pending(b).as_deref(), Some("ALERTS"));
+        c.shown(b, "ALERTS");
+        c.shown(b, "MAP");
+        c.alerts_over(t + Duration::from_secs(500));
+        assert_eq!(c.take_pending(b), None);
+        // Settings just opened: left alone.
+        c.shown(b, "SET");
+        assert!(!c.show_alerts(false, 120, Instant::now()));
     }
 
     #[test]

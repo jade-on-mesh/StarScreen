@@ -19,8 +19,20 @@ pub const TOO_HOT: f32 = 39.5;
 /// The slope is taken over this long.
 const WINDOW_S: f32 = 30.0;
 
+/// One thing that needs your attention.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Item {
+    pub key: &'static str,
+    pub danger: bool,
+    pub title: String,
+    pub note: String,
+}
+
 #[derive(Default)]
 pub struct Threat {
+    /// What makes the level what it is, worst first (the ALERTS page lists them).
+    pub items: Vec<Item>,
+    shields_up: bool,
     o2: VecDeque<(Instant, f32)>,
     temp: VecDeque<(Instant, f32)>,
     /// Danger holds this long after its cause goes, so a flickering lock doesn't flap the level.
@@ -93,96 +105,108 @@ impl Threat {
         if !actor || dead {
             self.hold_danger = None;
             self.hold_alert = None;
+            self.items.clear();
             snap.put(id::THREAT_LEVEL, Value::U8(0));
             snap.put(id::THREAT_WHY, Value::Str(String::new()));
             return;
         }
 
-        let mut danger: Vec<String> = Vec::new();
-        let mut alert: Vec<String> = Vec::new();
+        let mut items: Vec<Item> = Vec::new();
+        let mut add = |key: &'static str, danger: bool, title: String, note: &str| items.push(Item { key, danger, title, note: note.to_owned() });
         let ann = |k| u(snap, k);
         // Annunciators: 3/4 minor, 5/6 major.
         if in_ship {
             if matches!(ann(id::ANN_MISL), 3..=6) {
-                danger.push("Missile lock".into());
+                add("missile", true, "Missile lock".into(), "Countermeasures, now");
             }
             if matches!(ann(id::ANN_RADR), 3..=6) {
-                alert.push("Radar lock".into());
+                add("radar", false, "Radar lock".into(), "Someone has you on their radar");
             }
             let hits = matches!(s_i(snap, id::THR_HITS), Some(n) if n > 0) && f(snap, id::THR_RATE).is_some_and(|r| r > 0.1);
             if hits {
-                alert.push("Under fire".into());
+                add("fire", false, "Under fire".into(), fire_from(snap));
             }
-            let shield = f(snap, id::SHIELD_LEVEL).filter(|_| b(snap, id::PWR_SHIELD_GEN));
-            if let Some(sh) = shield {
+            // Shields charging after the generator comes on aren't low: they have to have been up first.
+            let gen_on = b(snap, id::PWR_SHIELD_GEN);
+            let shield = f(snap, id::SHIELD_LEVEL).filter(|_| gen_on);
+            match shield {
+                Some(v) if v >= 0.3 => self.shields_up = true,
+                None => self.shields_up = false,
+                _ => {}
+            }
+            if let Some(sh) = shield.filter(|_| hits || self.shields_up) {
                 if sh < 0.05 && hits {
-                    danger.push("Shields down".into());
+                    add("shields", true, "Shields down".into(), "They recharge once the hits stop");
                 } else if sh < 0.3 {
-                    alert.push(format!("Shields {:.0}%", sh * 100.0));
+                    add("shields", false, format!("Shields {:.0}%", sh * 100.0), "They recharge once the hits stop");
                 }
             }
             if let Some(h) = f(snap, id::HULL) {
-                if h < 0.25 {
-                    danger.push(format!("Hull {:.0}%", h * 100.0));
-                } else if h < 0.6 {
-                    alert.push(format!("Hull {:.0}%", h * 100.0));
+                if h < 0.6 {
+                    add("hull", h < 0.25, format!("Hull {:.0}%", h * 100.0), "Repair at a landing pad or hangar");
                 }
             }
             let powered = !matches!(snap.get(id::PWR_PLANTS), Value::Bool(false));
             if powered && !matches!(snap.get(id::PWR_ENGINES), Value::Bool(false)) {
                 if let Some(h2) = f(snap, id::H2_FUEL).filter(|v| *v <= 0.15) {
-                    alert.push(format!("Hydrogen {:.0}%", h2 * 100.0));
+                    add("h2", false, format!("Hydrogen {:.0}%", h2 * 100.0), "Refuel at a station or landing pad");
                 }
             }
+        } else {
+            self.shields_up = false;
         }
-        if let Some(hp) = f(snap, id::HP) {
-            if hp < 0.3 {
-                danger.push(format!("Health {:.0}%", hp * 100.0));
-            } else if hp < 0.6 {
-                alert.push(format!("Health {:.0}%", hp * 100.0));
-            }
+        if let Some(hp) = f(snap, id::HP).filter(|v| *v < 0.6) {
+            add("health", hp < 0.3, format!("Health {:.0}%", hp * 100.0), "Use a medpen, or get to a med bay");
         }
-        if let Some(s) = o2_left {
-            if s < 60.0 {
-                danger.push(format!("Air for {:.0} s", s));
-            } else if s < 600.0 {
-                alert.push(format!("Air for {} min", (s / 60.0).round()));
-            }
+        if let Some(s) = o2_left.filter(|s| *s < 600.0) {
+            let t = if s < 60.0 { format!("Air for {s:.0} s") } else { format!("Air for {} min", (s / 60.0).round()) };
+            add("air", s < 60.0, t, "Get to breathable air");
         }
-        if let Some(s) = temp_left {
+        if let Some(s) = temp_left.filter(|s| *s < 600.0) {
             let what = if heading == 1 { "Too cold" } else { "Too hot" };
-            if s < 60.0 {
-                danger.push(format!("{what} in {:.0} s", s));
-            } else if s < 600.0 {
-                alert.push(format!("{what} in {} min", (s / 60.0).round()));
-            }
+            let t = if s < 60.0 { format!("{what} in {s:.0} s") } else { format!("{what} in {} min", (s / 60.0).round()) };
+            add("temp", s < 60.0, t, "Get inside, or into a suit made for it");
         }
-        for (k, name) in [(id::HUNGER, "Food"), (id::THIRST, "Water")] {
+        for (k, key, name, note) in [(id::HUNGER, "food", "Food", "Eat something soon"), (id::THIRST, "water", "Water", "Drink something soon")] {
             if let Some(v) = f(snap, k).filter(|v| *v <= 0.15) {
-                alert.push(format!("{name} {:.0}%", v * 100.0));
+                add(key, false, format!("{name} {:.0}%", v * 100.0), note);
             }
         }
+        items.sort_by_key(|i| !i.danger);
+        let danger = items.iter().any(|i| i.danger);
+        let alert = items.iter().any(|i| !i.danger);
 
         // Hold a level a few seconds after its cause goes.
-        if !danger.is_empty() {
+        if danger {
             self.hold_danger = Some(now);
         }
-        if !alert.is_empty() {
+        if alert {
             self.hold_alert = Some(now);
         }
         let held = |t: Option<Instant>, s: f32| t.is_some_and(|t| now.duration_since(t).as_secs_f32() < s);
-        let level = if !danger.is_empty() || held(self.hold_danger, 4.0) {
+        let level = if danger || held(self.hold_danger, 4.0) {
             2
-        } else if !alert.is_empty() || held(self.hold_alert, 3.0) {
+        } else if alert || held(self.hold_alert, 3.0) {
             1
         } else {
             0
         };
-        let mut why: Vec<String> = danger;
-        why.extend(alert);
+        let why: Vec<&str> = items.iter().map(|i| i.title.as_str()).collect();
         snap.put(id::THREAT_LEVEL, Value::U8(level));
         snap.put(id::THREAT_WHY, Value::Str(truncate_utf8(&why.join(" · "), 63).to_owned()));
+        self.items = items;
     }
+}
+
+/// The side most hits come from, when one stands out.
+fn fire_from(s: &Snapshot) -> &'static str {
+    let Value::F32x4(d) = s.get(id::THR_DIR) else { return "Hits are landing" };
+    let top = d.iter().enumerate().fold((4usize, 0f32), |a, (k, v)| if *v > a.1 { (k, *v) } else { a });
+    let second = d.iter().enumerate().filter(|(k, _)| *k != top.0).map(|(_, v)| *v).fold(0f32, f32::max);
+    if top.1 <= 0.5 || top.1 < second * 1.5 {
+        return "Hits are landing";
+    }
+    ["Hits from the front", "Hits from behind", "Hits from the left", "Hits from the right"].get(top.0).copied().unwrap_or("Hits are landing")
 }
 
 fn s_i(s: &Snapshot, k: u16) -> Option<i32> {

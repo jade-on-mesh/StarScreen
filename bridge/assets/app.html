@@ -732,6 +732,8 @@ main:has(#loadout:not(.hide)){overflow:visible}
     <div data-otab="panels" class="card"><h2 data-i18n="opt.features_title">Features</h2>
       <label class="sw"><input type="checkbox" data-k="game_models"><span><b data-i18n="opt.game_models">Ships from your game files</b><span class="dim" data-i18n="opt.game_models.note">With Game.log on: the hologram uses your ship's own model from the game you have installed, and its landing gear, VTOL, wings and other moving parts move as they do in the game. Read on this PC; nothing is sent anywhere. First time per ship and patch: a few seconds.</span></span></label>
       <div class="row" style="padding:10px 0;gap:14px;flex-wrap:wrap;align-items:center"><span class="grow"><b data-i18n="opt.ship_look">How ships are drawn</b><br><span class="dim" data-i18n="opt.ship_look.note">On every panel, at once. Also in each panel's own Settings.</span></span><span class="seg" role="radiogroup" id="ship-look" aria-label="How ships are drawn" data-i18n-aria-label="opt.ship_look"><button type="button" role="radio" data-look="1" data-i18n="opt.look_holo">Holographic</button><button type="button" role="radio" data-look="0" data-i18n="opt.look_wire">Wire frame</button></span></div>
+      <label class="sw"><input type="checkbox" id="al-on"><span><b data-i18n="opt.alerts">Alerts take over a panel</b><span class="dim" data-i18n="opt.alerts.note">When something new needs your attention, the ALERTS page comes up on the panel you pick for two minutes, then that panel goes back to the page it was on. Pick another page meanwhile and it stays on that.</span></span></label>
+      <div class="row hide" id="al-where" style="padding:4px 0 12px 32px;gap:14px;flex-wrap:wrap;align-items:center"><span class="seg" role="radiogroup" id="al-seg" aria-label="Which panel" data-i18n-aria-label="opt.alerts.which"><button type="button" role="radio" data-centre="0" data-i18n="opt.alerts.main">Main panel</button><button type="button" role="radio" data-centre="1" data-i18n="opt.alerts.centre">Center panel</button></span><span id="al-panel" class="dim grow"></span></div>
       <label class="sw"><input type="checkbox" data-k="qt_theme_colors"><span><b data-i18n="opt.qt_theme_colors">Quantum tunnel in the theme's colours</b><span class="dim" data-i18n="opt.qt_theme_colors.note">The quantum travel animation takes each panel's own theme colours instead of the blue tunnel. Jump points keep their wormhole.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="ship_models"><span><b data-i18n="opt.ship_models">Ship models</b><span class="dim" data-i18n="opt.ship_models.note">3D models for the hologram and target view. Download them once from FleetYards.net; while you play, only the saved copies are used.</span></span></label>
       <div class="row" style="padding:4px 0 12px 32px"><button class="btn ghost" id="b-models" data-i18n="opt.dl_models">Download ship models</button><span id="m-msg" class="dim grow"></span></div>
@@ -1792,7 +1794,7 @@ $("b-wall").onclick = async () => {
 };
 $("b-wall-close").onclick = async () => { await api("/api/monitor_wall", { preset: "close" }); $("wall-msg").textContent = "Closed"; $("wall-msg").className = "dim"; };
 {
-  const VR_PAGES = [["", "Off"], ["NAV", "Navigation"], ["FLT", "Flight"], ["VIT", "Vitals"], ["SYS", "Power"], ["CMBT", "Combat"], ["SHIP", "Ship status"], ["QT", "Quantum"], ["WPN", "Weapons"], ["MSN", "Mission"], ["MAP", "Star map"], ["RADIO", "Radio"], ["COMMS", "Comms"], ["TRADE", "Trade"], ["LOOT", "Loot"], ["TIMERS", "Timers"]];
+  const VR_PAGES = [["", "Off"], ["NAV", "Navigation"], ["FLT", "Flight"], ["VIT", "Vitals"], ["SYS", "Power"], ["CMBT", "Combat"], ["SHIP", "Ship status"], ["QT", "Quantum"], ["WPN", "Weapons"], ["MSN", "Mission"], ["MAP", "Star map"], ["RADIO", "Radio"], ["COMMS", "Comms"], ["TRADE", "Trade"], ["LOOT", "Loot"], ["TIMERS", "Timers"], ["ALERTS", "Alerts"]];
   const VR_DEFAULT = { left: "NAV", right: "VIT", low: "", "wrist-left": "", "wrist-right": "" };
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem("vrSlots") || "{}") || {}; } catch (e) { saved = {}; }
@@ -3002,6 +3004,20 @@ async function insLoad() {
     </div></div>`;
   }).join("");
 }
+
+// The ALERTS page on your main or centre panel when something new needs you.
+async function alLoad() {
+  let r; try { r = await api("/api/alerts"); } catch (e) { return; }
+  $("al-on").checked = r.on;
+  $("al-where").classList.toggle("hide", !r.on);
+  document.querySelectorAll("#al-seg [data-centre]").forEach((b) => b.setAttribute("aria-checked", String((b.dataset.centre === "1") === r.centre)));
+  const p = r.panel && (S.panels || []).find((x) => x.port === r.panel[0]);
+  const name = p ? p.name : r.panel ? r.panel[0] : "";
+  $("al-panel").textContent = !r.panel ? t("opt.alerts.none") : t(r.panel[1] ? "opt.alerts.now" : "opt.alerts.nocentre", { name });
+}
+$("al-on").onchange = () => api("/api/alerts", { on: $("al-on").checked }).then(alLoad).catch(alLoad);
+$("al-seg").onclick = (e) => { const b = e.target.closest("[data-centre]"); if (b) api("/api/alerts", { centre: b.dataset.centre === "1" }).then(alLoad).catch(alLoad); };
+alLoad(); setInterval(() => { if (!document.hidden && $("al-on").offsetParent) alLoad(); }, 3000);
 
 // Ships holographic or as wire frames.
 async function lookLoad() {

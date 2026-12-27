@@ -172,6 +172,9 @@ pub fn local_question(text: &str) -> Option<Local> {
     if has(&["status report", "ship status", "damage report", "hull"]) && mine {
         return Some(Local::Status);
     }
+    if has(&["what's wrong with the ship", "what is wrong with the ship", "what's wrong with my ship", "what's wrong", "what is wrong", "what's the matter", "any alerts", "read the alerts", "read my alerts"]) {
+        return Some(Local::Ask(Q::Alerts));
+    }
     if has(&["best contract", "which contract", "what should i do next"]) {
         return Some(Local::Ask(Q::Contract));
     }
@@ -234,6 +237,20 @@ pub enum Req {
     SongDone(crate::radio::Outcome),
     /// "What is this place?": the lore of where you are (place, body, system), asked for out loud.
     AboutHere(String, String, String),
+    /// The answer to a question, worked out by the bridge: say it, then listen for more.
+    Answer(String),
+}
+
+/// Where the bridge hands her things to do. Anything to be said ends her waiting for you to go on.
+#[derive(Clone)]
+pub struct Tx(mpsc::Sender<Req>);
+impl Tx {
+    pub fn send(&self, r: Req) -> Result<(), mpsc::SendError<Req>> {
+        if !matches!(r, Req::Listen { .. } | Req::React(_)) {
+            WARNING.store(true, Ordering::Relaxed);
+        }
+        self.0.send(r)
+    }
 }
 
 /// What the companion hands back to the bridge's voice loop.
@@ -249,7 +266,7 @@ pub enum Out {
 }
 
 pub struct Companion {
-    pub tx: mpsc::Sender<Req>,
+    pub tx: Tx,
     pub rx: mpsc::Receiver<Out>,
     pub cfg: Config,
     ptt_was: bool,
@@ -269,7 +286,7 @@ impl Companion {
             Brain::OpenAi { base, .. } if base.contains("localhost") || base.contains("127.0.0.1") => "a model on this PC",
             Brain::OpenAi { .. } => "an OpenAI-compatible service",
         });
-        Companion { tx, rx, cfg, ptt_was: false }
+        Companion { tx: Tx(tx), rx, cfg, ptt_was: false }
     }
 
     /// Call often: starts listening when the push-to-talk key goes down.
@@ -307,6 +324,9 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
             Err(mpsc::RecvTimeoutError::Timeout) => None,
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
         };
+        if req.is_some() {
+            WARNING.store(!kept.is_empty(), Ordering::Relaxed);
+        }
         // Forgetting asked for in the app.
         for f in std::mem::take(&mut *crew::FORGET.lock().expect("forget")) {
             match f {
@@ -337,7 +357,7 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
                     }
                     // Kept, so an answer to it makes sense to the brain.
                     mem.push("(The pilot was quiet; you spoke up.)".into(), said.clone());
-                    follow_up(&cfg, &data_dir, &said, &mut mem, &out, &stop)
+                    follow_up(&cfg, &data_dir, &said, false, &mut mem, &out, &stop)
                 })
             }
             Some(Req::React(ev)) => {
@@ -369,7 +389,7 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
                     Ok(line)
                 }).and_then(|said| {
                     mem.push("What is this place?".into(), said.clone());
-                    follow_up(&cfg, &data_dir, &said, &mut mem, &out, &stop)
+                    follow_up(&cfg, &data_dir, &said, true, &mut mem, &out, &stop)
                 })
             }
             Some(Req::Say(text)) => speak(&cfg, &text, &stop).map(|_| log_line("ai", &text)).or_else(|e| {
@@ -384,6 +404,15 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
                 let _ = out.send(Out::WindowsSay(text));
                 Err(e)
             }),
+            // An answer worked out by the bridge: said, and she listens for more like after any other.
+            Some(Req::Answer(text)) => {
+                last_activity = Instant::now();
+                let r = speak(&cfg, &text, &stop).map(|_| log_line("ai", &text)).or_else(|e| {
+                    let _ = out.send(Out::WindowsSay(text.clone()));
+                    Err(e)
+                });
+                r.and_then(|_| follow_up(&cfg, &data_dir, &text, true, &mut mem, &out, &stop))
+            }
             Some(Req::Test) => {
                 let hello = format!("Hello. I'm {}. Ask me anything about the 'verse.", cfg.name);
                 speak(&cfg, &hello, &stop).map(|_| log_line("ai", &hello))
@@ -394,7 +423,7 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
                 log_line("ai", line);
                 let r = speak(&cfg, line, &stop).and_then(|_| {
                     std::thread::sleep(Duration::from_millis(250));
-                    converse(&cfg, &data_dir, false, Duration::ZERO, &mut mem, &out, &stop).map(|_| ())
+                    converse(&cfg, &data_dir, false, Duration::ZERO, ANSWER, &mut mem, &out, &stop).map(|_| ())
                 });
                 SONG_ASKED.store(false, Ordering::Relaxed);
                 last_activity = Instant::now();
@@ -414,14 +443,14 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
                     Ok(()) => {
                         log_line("ai", ask.question);
                         std::thread::sleep(Duration::from_millis(150));
-                        let r = converse(&cfg, &data_dir, false, Duration::ZERO, &mut mem, &out, &stop);
+                        let r = converse(&cfg, &data_dir, false, Duration::ZERO, ANSWER, &mut mem, &out, &stop);
                         // Nothing said, or nothing she could make out: it isn't done.
                         if SURE.lock().expect("sure").take(Instant::now()).is_some() {
                             let line = "I didn't hear a yes, so I'm leaving it.";
                             log_line("ai", line);
                             let _ = cached(&cfg, &data_dir, line, &stop);
                         }
-                        r.and_then(|said| said.map_or(Ok(()), |t| follow_up(&cfg, &data_dir, &t, &mut mem, &out, &stop)))
+                        r.and_then(|said| said.map_or(Ok(()), |t| after(&cfg, &data_dir, &t, &mut mem, &out, &stop)))
                     }
                 }
             }
@@ -442,8 +471,8 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
                         std::thread::sleep(Duration::from_millis(900));
                     }
                 }
-                let r = converse(&cfg, &data_dir, ptt, back, &mut mem, &out, &stop)
-                    .and_then(|said| said.map_or(Ok(()), |t| follow_up(&cfg, &data_dir, &t, &mut mem, &out, &stop)));
+                let r = converse(&cfg, &data_dir, ptt, back, ANSWER, &mut mem, &out, &stop)
+                    .and_then(|said| said.map_or(Ok(()), |t| after(&cfg, &data_dir, &t, &mut mem, &out, &stop)));
                 last_activity = Instant::now();
                 remarks = 0;
                 r
@@ -619,21 +648,31 @@ pub fn asks(said: &str) -> bool {
     t.ends_with('?')
 }
 
-/// The conversation goes on while it asks you something: it listens for your answer (no wake word,
-/// no key) for a few seconds; say nothing and it lets it drop. Ten turns in a row at most.
-fn follow_up(cfg: &Config, data_dir: &std::path::Path, said: &str, mem: &mut crate::crew::Memory, out: &mpsc::Sender<Out>, stop: &Arc<AtomicBool>) -> Result<()> {
+/// The conversation goes on: after each answer she listens (no wake word, no key) for up to ten
+/// seconds, for another question or whatever you want to say; say nothing, or that you're done,
+/// and she lets it drop. `open` false: only if what she said asks you something (a remark of hers).
+fn follow_up(cfg: &Config, data_dir: &std::path::Path, said: &str, mut open: bool, mem: &mut crate::crew::Memory, out: &mpsc::Sender<Out>, stop: &Arc<AtomicBool>) -> Result<()> {
     let mut last = said.to_owned();
-    for _ in 0..10 {
-        if !asks(&last) || crate::voice::PAUSED.load(Ordering::Relaxed) {
+    CLOSED.store(false, Ordering::Relaxed);
+    for _ in 0..40 {
+        if (!open && !asks(&last)) || CLOSED.load(Ordering::Relaxed) || WARNING.load(Ordering::Relaxed) || crate::voice::PAUSED.load(Ordering::Relaxed) {
             break;
         }
         std::thread::sleep(Duration::from_millis(250));
-        match converse(cfg, data_dir, false, Duration::ZERO, mem, out, stop)? {
-            Some(t) => last = t,
+        match converse(cfg, data_dir, false, Duration::ZERO, GO_ON, mem, out, stop)? {
+            Some(t) => (last, open) = (t, true),
             None => break,
         }
     }
     Ok(())
+}
+
+/// The same after a turn of the conversation: not when that turn closed it.
+fn after(cfg: &Config, data_dir: &std::path::Path, said: &str, mem: &mut crate::crew::Memory, out: &mpsc::Sender<Out>, stop: &Arc<AtomicBool>) -> Result<()> {
+    if CLOSED.load(Ordering::Relaxed) && !asks(said) {
+        return Ok(());
+    }
+    follow_up(cfg, data_dir, said, true, mem, out, stop)
 }
 
 /// An unprompted remark, from the brain (it hears nothing about the ship for this).
@@ -713,7 +752,26 @@ fn shuffled(n: usize) -> Vec<usize> {
 }
 
 /// One turn: listens, answers. The answer, when it spoke one (to see whether it asked something).
-fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, back: Duration, mem: &mut crate::crew::Memory, out: &mpsc::Sender<Out>, stop: &Arc<AtomicBool>) -> Result<Option<String>> {
+/// How long she keeps listening after an answer for you to go on, with no wake word.
+const GO_ON: Duration = Duration::from_secs(10);
+/// How long for the answer to something she asked, or after being called.
+const ANSWER: Duration = Duration::from_secs(4);
+/// Something is waiting to be said (a warning, say): she stops waiting for you to go on and says it.
+pub static WARNING: AtomicBool = AtomicBool::new(false);
+/// You closed the conversation ("thanks", "that's all"): she doesn't keep listening after it.
+static CLOSED: AtomicBool = AtomicBool::new(false);
+
+/// "Thanks", "that's all", "never mind": the talk is over.
+fn closing(text: &str) -> bool {
+    let t = norm(text);
+    let t = t.trim();
+    let n = t.split_whitespace().count();
+    let has = |w: &[&str]| w.iter().any(|x| format!(" {t} ").contains(&format!(" {x} ")));
+    (n <= 5 && has(&["thanks", "thank you", "never mind", "nevermind", "goodbye", "bye", "stop listening", "nothing else"]))
+        || (n <= 8 && has(&["that's all", "thats all", "that will be all", "that'll be all", "that is all", "no more questions"]))
+}
+
+fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, back: Duration, wait: Duration, mem: &mut crate::crew::Memory, out: &mpsc::Sender<Out>, stop: &Arc<AtomicBool>) -> Result<Option<String>> {
     use crate::crew;
     set_state(2);
     let vk = cfg.ptt;
@@ -724,7 +782,7 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, back: Duration,
             // Until the key is let go (at least half a second, at most 30 s).
             return t > Duration::from_secs(30) || (t > Duration::from_millis(500) && !vk.is_some_and(voiceaudio::key_down));
         }
-        // Wake word: until you've stopped speaking for 1.2 s, or 4 s of nothing, or 15 s.
+        // Wake word: until you've stopped speaking for 1.2 s, or nothing for as long as she waits, or 15 s.
         let lvl = voiceaudio::level(s, (RATE / 10) as usize);
         if lvl > voiceaudio::SPEECH {
             heard = true;
@@ -732,8 +790,12 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, back: Duration,
         } else if heard && quiet_since.is_none() {
             quiet_since = Some(t);
         }
-        t > Duration::from_secs(15) || (!heard && t > Duration::from_secs(4)) || quiet_since.is_some_and(|q| t - q > Duration::from_millis(1200))
+        t > wait + Duration::from_secs(11) || (!heard && (t > wait || WARNING.load(Ordering::Relaxed))) || quiet_since.is_some_and(|q| t - q > Duration::from_millis(1200))
     })?;
+    // Kept listening in case you'd go on, and you didn't: nothing is sent anywhere.
+    if !ptt && !heard && wait > ANSWER {
+        return Ok(None);
+    }
     if audio.len() < (RATE / 3) as usize || voiceaudio::level(&audio, audio.len()) < 0.003 {
         tracing::info!("companion: nothing said to her in {:.1} s", audio.len() as f32 / RATE as f32);
         return Ok(None);
@@ -744,9 +806,13 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, back: Duration,
     if text.is_empty() {
         // Something was said, but no words came of it: she says so rather than nothing.
         tracing::info!("companion: no words in the {:.1} s she heard", audio.len() as f32 / RATE as f32);
+        if wait > ANSWER {
+            return Ok(None); // a noise while she waited, not something said to her
+        }
         return cached(cfg, data_dir, "Sorry, I didn't catch that.", stop).map(|_| None);
     }
     log_line("you", &text);
+    CLOSED.store(closing(&text), Ordering::Relaxed);
     // "Are you sure?" was the question: a plain yes does it, anything else drops it.
     if crate::sure::SURE.lock().expect("sure").waiting(Instant::now()) {
         let held = crate::sure::SURE.lock().expect("sure").take(Instant::now());
@@ -966,11 +1032,25 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, back: Duration,
             return Ok(None);
         }
     }
+    // Names the speech recognition has never heard of ("RS Izus") put right by the archive's own.
+    let text = match crate::hearing::put_right(&text) {
+        Some(t) => {
+            tracing::info!("companion: took \"{text}\" as \"{t}\"");
+            t
+        }
+        None => text,
+    };
     // The reply in the background; if it's slow, a short line meanwhile instead of silence.
     let job = {
         let (cfg, text, hist, notes, stop, dd) = (cfg.clone(), text.clone(), mem.history.clone(), crate::crew::about(mem, data_dir, cfg.sees_flying()), stop.clone(), data_dir.to_path_buf());
         std::thread::spawn(move || -> Result<(String, Option<(Vec<i16>, u32)>)> {
-            let mut lore = lore_for(&dd, &text);
+            // "Who designed it?": about what was just talked of.
+            let about = match hist.last() {
+                Some((u, _)) if leans_on_last(&text) => format!("{text} {u}"),
+                _ => text.clone(),
+            };
+            let mut lore = lore_for(&dd, &about);
+            let records = lore.clone();
             // Every time, a few more corners of the 'verse to think with; more to pick from when asked.
             let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(7);
             if crate::lorebook::asks_her_opinion(&text) || hist.last().is_some_and(|(u, _)| crate::lorebook::asks_her_opinion(u)) {
@@ -982,6 +1062,14 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, back: Duration,
                 Brain::Agent { agent_id } => agent_turn(&cfg, agent_id, &text, &lore, &notes, &hist, &stop).map(|(t, p, r)| (t, Some((p, r)))),
                 _ => chat(&cfg, &text, &lore, &notes, &hist).map(|t| (in_world(&t), None)),
             }
+            // "Nothing on it", with a record of it right there: what the record says, then.
+            .map(|(t, a)| match says_nothing(&t).then(|| from_records(&records, &about)).flatten() {
+                Some(line) => {
+                    tracing::info!("companion: she found nothing in the records; read them out instead");
+                    (in_world(&line), None)
+                }
+                None => (t, a),
+            })
         })
     };
     let t0 = Instant::now();
@@ -1158,48 +1246,156 @@ fn lore_for(data_dir: &std::path::Path, question: &str) -> String {
     format!("{gp}{wiki}")
 }
 
-fn wiki_for(question: &str, limit: u32) -> Result<String> {
-    let q: String = question.chars().filter(|c| c.is_alphanumeric() || c.is_whitespace() || *c == '\'' || *c == '-').collect();
-    let words: Vec<&str> = q.split_whitespace().filter(|w| w.len() > 2 && !STOP.contains(&w.to_lowercase().as_str())).collect();
+/// Words that ask rather than name: the wiki wants every word it's given on the page.
+const ASKING: &[&str] = &[
+    "history", "story", "origin", "origins", "background", "information", "info", "details", "founded", "founder", "made", "built", "build", "created", "designed", "happened", "happen",
+    "explain", "describe", "give", "tells", "told", "want", "would", "could", "should", "like", "more", "some", "any", "anything", "something", "everything", "really", "think", "their", "there",
+    "they", "them", "his", "her", "its", "it's", "what's", "who's", "whats", "whos", "nova", "okay", "hey", "ship", "ships", "company", "place", "called", "famous", "known", "old",
+];
+
+/// The words of a question that say what it's about.
+fn subject(question: &str) -> Vec<String> {
+    let q: String = question.replace('\u{2019}', "'").chars().map(|c| if c.is_alphanumeric() || c == '\'' || c == '-' { c } else { ' ' }).collect();
+    let mut out: Vec<String> = Vec::new();
+    for w in q.split_whitespace() {
+        let w = w.trim_end_matches("'s").trim_matches('\'');
+        let l = w.to_lowercase();
+        if (w.len() > 2 || w.chars().any(|c| c.is_ascii_digit())) && !STOP.contains(&l.as_str()) && !ASKING.contains(&l.as_str()) && !out.iter().any(|x| x.eq_ignore_ascii_case(w)) {
+            out.push(w.to_owned());
+        }
+    }
+    out
+}
+
+fn wiki(params: &[(&str, &str)]) -> Result<J> {
+    let mut r = agent().get("https://starcitizen.tools/api.php").query("action", "query").query("format", "json").set("User-Agent", "StarScreen (github.com/jade-on-mesh/StarScreen)");
+    for (k, v) in params {
+        r = r.query(k, v);
+    }
+    Ok(r.call().map_err(|e| api_err(e, "Star Citizen Wiki"))?.into_json()?)
+}
+
+/// The wiki's pages for some words, without the ones about the real world (magazines, dates, sales).
+fn wiki_titles(search: &str) -> Result<Vec<String>> {
+    let r = wiki(&[("list", "search"), ("srsearch", search), ("srlimit", "8")])?;
+    const NOT: &[&str] = &["Comm-Link:", "Jump Point Issue", "Subscriptions", "Update:", "Star Citizen ", "List of", "Category:", "Around the Verse", "Pledge"];
+    const MONTHS: &[&str] = &["January ", "February ", "March ", "April ", "May ", "June ", "July ", "August ", "September ", "October ", "November ", "December "];
+    let day = |t: &str| MONTHS.iter().any(|m| t.strip_prefix(m).is_some_and(|d| d.parse::<u32>().is_ok()));
+    Ok(r["query"]["search"].as_array().map(|a| a.iter().filter_map(|x| x["title"].as_str()).filter(|t| !NOT.iter().any(|n| t.starts_with(n)) && !day(t)).map(str::to_owned).collect()).unwrap_or_default())
+}
+
+/// A wiki page as a record: how it opens, then its history and lore, then the rest; not how it
+/// was made, what it costs or its galleries.
+fn wiki_text(page: &str, cap: usize) -> String {
+    const SKIP: &[&str] = &["features", "ports", "model", "acquisition", "gallery", "development", "trivia", "references", "see also", "list of", "paints", "variants", "behind the scenes", "external", "videos", "changelog", "specifications", "shops", "notes"];
+    let (mut intro, mut past, mut rest) = (String::new(), String::new(), String::new());
+    let mut into = 0u8;
+    for line in page.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        if line.starts_with("==") {
+            let level = line.chars().take_while(|c| *c == '=').count();
+            if level == 2 {
+                let h = line.trim_matches('=').trim().to_lowercase();
+                into = if SKIP.iter().any(|s| h.starts_with(s)) { 3 } else if ["history", "lore", "background", "origin", "biography"].iter().any(|s| h.contains(s)) { 1 } else { 2 };
+            }
+            continue;
+        }
+        let to = match into { 0 => &mut intro, 1 => &mut past, 2 => &mut rest, _ => continue };
+        to.push_str(line);
+        to.push(' ');
+    }
+    crate::wire::truncate_utf8(format!("{intro}{past}{rest}").trim(), cap).to_owned()
+}
+
+fn wiki_for(question: &str, limit: usize) -> Result<String> {
+    let words = subject(question);
     if words.is_empty() {
         return Ok(String::new());
     }
-    let search = words.join(" ");
-    let r: J = agent()
-        .get("https://starcitizen.tools/api.php")
-        .query("action", "query")
-        .query("list", "search")
-        .query("srsearch", &search)
-        .query("srlimit", &limit.to_string())
-        .query("format", "json")
-        .set("User-Agent", "StarScreen (github.com/jade-on-mesh/StarScreen)")
-        .call()
-        .map_err(|e| api_err(e, "Star Citizen Wiki"))?
-        .into_json()?;
-    let titles: Vec<String> = r["query"]["search"].as_array().map(|a| a.iter().filter_map(|x| x["title"].as_str().map(str::to_owned)).collect()).unwrap_or_default();
-    if titles.is_empty() {
-        return Ok(String::new());
+    let mut titles = wiki_titles(&words.join(" "))?;
+    if titles.is_empty() && words.len() > 1 {
+        // No page with every word on it: the ones with most of them.
+        titles = wiki_titles(&words.join(" OR "))?;
     }
-    let r: J = agent()
-        .get("https://starcitizen.tools/api.php")
-        .query("action", "query")
-        .query("prop", "extracts")
-        .query("exintro", "1")
-        .query("explaintext", "1")
-        .query("titles", &titles.join("|"))
-        .query("format", "json")
-        .set("User-Agent", "StarScreen (github.com/jade-on-mesh/StarScreen)")
-        .call()
-        .map_err(|e| api_err(e, "Star Citizen Wiki"))?
-        .into_json()?;
+    // The page named after it before the ones that mention it ("Zeus" before "Zeus Mk II CL").
+    let has = |w: &str| words.iter().any(|x| x.eq_ignore_ascii_case(w));
+    titles.sort_by_key(|t| {
+        let tw: Vec<&str> = t.split(|c: char| !c.is_alphanumeric() && c != '\'' && c != '-').filter(|w| !w.is_empty()).collect();
+        let hits = tw.iter().filter(|w| has(w)).count() as i32;
+        2 * (tw.len() as i32 - hits) - 5 * hits
+    });
     let mut out = String::new();
-    if let Some(pages) = r["query"]["pages"].as_object() {
-        for p in pages.values() {
+    for (i, t) in titles.iter().take(limit).enumerate() {
+        let r = wiki(&[("prop", "extracts"), ("explaintext", "1"), ("redirects", "1"), ("titles", t)])?;
+        for p in r["query"]["pages"].as_object().into_iter().flat_map(|o| o.values()) {
             let (Some(t), Some(x)) = (p["title"].as_str(), p["extract"].as_str()) else { continue };
-            out += &format!("[{t}] {}\n", crate::wire::truncate_utf8(x.trim(), 1400));
+            let x = wiki_text(x, if i == 0 { 2600 } else { 1300 });
+            if !x.is_empty() {
+                out += &format!("[{t}] {x}\n");
+            }
         }
     }
     Ok(out)
+}
+
+/// "Who designed it?", "tell me more": about what was talked of just before.
+fn leans_on_last(text: &str) -> bool {
+    let t = norm(text);
+    let has = |w: &[&str]| w.iter().any(|x| t.contains(&format!(" {x} ")));
+    has(&["it", "its", "it's", "they", "them", "their", "he", "him", "his", "she", "tell me more", "what else", "go on", "that one", "those", "anything else"]) || subject(text).is_empty()
+}
+
+/// An answer that there's no answer.
+fn says_nothing(reply: &str) -> bool {
+    let t = norm(reply);
+    t.split_whitespace().count() < 45
+        && ["has nothing on", "have nothing on", "nothing in the archive", "nothing on that", "couldn't find any", "couldn't find anything", "could not find any", "can't find any", "don't have any records", "don't have any information", "no records", "no record of", "unlisted in the archive", "isn't in the archive", "not in the archive", "doesn't have anything on", "doesn't mention"]
+            .iter()
+            .any(|p| t.contains(p))
+}
+
+/// What the records say about the thing asked for, in their own first sentences.
+fn from_records(records: &str, question: &str) -> Option<String> {
+    let words = subject(question);
+    // The record with most of the subject in its title, the Galactapedia's first of equals.
+    let mut best: Option<(i32, &str)> = None;
+    let mut at: Vec<(&str, String)> = Vec::new();
+    for line in records.lines() {
+        match line.strip_prefix('[').and_then(|l| l.split_once("] ")) {
+            Some((head, body)) if head.starts_with("Galactapedia: ") || !head.contains(": ") => at.push((head.trim_start_matches("Galactapedia: "), body.to_owned())),
+            Some(_) => at.push(("", String::new())),
+            None => {
+                if let Some(l) = at.last_mut() {
+                    l.1 += "\n";
+                    l.1 += line;
+                }
+            }
+        }
+    }
+    for (head, body) in &at {
+        let tw: Vec<String> = head.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
+        let hits = tw.iter().filter(|w| words.iter().any(|x| x.eq_ignore_ascii_case(w))).count() as i32;
+        let score = 4 * hits - tw.len() as i32;
+        if hits > 0 && !body.is_empty() && best.is_none_or(|b| score > b.0) {
+            best = Some((score, body));
+        }
+    }
+    let mut out = String::new();
+    for s in best?.1.lines().flat_map(sentences) {
+        let s = s.trim();
+        // (Not the facts that open an article: "manufacturer: RSI; length: 40 m".)
+        if s.contains("; ") && s.contains(": ") || s.split_whitespace().count() < 4 {
+            continue;
+        }
+        if !out.is_empty() && out.len() + s.len() > 420 {
+            break;
+        }
+        out += s;
+        out += " ";
+        if out.len() > 300 {
+            break;
+        }
+    }
+    (!out.is_empty()).then(|| crate::wire::truncate_utf8(out.trim(), 700).to_owned())
 }
 
 const STOP: &[&str] = &["the", "and", "what", "who", "how", "why", "when", "where", "about", "tell", "can", "you", "does", "did", "was", "were", "are", "is", "that", "this", "with", "from", "for", "have", "has", "know", "me", "please"];
@@ -1212,12 +1408,14 @@ const IN_WORLD: &str = "You live inside this universe and know nothing outside i
      don't follow the question.";
 
 /// The companion as it always worked: the records are its facts, and it says when they're silent.
-const GUIDED_FACTS: &str = "Use the archive records below as your facts; when they don't cover something, say the archive \
-     has nothing on it rather than inventing details.";
+const GUIDED_FACTS: &str = "Use the archive records below as your facts; when they say anything at all about the \
+     subject, tell the pilot that. Only when none of them mentions it, say the archive has nothing on it rather than \
+     inventing details.";
 /// Strict records: facts only from the records, each with its source words for the check here.
 const STRICT_FACTS: &str = "Every fact you give about the 'verse (places, people, factions, companies, ships, dates, \
      numbers, events, history) must come from the archive records below, never from your own memory: if the records \
-     don't say it, you don't know it. When they don't cover what the pilot asked, say the archive has nothing on it; \
+     don't say it, you don't know it. When they mention the subject at all, tell the pilot what they do say about it; only when none of them \
+     mentions it, say the archive has nothing on it; \
      never guess, round off or fill in names, dates or numbers. Small talk and opinions need no records. After each \
      sentence that gives a fact about the 'verse, put the words from the records it rests on, copied exactly, three to \
      ten of them, in double square brackets, like: Lorville is the capital of Hurston [[Lorville is the capital]]. The \
@@ -1790,6 +1988,34 @@ pub fn save_settings(data_dir: &std::path::Path, s: &Settings) -> Result<()> {
 #[cfg(test)]
 mod tests {
     /// She only speaks up by herself in the 'verse: not at the main menu or while it loads.
+    #[test]
+    fn lookups_ask_for_the_thing_not_the_question() {
+        assert_eq!(subject("Tell me the history of the RSI Zeus."), ["RSI", "Zeus"]);
+        assert_eq!(subject("Who founded Crusader Industries?"), ["Crusader", "Industries"]);
+        assert!(leans_on_last("Who designed it?") && leans_on_last("tell me more") && !leans_on_last("Tell me about Hurston"));
+        let page = "The Zeus was first.\n== Features ==\nFast.\n== History ==\n=== Early Days ===\nIn 2075 it began.\n== Gallery ==\n== Trivia ==\nA god.";
+        assert_eq!(wiki_text(page, 500), "The Zeus was first. In 2075 it began.");
+    }
+
+    #[test]
+    fn a_record_that_is_there_is_read_out() {
+        assert!(says_nothing("I couldn't find any records about the history of the RS Izus. It seems to be unlisted in the archive."));
+        assert!(says_nothing(NOTHING_ON_IT) && !says_nothing("The Zeus was the first ship with a quantum drive you could buy."));
+        let rec = "[Star chart: Sol] Its star is Sol.\n[Galactapedia: Zeus Mk II ES] The Mk II is new and it is wide.\n[Galactapedia: Zeus] manufacturer: RSI; type: explorer\nThe Zeus was a short-range spacecraft. It was the first sold with a quantum drive.\n[Zeus Trophy] A trophy it is, made of gold.\n";
+        assert_eq!(from_records(rec, "Tell me the history of the RSI Zeus").as_deref(), Some("The Zeus was a short-range spacecraft. It was the first sold with a quantum drive."));
+        assert_eq!(from_records(rec, "Tell me about pizza"), None);
+    }
+
+    #[test]
+    fn a_talk_ends_when_you_say_so() {
+        for t in ["Thanks.", "That's all, thank you.", "never mind", "Okay, thanks Nova"] {
+            assert!(closing(t), "{t}");
+        }
+        for t in ["Tell me more", "What did they say thank you for in the peace treaty with the Xi'an?", "Is that all of them?"] {
+            assert!(!closing(t), "{t}");
+        }
+    }
+
     #[test]
     fn in_the_verse_only_when_the_game_says_so() {
         use crate::{fields_gen::id, snapshot::Snapshot, wire::Value};

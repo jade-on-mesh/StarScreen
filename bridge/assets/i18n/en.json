@@ -967,5 +967,13 @@
   "opt.ship_look": "How ships are drawn",
   "opt.ship_look.note": "On every panel, at once. Also in each panel's own Settings.",
   "opt.look_holo": "Holographic",
-  "opt.look_wire": "Wire frame"
+  "opt.look_wire": "Wire frame",
+  "opt.alerts": "Alerts take over a panel",
+  "opt.alerts.note": "When something new needs your attention, the ALERTS page comes up on the panel you pick for two minutes, then that panel goes back to the page it was on. Pick another page meanwhile and it stays on that.",
+  "opt.alerts.which": "Which panel",
+  "opt.alerts.main": "Main panel",
+  "opt.alerts.centre": "Center panel",
+  "opt.alerts.now": "That's {name}.",
+  "opt.alerts.nocentre": "No panel is set to Centre on the Panel wall yet, so for now it's {name}.",
+  "opt.alerts.none": "No panel connected."
 }

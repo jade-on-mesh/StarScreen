@@ -96,6 +96,12 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 ## Coming next (on main, not in a release yet)
 
 - **Fixed: every page was empty in StarTrip's Centre layout** (since 2.0.3). The build now checks that no page comes up empty, in every theme and layout.
+- **Alerts, a page of its own.** *ALERTS* lists what needs your attention, worst first: missile and radar locks, hits, shields, hull, hydrogen and quantum fuel, shields left off, a contract's last ten minutes, health, air, temperature, food and water. Where there's a fix there's a button: turn the shields on, set NAV to the nearest fuel or med bay, open the ship or mission page. What has passed stays below with its time. Tap the hazard stripe to open it, on any panel, or say *"show alerts"*.
+- **Alerts can take over a panel.** Options › Features: when something new comes up, the page shows on your main or center panel for two minutes, then that panel goes back to the page it was on. Off until you turn it on.
+- **"What's wrong?"** reads the list out. *Quiet 5 min* on the page (or *"silence the alerts"*) stops warning sounds, pop-ups and spoken warnings for five minutes, except missiles and *Pull up*.
+- **Your companion keeps listening after an answer**, for up to ten seconds, so you can ask the next thing or just talk without the wake word. Say nothing, *"thanks"* or *"that's all"* and she stops; a warning cuts in at once. While you say nothing, nothing is sent anywhere.
+- **She finds things in the archive.** Misheard names are put right first ("RS Izus" is the RSI Zeus, "Van Dool" the Vanduul), against every ship, place, person and faction she has a name for. She reads the wiki's history and lore sections now, not only a page's first lines, understands *"who designed it?"* about what you were just discussing, and reads the record out if she'd otherwise say there's nothing.
+- **Shields charging as you power up no longer count as low shields**, so the hazard stripe stays off then.
 
 ## New in 2.0.7
 
@@ -586,6 +592,7 @@ The 2.8" and 4.0" CYDs have no PSRAM for the glow, so they keep the solid, outli
 | LOG | Flight recorder: every flight recorded; play one back on the panels with pause, seek (drag the bar) and marks for quantum jumps, combat, landings and deaths; and its debrief | Play, pause, live, record |
 | LOOT | What you've looted, what can turn up where you are, what's on you and where you've left your things | |
 | TIMERS | What you're waiting on, soonest first (contract, refinery, timers), and the Executive Hangar's lights, countdown and next openings | New timer, set the hangar by its lights |
+| ALERTS | What needs your attention, worst first, with what to do about it; what has passed and when | Turn shields on, set a course to fuel or a med bay, quiet for 5 minutes, read aloud |
 | PERF | FPS, frame/GPU/thread times, VRAM, ping, loss, server FPS, shard | |
 | SET | Theme picker, on-foot and unknown-ship theme, night auto, follow the situation, screen effects, brightness, volume, what the spare pin drives, updates (check, update bridge, update this panel; on Android, update app) | |
 
@@ -595,7 +602,7 @@ CMBT in combat (for 20 s after the last hit, missile or major shield warning); O
 mining, salvage or scanning seat; FLT and NAV flying.
 
 **On foot** (out of a vehicle, walking or on EVA) the panels switch to the on-foot theme and only
-offer the pages that make sense there: VIT, MSN, RES, TRADE, MAP, NAV, LOOT, TIMERS, WING, PERF and SET. Flight,
+offer the pages that make sense there: VIT, MSN, RES, TRADE, MAP, NAV, LOOT, TIMERS, ALERTS, WING, PERF and SET. Flight,
 quantum, ship systems, weapons and the other ship pages come back when you sit in a ship.
 
 The star map is a chart, not a radar: the game sends where you are as names (system, planet,

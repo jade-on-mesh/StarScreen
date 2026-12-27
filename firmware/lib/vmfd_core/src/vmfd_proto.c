@@ -762,6 +762,11 @@ void vmfd_send_timer(uint8_t op, int16_t arg) {
     send_payload(p, 5);
 }
 
+void vmfd_send_alert(uint8_t op) {
+    uint8_t p[3] = {0x0B, 21, op};
+    send_payload(p, 3);
+}
+
 void vmfd_send_rock(float mass, float res) {
     uint8_t p[10] = {0x0B, 19};
     float f[2] = {mass, res};
