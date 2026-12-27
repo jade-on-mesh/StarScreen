@@ -93,7 +93,7 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
-## Coming next (on main, not in a release yet)
+## New in 2.0.11
 
 - **Fixed: "take off" did nothing.** StarScreen didn't recognize the game as the window in front, so it never held the key that lifts the ship, and didn't say so. It now finds the game by its process instead of its window's name, brings the game to the front when something else is, and lights the engines with their own switch when flight ready doesn't. If it still can't reach the controls, it says so.
 - **Keys never go to the wrong window.** The few commands that press a key (exit seat, decoys, power split) are left alone when the game can't be brought to the front, instead of typing into whatever is there.
