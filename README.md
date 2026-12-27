@@ -93,6 +93,10 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## Coming next (on main, not in a release yet)
+
+- **The Base joins the radio**, at the station's own request: Star Citizen's community radio since 2013, with soundtracks, talk and live shows ([thebase.sc](https://thebase.sc)). Touch its logo, or say *play The Base*. It plays its 192 kbps stream and shows the covers from its own player. It's at 2001.0 in the 'verse for now.
+
 ## New in 2.0.11
 
 - **Fixed: "take off" did nothing.** StarScreen didn't recognize the game as the window in front, so it never held the key that lifts the ship, and didn't say so. It now finds the game by its process instead of its window's name, brings the game to the front when something else is, and lights the engines with their own switch when flight ready doesn't. If it still can't reach the controls, it says so.
@@ -819,7 +823,7 @@ parts follow the game's own animations at the game's speed.
 ## Radio
 
 The **RADIO** page and **Options › Radio** play internet radio through your PC's sound output or the
-speaker of a panel that has one (CrowPanel 3.5", CYD 2.8" and 4"). Six stations are in:
+speaker of a panel that has one (CrowPanel 3.5", CYD 2.8" and 4"). Seven stations are in:
 
 | Station | In the 'verse | Say |
 |---|---|---|
@@ -829,8 +833,10 @@ speaker of a panel that has one (CrowPanel 3.5", CYD 2.8" and 4"). Six stations 
 | HCN Investigative | 319.7 | *play HCN Investigative* |
 | HCN Beats | 320.0 | *play HCN Beats* |
 | HCN Classical | 317.9 | *play HCN Classical* |
+| [The Base](https://thebase.sc) | 2001.0 (for now) | *play The Base* |
 
 HCN's stations and logos are here with HCN's permission: [hcnradio.com](https://www.hcnradio.com/).
+The Base joined at its own request.
 
 Touch a station's logo at the bottom of the RADIO page (swipe the row for more), click it in the app,
 or say it after *computer* or to your companion. *Put on*, *tune to* and *switch to* work like

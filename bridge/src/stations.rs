@@ -1,8 +1,8 @@
-//! The radio's stations: The People's Radio (the default), and HCN's five, carried with HCN's
-//! permission (hcnradio.com). Picked by their logo on a panel or in the app, or by asking: "play TPR",
+//! The radio's stations: The People's Radio (the default), HCN's five, carried with HCN's
+//! permission (hcnradio.com), and The Base, at its own request (thebase.sc). Picked by their logo on a panel or in the app, or by asking: "play TPR",
 //! "play HCN 1". A station of your own (an address set in Options) joins the list.
 
-/// A station StarScreen knows, with its logo (192 pixels square).
+/// A station StarScreen knows, with its logo (square, 192 pixels or more).
 pub struct Station {
     pub key: &'static str,
     /// Under its logo.
@@ -52,6 +52,13 @@ pub const STATIONS: &[Station] = &[
         url: "https://hcnradio.ddns.me/stream/5/",
         logo: include_bytes!("../assets/stations/classical.jpg"),
         said: &["hcn classical", "h c n classical", "classical", "classical music"],
+    },
+    Station {
+        // (2001 until The Base picks its own.)
+        key: "thebase", short: "The Base", name: "The Base", freq: "2001.0",
+        url: "https://listen.thebase.sc/",
+        logo: include_bytes!("../assets/stations/thebase.jpg"),
+        said: &["the base", "the base radio", "base radio"],
     },
 ];
 
@@ -127,6 +134,7 @@ fn even(t: &str) -> String {
             "classic" | "classics" => "classical",
             "investigates" | "investigation" | "investigations" => "investigative",
             "peoples" => "people's",
+            "bass" | "bays" => "base",
             o => o,
         };
     }
@@ -142,10 +150,15 @@ fn even(t: &str) -> String {
 pub fn asked(t: &str) -> Option<u8> {
     let rest = VERBS.iter().chain(MORE_VERBS.iter()).filter_map(|v| t.strip_prefix(v).filter(|r| r.starts_with(' '))).min_by_key(|r| r.len())?;
     let rest = rest.trim();
+    let going = t.starts_with("go to ") || t.starts_with("start ") || t.starts_with("turn on ");
     let rest = [" on the radio", " on radio"].iter().find_map(|e| rest.strip_suffix(e)).unwrap_or(rest);
     let n = even(rest);
     if n == "hcn" {
         return Some(1);
+    }
+    // "Go to the base" is about a place, not the radio.
+    if going && n == "base" && !t.contains("radio") {
+        return None;
     }
     STATIONS.iter().position(|s| s.said.iter().any(|x| even(x) == n) || s.freq.replace('.', " ") == n || s.freq.strip_suffix(".0") == Some(n.as_str())).map(|i| i as u8)
 }
@@ -163,7 +176,7 @@ pub static ANNOUNCE: std::sync::LazyLock<Vec<Vec<&'static str>>> = std::sync::La
 /// HCN sends "Artist - Title - Album", now and then with the artist twice or "(Official Music
 /// Video)": without those and the album, as a song is looked up.
 pub fn tidy_title(key: &str, title: &str) -> String {
-    if key == "tpr" || key == OWN {
+    if key == "tpr" || key == "thebase" || key == OWN {
         return title.to_owned();
     }
     let mut t = title.to_owned();
@@ -205,10 +218,11 @@ mod tests {
             ("switch to hcn two", "hcn2"), ("play hcn radio 2", "hcn2"), ("play hcn too", "hcn2"),
             ("play hcn investigative", "investigative"), ("play hcn beats", "beats"), ("put on beats", "beats"), ("play hcn classical", "classical"), ("play classical on the radio", "classical"),
             ("tune to 305 5", "hcn1"), ("tune to 320", "beats"), ("tune the radio to 317 point 9", "classical"), ("tune to 1337", "tpr"),
+            ("play the base", "thebase"), ("play the base radio", "thebase"), ("play the bass", "thebase"), ("tune in to the base", "thebase"), ("tune to 2001", "thebase"), ("go to the base radio", "thebase"),
         ] {
             assert_eq!(asked(t).map(|i| STATIONS[i as usize].key), Some(k), "{t}");
         }
-        for t in ["play the radio", "play daft punk on the radio", "play one", "hcn 1", "playing tpr", "switch to one", "play beats by dre on the radio", "tell me about hcn"] {
+        for t in ["play the radio", "play daft punk on the radio", "play one", "hcn 1", "playing tpr", "switch to one", "play beats by dre on the radio", "tell me about hcn", "go to the base", "go to base", "play bass guitar"] {
             assert_eq!(asked(t), None, "{t}");
         }
     }

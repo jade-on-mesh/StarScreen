@@ -445,6 +445,13 @@ fn player_image(r: &serde_json::Value, title: &str) -> Option<String> {
     (!img.is_empty() && !img.starts_with("http") && !file.starts_with("default.")).then(|| img.to_owned())
 }
 
+/// The Base's own cover for the track playing, from what its web player shows (thebase.sc).
+fn the_base_art(agent: &ureq::Agent, title: &str) -> Option<crate::planet::PlanetTex> {
+    let now: serde_json::Value = agent.get("https://thebase.sc/api/data/thebase.json").call().ok()?.into_json().ok()?;
+    let playing = format!("{} - {}", now["artist"].as_str()?, now["title"].as_str()?);
+    (words(&playing) == words(title)).then(|| picture(agent, "https://thebase.sc/api/data/albumart.jpg")).flatten()
+}
+
 /// The cover the station itself sends for the track playing (Shoutcast 2's /playingart), if any.
 fn station_art(agent: &ureq::Agent, base: &str, which: &str) -> Option<crate::planet::PlanetTex> {
     let r = agent.get(&format!("{base}/{which}")).query("sid", "1").call().ok()?;
@@ -464,6 +471,7 @@ fn station_art(agent: &ureq::Agent, base: &str, which: &str) -> Option<crate::pl
 fn art_for(title: String, s: &Settings, run: u64) {
     let built_in = crate::stations::by_key(&s.station).map(|b| b.logo);
     let (logo, url) = (s.logo.clone(), s.url.clone());
+    let the_base = s.station == "thebase";
     // The web player goes with the stream it was set for (the default station's, unless changed).
     let player = (!s.player.is_empty() && (s.url == DEFAULT_URL || s.player != DEFAULT_PLAYER)).then(|| (s.player.clone(), s.player_channel.clone()));
     std::thread::spawn(move || {
@@ -472,13 +480,13 @@ fn art_for(title: String, s: &Settings, run: u64) {
         // The station's own picture for the track: its web player's, else the stream server's.
         // Both can come a moment after the title (the player looks every few seconds): look three times.
         let mut pic = None;
-        if player.is_some() || base.is_some() {
+        if player.is_some() || base.is_some() || the_base {
             for wait in [1500u64, 6000, 8000] {
                 std::thread::sleep(Duration::from_millis(wait));
                 if *TITLE.lock().expect("radio") != title || RUN.load(Ordering::Relaxed) != run {
                     return;
                 }
-                pic = player.as_ref().and_then(|(p, c)| player_art(&agent, p, c, &title)).or_else(|| base.as_ref().and_then(|b| station_art(&agent, b, "playingart")));
+                pic = if the_base { the_base_art(&agent, &title) } else { None }.or_else(|| player.as_ref().and_then(|(p, c)| player_art(&agent, p, c, &title))).or_else(|| base.as_ref().and_then(|b| station_art(&agent, b, "playingart")));
                 if pic.is_some() {
                     break;
                 }
@@ -1231,7 +1239,8 @@ mod tests {
         let dd = std::env::temp_dir().join("radiotest");
         std::fs::create_dir_all(&dd).unwrap();
         std::fs::write(dd.join("radio.json"), r#"{"output":"panel","volume":60}"#).unwrap();
-        for round in crate::stations::STATIONS.iter().map(|s| s.key).chain(["tpr"]) {
+        let only = std::env::var("STARSCREEN_STATION").ok();
+        for round in crate::stations::STATIONS.iter().map(|s| s.key).chain(["tpr"]).filter(|k| only.as_deref().is_none_or(|o| o == *k)) {
             play_station(&dd, round);
             for i in 0..19 {
                 std::thread::sleep(Duration::from_millis(500));
