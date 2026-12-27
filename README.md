@@ -101,6 +101,11 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 
 ## New in 2.0.5
 
+<p align="center">
+  <img src="docs/img/radio-stations-photo.jpg" width="100%" alt="A ship parked in the rain on Nyx I, with three StarScreen touchscreens below the monitor: power management, the Radio page playing HCN Radio One with six station logos along the bottom, and navigation"><br>
+  <sub>Multiple, immersive radio stations available to listen to.</sub>
+</p>
+
 - **More radio stations.** HCN's five stations join The People's Radio, with HCN's permission ([hcnradio.com](https://www.hcnradio.com/)): HCN Radio One and Two, Investigative, Beats and Classical. Touch a logo along the bottom of the RADIO page (swipe for more), or say "play HCN 1" or "play TPR", to *computer* or your companion. "Play the radio" is still The People's Radio. StarScreen now plays AAC streams as well as MP3, so more stations of your own work too.
 - **The song's cover first.** The RADIO page shows the song's cover whenever there is one, and the station's logo only when there isn't. Covers are sharper too, and the song's name is bigger.
 - **Rock calculator.** On OPS in mining mode, the keypad now takes a rock's mass and resistance as well as its signature, and says whether your laser breaks it, breaks it with a gadget (and which), or how many lasers like yours it takes. It works from the laser you set up, or your ship's own; *Laser* picks another. A community estimate: CIG never published the sums.
