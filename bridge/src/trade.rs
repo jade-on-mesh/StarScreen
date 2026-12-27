@@ -312,6 +312,8 @@ pub struct Market {
     pub prices: Vec<serde_json::Value>,
     /// The commodities it's illegal to carry.
     pub illegal: std::collections::HashSet<i64>,
+    /// Ships that carry cargo: UEX's short and full names, SCU, and the box sizes that go in.
+    pub ships: Vec<(String, String, u32, String)>,
 }
 
 /// The market as last downloaded, with your own newer prices in it.
@@ -359,7 +361,12 @@ pub fn market<R>(f: impl FnOnce(&Market) -> R) -> Option<R> {
 impl Market {
     pub fn fetch() -> anyhow::Result<Market> {
         let illegal = get(&format!("{UEX}/commodities"))?.iter().filter(|c| num(c, "is_illegal") > 0.0).map(|c| num(c, "id") as i64).collect();
-        Ok(Market { terminals: get(&format!("{UEX}/terminals?type=commodity"))?, prices: get(&format!("{UEX}/commodities_prices_all"))?, illegal })
+        let ships = get(&format!("{UEX}/vehicles"))?
+            .iter()
+            .filter(|v| num(v, "scu") >= 1.0 && num(v, "is_concept") == 0.0)
+            .map(|v| (text(v, "name").to_owned(), text(v, "name_full").to_owned(), num(v, "scu") as u32, text(v, "container_sizes").to_owned()))
+            .collect();
+        Ok(Market { ships, terminals: get(&format!("{UEX}/terminals?type=commodity"))?, prices: get(&format!("{UEX}/commodities_prices_all"))?, illegal })
     }
 
     /// What you really paid or got, where that's newer than UEX's price; and what you took off the
@@ -684,7 +691,7 @@ mod tests {
         use serde_json::json;
         let t = |id: i64, name: &str, planet: i64, moon: i64| json!({"id": id, "name": name, "star_system_name": "Stanton", "id_star_system": 1, "id_planet": planet, "id_moon": moon});
         let p = |term: i64, com: i64, name: &str, buy: f64, sell: f64| json!({"id_terminal": term, "id_commodity": com, "commodity_name": name, "price_buy": buy, "price_sell": sell, "scu_buy": 500, "scu_sell": 500});
-        let m = Market { illegal: Default::default(),
+        let m = Market { illegal: Default::default(), ships: Vec::new(),
             terminals: vec![t(1, "Area18", 1, 0), t(2, "Near", 1, 0), t(3, "Far", 2, 0)],
             prices: vec![
                 p(1, 10, "Close", 100.0, 0.0), p(2, 10, "Close", 0.0, 140.0),
@@ -719,7 +726,7 @@ mod tests {
 
     #[test]
     fn the_market_is_read_here_for_the_terminal_where_you_are() {
-        let m = Market { illegal: Default::default(),
+        let m = Market { illegal: Default::default(), ships: Vec::new(),
             terminals: vec![
                 json!({"id": 1, "type": "commodity", "displayname": "Area18 TDD", "city_name": "Area18", "star_system_name": "Stanton"}),
                 json!({"id": 2, "type": "commodity", "displayname": "Port Tressler", "space_station_name": "Port Tressler", "star_system_name": "Stanton"}),
@@ -742,7 +749,7 @@ mod tests {
     #[test]
     fn a_station_orbiting_the_star_is_found() {
         // Nyx system > Nyx > People's Service Station Delta: no planet level, so no "place".
-        let m = Market { illegal: Default::default(),
+        let m = Market { illegal: Default::default(), ships: Vec::new(),
             terminals: vec![
                 json!({"id": 9, "type": "commodity", "displayname": "Admin - People's Service Station Delta", "space_station_name": "People's Service Station Delta", "star_system_name": "Nyx"}),
                 json!({"id": 10, "type": "commodity", "displayname": "Levski", "city_name": "Levski", "star_system_name": "Nyx"}),
@@ -754,7 +761,7 @@ mod tests {
         assert_eq!(i.state, 2, "found the station's terminal");
         assert!(i.terminal.contains("Delta"));
         // A planet surface with no place doesn't pick a terminal that merely mentions the planet.
-        let m2 = Market { illegal: Default::default(), terminals: vec![json!({"id": 1, "type": "commodity", "displayname": "Hurston Dynamics Admin Office", "star_system_name": "Stanton"})], prices: vec![] };
+        let m2 = Market { illegal: Default::default(), ships: Vec::new(), terminals: vec![json!({"id": 1, "type": "commodity", "displayname": "Hurston Dynamics Admin Office", "star_system_name": "Stanton"})], prices: vec![] };
         let w2 = Where { place: "".into(), body: "Hurston".into(), system: "Stanton".into(), levels: vec!["Hurston".into()], cargo_scu: None, wallet_k: None };
         let i2 = m2.info(&w2);
         assert_eq!(i2.state, 3);

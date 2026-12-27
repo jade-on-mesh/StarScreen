@@ -987,7 +987,8 @@ at. The SDK gives no cargo manifest, so the page doesn't know what you're carryi
 where to start; StarScreen looks for the routes that make the most, an hour or in all, with a load on
 every leg (up to three goods in one). It keeps to what's in stock and what's still wanted, leaves out
 illegal goods unless you ask for them, and says where nobody has reported how much a terminal will
-take. Boxes are fitted to the ship's cargo grids from your game's files. Times are rough: your own
+take. Boxes are fitted to the ship's cargo grids from your game's files (for the few ships whose
+grids aren't all in there, by the largest box UEX lists). Times are rough: your own
 timed jumps where there are any, a few minutes for landing and loading, and half an hour for a trip
 to another system. Fees for automatic loading aren't known, so they aren't counted.
 

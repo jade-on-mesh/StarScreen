@@ -253,8 +253,8 @@ fn load_up(picks: &[Pick], a: usize, b: usize, scu: u32, money: Option<f64>, use
 }
 
 /// The best routes, best first, at most `top`, no two with the same stops.
-pub fn best(m: &Market, ask: &Ask, grids: &[Grid], drive: Drive, now_s: f64, top: usize) -> Vec<Route> {
-    let largest = boxes::largest(grids);
+pub fn best(m: &Market, ask: &Ask, hold: &Hold, drive: Drive, now_s: f64, top: usize) -> Vec<Route> {
+    let (grids, largest) = (hold.grids.as_slice(), hold.largest);
     let w = world(m, ask, largest, drive, now_s);
     if ask.scu == 0 || w.terms.is_empty() {
         return Vec::new();
@@ -692,14 +692,57 @@ fn now_s() -> f64 {
     chrono::Utc::now().timestamp() as f64
 }
 
-/// A ship's cargo grids, from the game's files, by the name the game gives it.
-pub fn grids_of(ship: &str) -> Vec<Grid> {
-    crate::gamedata::current().and_then(|g| g.vehicles.values().find(|v| !ship.is_empty() && v.name.eq_ignore_ascii_case(ship) && !v.grids.is_empty()).map(|v| v.grids.clone())).unwrap_or_default()
+/// What a ship holds. Without grids the largest box is all that's known.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Hold {
+    pub scu: u32,
+    pub grids: Vec<Grid>,
+    pub largest: u32,
+}
+
+impl Hold {
+    pub fn of(grids: Vec<Grid>) -> Hold {
+        Hold { scu: boxes::volume(&grids), largest: boxes::largest(&grids), grids }
+    }
+    /// The grids in the game's files, when they add up to what UEX says the ship carries. Some ships
+    /// keep part of their hold elsewhere in the files (the Constellation Taurus): then UEX's size and
+    /// largest box, without grids.
+    fn checked(grids: Vec<Grid>, uex: Option<(u32, &str)>) -> Hold {
+        match uex {
+            Some((scu, sizes)) if boxes::volume(&grids) != scu => Hold { scu, largest: boxes::sizes(sizes).first().copied().unwrap_or(32), grids: Vec::new() },
+            _ => Hold::of(grids),
+        }
+    }
+}
+
+/// UEX's entry for a ship by the game's name for it: the longest name that ends it ("Hull A" in
+/// "MISC Hull A").
+fn in_uex<'a>(ships: &'a [(String, String, u32, String)], name: &str) -> Option<&'a (String, String, u32, String)> {
+    let n = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+    let k = n(name);
+    ships.iter().filter(|s| n(&s.1) == k || (n(&s.0).len() > 2 && k.ends_with(&n(&s.0)))).max_by_key(|s| s.0.len())
+}
+
+/// A ship's hold by the name the game gives it.
+pub fn hold_of(ship: &str) -> Hold {
+    if ship.is_empty() {
+        return Hold { largest: 32, ..Default::default() };
+    }
+    let grids = crate::gamedata::current().and_then(|g| g.vehicles.values().find(|v| v.name.eq_ignore_ascii_case(ship) && !v.grids.is_empty()).map(|v| v.grids.clone())).unwrap_or_default();
+    crate::trade::market(|m| Hold::checked(grids.clone(), in_uex(&m.ships, ship).map(|s| (s.2, s.3.as_str())))).unwrap_or_else(|| Hold::of(grids))
 }
 
 /// Every ship with a hold, for the app's list: (name, SCU).
 pub fn ships() -> Vec<(String, u32)> {
-    let mut v: Vec<(String, u32)> = crate::gamedata::current().map(|g| g.vehicles.values().filter(|v| !v.name.is_empty() && !v.grids.is_empty()).map(|v| (v.name.clone(), boxes::volume(&v.grids))).collect()).unwrap_or_default();
+    let names: Vec<(String, Vec<Grid>)> = crate::gamedata::current().map(|g| g.vehicles.values().filter(|v| !v.name.is_empty()).map(|v| (v.name.clone(), v.grids.clone())).collect()).unwrap_or_default();
+    let mut v: Vec<(String, u32)> = crate::trade::market(|m| {
+        if names.is_empty() {
+            // The game's files aren't read (yet): UEX's own list.
+            return m.ships.iter().map(|s| (s.1.clone(), s.2)).collect();
+        }
+        names.into_iter().map(|(n, g)| { let h = Hold::checked(g, in_uex(&m.ships, &n).map(|s| (s.2, s.3.as_str()))); (n, h.scu) }).filter(|x| x.1 > 0).collect()
+    })
+    .unwrap_or_default();
     v.sort();
     v.dedup_by(|a, b| a.0 == b.0);
     v
@@ -707,12 +750,14 @@ pub fn ships() -> Vec<(String, u32)> {
 
 /// Finds routes and keeps them for "start it".
 pub fn find(dir: &Path, ask: &Ask, ship: &str) -> Option<Vec<Route>> {
-    let grids = grids_of(ship);
-    let ask = Ask { scu: if ask.scu == 0 { boxes::volume(&grids) } else { ask.scu }, ..ask.clone() };
+    let mut hold = hold_of(ship);
+    let ask = Ask { scu: if ask.scu == 0 { hold.scu } else { ask.scu }, ..ask.clone() };
     // Less than the whole hold asked for is fine; more than it has isn't there.
-    let grids = if boxes::volume(&grids) >= ask.scu { grids } else { Vec::new() };
+    if hold.scu < ask.scu {
+        hold.grids.clear();
+    }
     let d = crate::plan::drive_for(dir, ship);
-    let r = crate::trade::market(|m| best(m, &ask, &grids, &|x| d.seconds(x), now_s(), 6))?;
+    let r = crate::trade::market(|m| best(m, &ask, &hold, &|x| d.seconds(x), now_s(), 6))?;
     LAST.lock().expect("routes").clone_from(&r);
     Some(r)
 }
@@ -738,7 +783,7 @@ pub fn spoken(dir: &Path, snap: &Snapshot) -> String {
     let ship = crate::plan::last_ship();
     let scu = match snap.get(id::CARGO_SCU) {
         Value::I32(n) if *n > 0 => *n as u32,
-        _ => boxes::volume(&grids_of(&ship)),
+        _ => hold_of(&ship).scu,
     };
     if scu == 0 {
         return "I don't know your ship's hold yet. Sit in the ship you're hauling with, then ask me again.".into();
@@ -807,6 +852,7 @@ mod tests {
                 p(4, 10, "Gold", 0.0, 900.0, 0.0, 500.0, "1,2,4,8,16"),
             ],
             illegal: [13].into(),
+            ships: vec![],
         }
     }
 
@@ -816,7 +862,7 @@ mod tests {
     fn never_flies_empty_and_mixes_loads() {
         let m = market();
         let ask = Ask { from: Some(1), scu: 64, legs: 2, ..Default::default() };
-        let r = best(&m, &ask, &[HULL_A; 4], &|_| 60.0, 1000.0, 3);
+        let r = best(&m, &ask, &Hold::of(vec![HULL_A; 4]), &|_| 60.0, 1000.0, 3);
         let b = &r[0];
         assert_eq!(b.legs.iter().map(|l| (l.from, l.to)).collect::<Vec<_>>(), [(1, 2), (2, 1)]);
         // They only want 30 gold: tin takes the rest of the room.
@@ -827,27 +873,41 @@ mod tests {
         assert!((b.cost - (30.0 * 100.0 + 34.0 * 10.0)).abs() < 0.1);
         // Nothing illegal unless asked for.
         assert!(r.iter().all(|r| r.legs.iter().all(|l| l.loads.iter().all(|x| x.name != "Slam"))));
-        let bad = best(&m, &Ask { illegal: true, ..ask.clone() }, &[HULL_A; 4], &|_| 60.0, 1000.0, 3);
+        let bad = best(&m, &Ask { illegal: true, ..ask.clone() }, &Hold::of(vec![HULL_A; 4]), &|_| 60.0, 1000.0, 3);
         assert!(bad.iter().any(|r| r.legs.iter().any(|l| l.loads.iter().any(|x| x.name == "Slam"))));
         // There and back only.
-        for r in best(&m, &Ask { round: true, legs: 4, from: None, ..ask.clone() }, &[HULL_A; 4], &|_| 60.0, 1000.0, 3) {
+        for r in best(&m, &Ask { round: true, legs: 4, from: None, ..ask.clone() }, &Hold::of(vec![HULL_A; 4]), &|_| 60.0, 1000.0, 3) {
             assert_eq!(r.legs[0].from, r.legs.last().unwrap().to);
         }
         // Another system only when it's asked for.
         assert!(r.iter().all(|r| r.legs.iter().all(|l| l.to != 4)));
-        let far = best(&m, &Ask { systems: vec!["Stanton".into(), "Pyro".into()], hourly: false, legs: 1, ..ask.clone() }, &[HULL_A; 4], &|_| 60.0, 1000.0, 1);
+        let far = best(&m, &Ask { systems: vec!["Stanton".into(), "Pyro".into()], hourly: false, legs: 1, ..ask.clone() }, &Hold::of(vec![HULL_A; 4]), &|_| 60.0, 1000.0, 1);
         assert_eq!(far[0].legs[0].to, 4);
         // What you can pay for is all you buy; and old prices aren't planned with.
-        let poor = best(&m, &Ask { budget: Some(500.0), legs: 1, ..ask.clone() }, &[HULL_A; 4], &|_| 60.0, 1000.0, 1);
+        let poor = best(&m, &Ask { budget: Some(500.0), legs: 1, ..ask.clone() }, &Hold::of(vec![HULL_A; 4]), &|_| 60.0, 1000.0, 1);
         assert!(poor[0].cost <= 500.0);
-        assert!(best(&m, &ask, &[], &|_| 60.0, 1000.0 + STALE_S * 2.0, 1).is_empty());
+        assert!(best(&m, &ask, &Hold { scu: 64, largest: 32, grids: vec![] }, &|_| 60.0, 1000.0 + STALE_S * 2.0, 1).is_empty());
+    }
+
+    #[test]
+    fn a_hold_the_files_only_have_part_of() {
+        let tail = vec![[2, 3, 1, 1, 2, 1]];
+        // Constellation Taurus: only its tail grid is in the loadout.
+        assert_eq!(Hold::checked(tail.clone(), Some((174, "1,2,4,8,16,24,32"))), Hold { scu: 174, largest: 32, grids: vec![] });
+        assert_eq!(Hold::checked(vec![HULL_A; 4], Some((64, "1,2,4,8,16"))).grids.len(), 4);
+        assert_eq!(Hold::checked(tail, None).scu, 6);
+        let s = |a: &str, b: &str, n| (a.to_owned(), b.to_owned(), n, String::new());
+        let list = [s("Constellation Taurus", "RSI Constellation Taurus", 174), s("Hull A", "MISC Hull A", 64), s("Freelancer", "MISC Freelancer", 66), s("Freelancer MAX", "MISC Freelancer MAX", 120)];
+        assert_eq!(in_uex(&list, "MISC Freelancer MAX").unwrap().2, 120);
+        assert_eq!(in_uex(&list, "MISC Freelancer").unwrap().2, 66);
+        assert!(in_uex(&list, "Aegis Gladius").is_none());
     }
 
     #[test]
     fn a_small_hold_takes_no_big_boxes() {
         let m = market();
         // One 1 by 1 by 4 grid that takes 1 SCU boxes only: no silk (8s and 16s).
-        let r = best(&m, &Ask { from: Some(2), scu: 4, legs: 1, ..Default::default() }, &[[1, 4, 1, 1, 1, 1]], &|_| 60.0, 1000.0, 5);
+        let r = best(&m, &Ask { from: Some(2), scu: 4, legs: 1, ..Default::default() }, &Hold::of(vec![[1, 4, 1, 1, 1, 1]]), &|_| 60.0, 1000.0, 5);
         assert!(r.iter().all(|r| r.legs.iter().flat_map(|l| &l.loads).all(|l| l.name != "Silk" && l.boxes.iter().all(|b| b.0 == 1))), "{r:?}");
     }
 
@@ -857,7 +917,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let m = market();
-        let r = best(&m, &Ask { from: Some(1), scu: 64, legs: 2, ..Default::default() }, &[HULL_A; 4], &|_| 60.0, 1000.0, 1).remove(0);
+        let r = best(&m, &Ask { from: Some(1), scu: 64, legs: 2, ..Default::default() }, &Hold::of(vec![HULL_A; 4]), &|_| 60.0, 1000.0, 1).remove(0);
         let s = stops(&r, &m);
         assert_eq!(what(&s[0]), "Buy 30 Gold (1×16, 1×8, 1×4, 1×2); Buy 34 Tin (2×16, 1×2)");
         assert_eq!(s.len(), 3);
@@ -903,7 +963,7 @@ mod tests {
             s.index();
         }
         let illegal = g("commodities").iter().filter(|c| num(c, "is_illegal") > 0.0).map(|c| num(c, "id") as i64).collect();
-        let m = Market { terminals: g("terminals"), prices: g("commodities_prices_all"), illegal };
+        let m = Market { terminals: g("terminals"), prices: g("commodities_prices_all"), illegal, ships: vec![] };
         println!("{} of {} terminals placed", m.terminals.iter().filter(|t| place_of(t).is_some()).count(), m.terminals.len());
         println!("{:#}", crate::belts::report());
         for (what, ask, grids) in [
@@ -912,7 +972,7 @@ mod tests {
             ("696 SCU, all systems, 6, profit, 2M", Ask { scu: 696, legs: 6, hourly: false, budget: Some(2e6), systems: vec!["Stanton".into(), "Pyro".into(), "Nyx".into()], ..Default::default() }, vec![[6, 9, 4, 6, 8, 2], [8, 15, 4, 6, 8, 2]]),
         ] {
             let t = std::time::Instant::now();
-            let r = best(&m, &ask, &grids, &|x| 30.0 + x / 1.5e8, now_s(), 2);
+            let r = best(&m, &ask, &Hold::of(grids), &|x| 30.0 + x / 1.5e8, now_s(), 2);
             println!("== {what}: {:.2} s", t.elapsed().as_secs_f32());
             for r in r {
                 println!("  {:.0} in {:.0} min ({:.0}/h), cost {:.0}", r.profit, r.minutes, r.hourly(), r.cost);
