@@ -731,6 +731,7 @@ main:has(#loadout:not(.hide)){overflow:visible}
 
     <div data-otab="panels" class="card"><h2 data-i18n="opt.features_title">Features</h2>
       <label class="sw"><input type="checkbox" data-k="game_models"><span><b data-i18n="opt.game_models">Ships from your game files</b><span class="dim" data-i18n="opt.game_models.note">With Game.log on: the hologram uses your ship's own model from the game you have installed, and its landing gear, VTOL, wings and other moving parts move as they do in the game. Read on this PC; nothing is sent anywhere. First time per ship and patch: a few seconds.</span></span></label>
+      <div class="row" style="padding:10px 0;gap:14px;flex-wrap:wrap;align-items:center"><span class="grow"><b data-i18n="opt.ship_look">How ships are drawn</b><br><span class="dim" data-i18n="opt.ship_look.note">On every panel, at once. Also in each panel's own Settings.</span></span><span class="seg" role="radiogroup" id="ship-look" aria-label="How ships are drawn" data-i18n-aria-label="opt.ship_look"><button type="button" role="radio" data-look="1" data-i18n="opt.look_holo">Holographic</button><button type="button" role="radio" data-look="0" data-i18n="opt.look_wire">Wire frame</button></span></div>
       <label class="sw"><input type="checkbox" data-k="qt_theme_colors"><span><b data-i18n="opt.qt_theme_colors">Quantum tunnel in the theme's colours</b><span class="dim" data-i18n="opt.qt_theme_colors.note">The quantum travel animation takes each panel's own theme colours instead of the blue tunnel. Jump points keep their wormhole.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="ship_models"><span><b data-i18n="opt.ship_models">Ship models</b><span class="dim" data-i18n="opt.ship_models.note">3D models for the hologram and target view. Download them once from FleetYards.net; while you play, only the saved copies are used.</span></span></label>
       <div class="row" style="padding:4px 0 12px 32px"><button class="btn ghost" id="b-models" data-i18n="opt.dl_models">Download ship models</button><span id="m-msg" class="dim grow"></span></div>
@@ -3002,6 +3003,13 @@ async function insLoad() {
   }).join("");
 }
 
+// Ships holographic or as wire frames.
+async function lookLoad() {
+  let r; try { r = await api("/api/ship_look"); } catch (e) { return; }
+  document.querySelectorAll("#ship-look [data-look]").forEach((b) => b.setAttribute("aria-checked", String((b.dataset.look === "1") === r.holographic)));
+}
+$("ship-look").onclick = (e) => { const b = e.target.closest("[data-look]"); if (b) api("/api/ship_look", { holographic: b.dataset.look === "1" }).then(lookLoad).catch(lookLoad); };
+lookLoad(); setInterval(() => { if (!document.hidden && $("ship-look").offsetParent) lookLoad(); }, 3000);
 $("ins-on").onchange = () => api("/api/instructor", { on: $("ins-on").checked }).catch(insLoad);
 
 // ---- Loadout lab ---------------------------------------------------------------------------------

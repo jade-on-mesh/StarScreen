@@ -23,10 +23,14 @@ use crate::planet::PlanetTex;
 use crate::shipmodel::Mesh;
 
 /// Bumped when the sampling changes, so cached point sets are made again.
-pub const VERSION: u32 = 2;
-/// Points and lines (hololines.rs) together fit the 480,000 bytes a panel keeps for a hologram.
-pub const SURFACE_POINTS: usize = 15000;
-pub const FOLD_POINTS: usize = 7000;
+pub const VERSION: u32 = 3;
+/// A ship's points, all of which a holographic ship is drawn with (see `dress`).
+pub const SURFACE_POINTS: usize = 24000;
+pub const FOLD_POINTS: usize = 10000;
+/// Of those, the ones that go under a wire frame ship's lines (hololines.rs): together they fit the
+/// 480,000 bytes a panel keeps for a hologram.
+const WIRE_SURFACE: usize = 15000;
+const WIRE_FOLD: usize = 7000;
 const DIRS_AZ: usize = 16;
 const DIRS_EL: i32 = 3; // −3..3: 7 heights
 const RES: usize = 1024;
@@ -199,7 +203,7 @@ pub fn unoct(v: u16) -> V3 {
 pub fn points(m: &Mesh, rev: i32, surface: usize, folds: usize) -> PlanetTex {
     let (pos, tri) = normalised(m);
     let tri = tri.into_iter().map(|t| (t, 0u8)).collect();
-    let (px, n, lines) = points_in(pos, tri, rev, surface, folds, false, crate::hololines::BUDGET);
+    let (px, n, lines) = points_in(pos, &[], tri, rev, surface, folds, false, crate::hololines::BUDGET);
     picture(rev, px, n, 5, &lines)
 }
 
@@ -211,9 +215,62 @@ pub fn picture(rev: i32, mut px: Vec<u16>, n: usize, rows: u16, lines: &[u16]) -
     PlanetTex { kind: 4, rev, w: n as u16, h: rows, lat0: l1 as f32, lon0: l2 as f32, dlat: (lines.len() / crate::hololines::REC) as f32, dlon: crate::hololines::LAYOUT, px: Arc::new(px) }
 }
 
+/// How ships are drawn on every panel: holographic (a glowing cloud of points) or wire frame (lines).
+pub static HOLOGRAPHIC: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn look_file(data_dir: &std::path::Path) -> std::path::PathBuf {
+    data_dir.join("ship_look.json")
+}
+
+pub fn load_look(data_dir: &std::path::Path) {
+    let on = std::fs::read(look_file(data_dir)).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).is_some_and(|v| v["holographic"].as_bool() == Some(true));
+    HOLOGRAPHIC.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn set_look(data_dir: &std::path::Path, holographic: bool) {
+    HOLOGRAPHIC.store(holographic, std::sync::atomic::Ordering::Relaxed);
+    let _ = std::fs::write(look_file(data_dir), serde_json::json!({ "holographic": holographic }).to_string());
+}
+
+/// A ship's picture as the panels are to draw it: every point and no lines (holographic), or the
+/// lines over fewer points (wire frame). Each has its own rev, so a switch reaches every panel.
+pub fn dress(t: &Arc<PlanetTex>, holographic: bool) -> Arc<PlanetTex> {
+    static LAST: std::sync::Mutex<Option<(i32, usize, bool, Arc<PlanetTex>)>> = std::sync::Mutex::new(None);
+    let mut last = LAST.lock().expect("ship look");
+    if let Some((rev, len, h, out)) = last.as_ref() {
+        if *rev == t.rev && *len == t.px.len() && *h == holographic {
+            return Arc::clone(out);
+        }
+    }
+    let (n, rows) = (t.w as usize, t.h as usize);
+    let points = &t.px[..n * rows];
+    let out = Arc::new(if holographic {
+        let mut p = picture(t.rev ^ 0x1000_0000, points.to_vec(), n, t.h, &[]);
+        if p.rev == 0 {
+            p.rev = 1;
+        }
+        p
+    } else {
+        let (mut folds, mut surface) = (0, 0);
+        let keep: Vec<usize> = (0..n)
+            .filter(|&i| {
+                let (c, most) = if points[4 * n + i] & 1 << 8 != 0 { (&mut folds, WIRE_FOLD) } else { (&mut surface, WIRE_SURFACE) };
+                *c += 1;
+                *c <= most
+            })
+            .collect();
+        let px = (0..rows).flat_map(|r| keep.iter().map(move |&i| points[r * n + i])).collect();
+        picture(t.rev, px, keep.len(), t.h, &t.px[n * rows..])
+    });
+    *last = Some((t.rev, t.px.len(), holographic, Arc::clone(&out)));
+    out
+}
+
 /// Points from triangles already in the outline's −127..127 cube, each with its moving part.
+/// `poses`: the same corners with each thing the ship can put out put out (gear, VTOL,
+/// transformation): what's hidden folded away in `pos` counts as seen if it shows in one of them.
 /// With `parts`, a sixth row says which part each point moves with (rows of `n`, see the top).
-pub fn points_in(pos: Vec<V3>, tri: Vec<([u32; 3], u8)>, rev: i32, surface: usize, folds: usize, parts: bool, lines: usize) -> (Vec<u16>, usize, Vec<u16>) {
+pub fn points_in(pos: Vec<V3>, poses: &[Vec<V3>], tri: Vec<([u32; 3], u8)>, rev: i32, surface: usize, folds: usize, parts: bool, lines: usize) -> (Vec<u16>, usize, Vec<u16>) {
     // Weld, so fold lines are found across split seams.
     let mut weld: HashMap<[i32; 3], u32> = HashMap::new();
     let mut wpos: Vec<V3> = Vec::new();
@@ -228,18 +285,26 @@ pub fn points_in(pos: Vec<V3>, tri: Vec<([u32; 3], u8)>, rev: i32, surface: usiz
         })
         .collect();
     let mut part_of = Vec::with_capacity(tri.len());
+    let mut own: Vec<[u32; 3]> = Vec::with_capacity(tri.len());   // the same triangles, not welded
     let tri: Vec<[u32; 3]> = tri
         .into_iter()
         .filter_map(|(t, p)| {
+            let o = t;
             let t = t.map(|k| remap[k as usize]);
             (t[0] != t[1] && t[1] != t[2] && t[0] != t[2]).then(|| {
                 part_of.push(p);
+                own.push(o);
                 t
             })
         })
         .collect();
     let pos = wpos;
-    let (seen, dirs) = exposure(&pos, &tri);
+    let (mut seen, dirs) = exposure(&pos, &tri);
+    for p in poses {
+        for (s, o) in seen.iter_mut().zip(exposure(p, &own).0) {
+            *s = (*s).max(o);
+        }
+    }
     let vis: Vec<usize> = (0..tri.len()).filter(|&i| seen[i] > 0).collect();
     let expo: Vec<f32> = seen.iter().map(|&s| s as f32 / dirs.max(1) as f32).collect();
     let lines = if lines > 0 { crate::hololines::build(&pos, &tri, &part_of, &expo, lines, crate::hololines::MIN_LEN) } else { Vec::new() };
@@ -399,6 +464,43 @@ pub fn cached(glb: &std::path::Path, m: &Mesh, rev: i32) -> PlanetTex {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_ship_dressed_either_way_fits_a_panel() {
+        let n = SURFACE_POINTS + FOLD_POINTS;
+        let mut px: Vec<u16> = (0..n * 6).map(|i| (i % n) as u16).collect();
+        for i in 0..n {
+            px[4 * n + i] = if i < FOLD_POINTS { 1 << 8 | 7 } else { 7 };
+        }
+        let full = Arc::new(picture(5, px, n, 6, &vec![1; crate::hololines::REC * crate::hololines::BUDGET]));
+        let (wire, holo) = (dress(&full, false), dress(&full, true));
+        assert_eq!((wire.w as usize, wire.dlat as usize, wire.rev), (WIRE_FOLD + WIRE_SURFACE, crate::hololines::BUDGET, 5));
+        assert_eq!((wire.px[0], wire.px[WIRE_FOLD]), (0, FOLD_POINTS as u16));
+        assert_eq!((holo.w as usize, holo.dlat as usize), (n, 0));
+        assert_ne!(holo.rev, wire.rev);
+        assert!(wire.px.len() * 2 <= 480_000 && holo.px.len() * 2 <= 480_000);
+    }
+
+    /// A rod kept inside a box, out of sight until it's put out, gets its lines and points.
+    #[test]
+    fn what_folds_away_is_drawn_for_when_its_out() {
+        let boxed = |lo: V3, hi: V3| -> Vec<[V3; 3]> {
+            let c = |i: usize| [if i & 1 == 0 { lo[0] } else { hi[0] }, if i & 2 == 0 { lo[1] } else { hi[1] }, if i & 4 == 0 { lo[2] } else { hi[2] }];
+            [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]].iter().flat_map(|q| [[c(q[0]), c(q[1]), c(q[2])], [c(q[0]), c(q[2]), c(q[3])]]).collect()
+        };
+        let hull = boxed([-30.0; 3], [30.0; 3]);
+        let rod = boxed([-5.0, -5.0, -25.0], [5.0, 5.0, 25.0]);
+        let tris: Vec<(Vec<[V3; 3]>, u8)> = vec![(hull, 0), (rod, 1)];
+        let at = |dz: f32| -> Vec<V3> { tris.iter().flat_map(|(t, p)| t.iter().flat_map(move |t| t.map(|v| [v[0], v[1], v[2] + if *p == 1 { dz } else { 0.0 }]))).collect() };
+        let tag: Vec<([u32; 3], u8)> = (0..24u32).map(|i| ([i * 3, i * 3 + 1, i * 3 + 2], u8::from(i >= 12))).collect();
+        let count = |poses: &[Vec<V3>]| {
+            let (px, n, lines) = points_in(at(0.0), poses, tag.clone(), 1, 2000, 500, true, 1000);
+            (px[5 * n..].iter().filter(|p| **p == 1).count(), lines.chunks(crate::hololines::REC).filter(|l| l[6] >> 8 == 1).count())
+        };
+        assert_eq!(count(&[]), (0, 0));
+        let (points, lines) = count(&[at(70.0)]);
+        assert!(points > 100 && lines >= 8, "{points} points, {lines} lines");
+    }
 
     #[test]
     fn facing_survives_the_two_bytes() {

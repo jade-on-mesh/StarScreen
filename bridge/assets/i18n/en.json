@@ -963,5 +963,9 @@
   "rm.k.cardany": "Card printer",
   "rm.key_vnoway": "No way on foot found from its card printer",
   "rd.hcn_html": "HCN's stations are here with HCN's permission: <a href=\"https://www.hcnradio.com/\" target=\"_blank\" rel=\"noopener\">hcnradio.com</a>.",
-  "rd.own": "Your own"
+  "rd.own": "Your own",
+  "opt.ship_look": "How ships are drawn",
+  "opt.ship_look.note": "On every panel, at once. Also in each panel's own Settings.",
+  "opt.look_holo": "Holographic",
+  "opt.look_wire": "Wire frame"
 }

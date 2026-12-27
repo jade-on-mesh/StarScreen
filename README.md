@@ -93,6 +93,12 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## Coming next (on main, not in a release yet)
+
+- **Search on NAV.** The magnifying glass beside *Close* in the destination list searches every place in every system as you type: tap one to go there, or *Done* to keep what it found as the list. Names straight from the game's files (*location_org_a_meteorite…*) are no longer in the lists, and all eight rows fit.
+- **Holographic or wire frame ships.** *Ship models* in a panel's Settings, or **Options › Features** in the app, switches every panel between the glowing point holograms from before 2.0.2 and today's lines.
+- **Fixed: the Hull B and C's spindle.** Extended, they were drawn as two halves with nothing between: parts folded away inside a ship now get their lines too. Each ship is read again from your game files once, the first time you board it.
+
 ## New in 2.0.5
 
 - **More radio stations.** HCN's five stations join The People's Radio, with HCN's permission ([hcnradio.com](https://www.hcnradio.com/)): HCN Radio One and Two, Investigative, Beats and Classical. Touch a logo along the bottom of the RADIO page (swipe for more), or say "play HCN 1" or "play TPR", to *computer* or your companion. "Play the radio" is still The People's Radio. StarScreen now plays AAC streams as well as MP3, so more stations of your own work too.
@@ -746,6 +752,7 @@ each moving part is. The game's telemetry says when the gear, VTOL or transforma
 parts follow the game's own animations at the game's speed.
 
 - Every ship the game animates is covered: there is no list of ships to keep up to date.
+- A model is stored folded up; what's hidden inside it then is drawn as well, for when it comes out.
 - Landing gear kept as separate rigid models is added at its hardpoints; bent (skinned) gear legs
   aren't drawn yet.
 - Nothing from the game's files leaves your PC, and none of it ships with StarScreen.

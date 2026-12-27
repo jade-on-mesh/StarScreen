@@ -1123,6 +1123,8 @@ pub mod id {
     pub const SESSION_SUMMARY: u16 = 0x19A4;
     /// 1: panels show distances over 10,000 km in AU (the app's Navigation setting)
     pub const DIST_AU: u16 = 0x19A5;
+    /// How ships are drawn: 0 wire frame, 1 holographic (one choice for every panel)
+    pub const SHIP_LOOK: u16 = 0x19A6;
     /// Changes for each item looked up (the panels show its card)
     pub const ITEM_SEQ: u16 = 0x1A00;
     /// The item's name
@@ -1799,6 +1801,7 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x19A3, "session_seq", Ty::I32),
     (0x19A4, "session_summary", Ty::Str),
     (0x19A5, "dist_au", Ty::U8),
+    (0x19A6, "ship_look", Ty::U8),
     (0x1A00, "item_seq", Ty::I32),
     (0x1A01, "item_name", Ty::Str),
     (0x1A02, "item_kind", Ty::Str),

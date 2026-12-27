@@ -561,6 +561,7 @@ const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT] = {
     {0x19A3, "session_seq", 3},
     {0x19A4, "session_summary", 6},
     {0x19A5, "dist_au", 2},
+    {0x19A6, "ship_look", 2},
     {0x1A00, "item_seq", 3},
     {0x1A01, "item_name", 6},
     {0x1A02, "item_kind", 6},

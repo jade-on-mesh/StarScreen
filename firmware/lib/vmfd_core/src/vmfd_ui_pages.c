@@ -2680,6 +2680,200 @@ static lv_obj_t *small_btn(lv_obj_t *parent, const char *text, lv_event_cb_t cb,
     return b;
 }
 
+// ---- Search: every place, by name ---------------------------------------------------------------
+// Its own keys (letters, figures and what place names have in them) under what's typed and the
+// first places that match, over the whole screen. Tap one to go there; Done leaves them in the list.
+#define FIND_ROWS 6
+static struct {
+    lv_obj_t *root, *text, *note, *row[FIND_ROWS], *name[FIND_ROWS], *dist[FIND_ROWS];
+    lv_timer_t *tick;
+    char typed[41], sent[41];
+    int rows;
+} FD;
+
+static void find_close_now(void *u) { (void)u; if (FD.root) lv_obj_delete(FD.root); }
+static void find_close_cb(lv_event_t *e) { (void)e; lv_async_call(find_close_now, NULL); }
+static void find_deleted_cb(lv_event_t *e) {
+    if (lv_event_get_target(e) != FD.root) return;   // (a theme rebuild deletes it too)
+    if (FD.tick) lv_timer_delete(FD.tick);
+    memset(&FD, 0, sizeof FD);
+}
+
+static void pick_row_text(int i, char *name, size_t nn, char *dist, size_t dn);
+
+static void find_show(void) {
+    char b[48];
+    snprintf(b, sizeof b, "%s_", FD.typed);
+    ui_set_text(FD.text, b);
+    // The list is the search's once the PC has it.
+    bool ours = vmfd_i(VF_NAV_LIST_CAT, 0) == 12 && FD.typed[0] && !strcmp(FD.typed, FD.sent);
+    int n = ours ? vmfd_i(VF_NAV_LIST_N, 0) : 0;
+    const char *t = vmfd_get_s(VF_NAV_LIST_TITLE);
+    ui_set_text(FD.note, !FD.typed[0] ? "Type part of a name" : ours && t ? t : "...");
+    for (int i = 0; i < FD.rows; i++) {
+        char nm[64] = "", ds[64] = "";
+        if (i < n) pick_row_text(i, nm, sizeof nm, ds, sizeof ds);
+        ui_set_text(FD.name[i], nm);
+        ui_set_text(FD.dist[i], ds);
+        if (i < n) lv_obj_remove_flag(FD.row[i], LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(FD.row[i], LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+static void find_tick(lv_timer_t *t) {
+    (void)t;
+    if (strcmp(FD.typed, FD.sent)) {
+        snprintf(FD.sent, sizeof FD.sent, "%s", FD.typed);
+        vmfd_send_nav_find(FD.typed);
+    }
+    find_show();
+}
+
+static void find_key_cb(lv_event_t *e) {
+    lv_obj_t *m = lv_event_get_target(e);
+    const char *k = lv_buttonmatrix_get_button_text(m, lv_buttonmatrix_get_selected_button(m));
+    if (!k) return;
+    size_t n = strlen(FD.typed);
+    if (!strcmp(k, "Done")) { lv_async_call(find_close_now, NULL); return; }
+    if (!strcmp(k, "Clear")) FD.typed[0] = 0;
+    else if (!strcmp(k, LV_SYMBOL_BACKSPACE)) { if (n) FD.typed[n - 1] = 0; }
+    else if (n + 1 < sizeof FD.typed) {
+        char c = !strcmp(k, "Space") ? ' ' : k[0];
+        if (c != ' ' || (n && FD.typed[n - 1] != ' ')) { FD.typed[n] = c; FD.typed[n + 1] = 0; }
+    }
+    find_show();
+}
+
+static void find_row_cb(lv_event_t *e) {
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    if (vmfd_i(VF_NAV_LIST_CAT, 0) != 12 || i >= vmfd_i(VF_NAV_LIST_N, 0)) return;
+    vmfd_send_nav(2, (int16_t)i);
+    pick_show(false);
+    ui_toast("Destination set", SEV_OK);
+    lv_async_call(find_close_now, NULL);
+}
+
+static void find_open_cb(lv_event_t *e) {
+    (void)e;
+    if (FD.root) return;
+    lv_obj_t *o = FD.root = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(o);
+    lv_obj_set_size(o, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(o, C(T->bg), 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+    lv_obj_set_style_pad_all(o, g_compact ? 6 : 12, 0);
+    lv_obj_set_style_pad_row(o, g_compact ? 3 : 6, 0);
+    lv_obj_set_flex_flow(o, LV_FLEX_FLOW_COLUMN);
+    lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(o, find_deleted_cb, LV_EVENT_DELETE, NULL);
+    lv_obj_t *head = ui_row(o, 8);
+    lv_obj_set_width(head, LV_PCT(100));
+    lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    int hh = g_compact ? 28 : 40;
+    lv_obj_t *box = ui_box(head);
+    lv_obj_set_flex_grow(box, 1);
+    lv_obj_set_height(box, hh);
+    lv_obj_set_style_bg_color(box, C(T->panel2), 0);
+    lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(box, 1, 0);
+    lv_obj_set_style_border_color(box, C(T->accent), 0);
+    lv_obj_set_style_pad_hor(box, 8, 0);
+    FD.text = ui_label(box, F.body, T->text, "_");
+    lv_obj_align(FD.text, LV_ALIGN_LEFT_MID, 0, 0);
+    lv_obj_t *x = ui_nav_btn(head, "Close", find_close_cb, NULL, false);
+    lv_obj_set_size(x, g_compact ? 70 : 110, hh);
+    FD.note = ui_label(o, F.small, T->dim, "");
+    lv_obj_set_width(FD.note, LV_PCT(100));
+    lv_label_set_long_mode(FD.note, LV_LABEL_LONG_DOT);
+    // As many of the places as there's room for over keys big enough for a finger.
+    int pad = g_compact ? 12 : 24, keys = g_h * (ui_portrait() ? 42 : 50) / 100;
+    int rh = g_compact ? 24 : 36, gap = g_compact ? 3 : 6;
+    int room = g_h - pad - hh - keys - lv_font_get_line_height(F.small) - 3 * gap;
+    FD.rows = room / (rh + gap);
+    if (FD.rows > FIND_ROWS) FD.rows = FIND_ROWS;
+    if (FD.rows < 1) FD.rows = 1;
+    lv_obj_t *list = ui_col(o, gap);
+    lv_obj_set_width(list, LV_PCT(100));
+    lv_obj_set_flex_grow(list, 1);
+    lv_obj_remove_flag(list, LV_OBJ_FLAG_SCROLLABLE);
+    for (int i = 0; i < FD.rows; i++) {
+        lv_obj_t *r = FD.row[i] = ui_nav_btn(list, "", find_row_cb, (void *)(intptr_t)i, false);
+        lv_obj_set_size(r, LV_PCT(100), rh);
+        lv_obj_set_style_pad_hor(r, g_compact ? 8 : 14, 0);
+        lv_obj_t *nl = FD.name[i] = lv_obj_get_child(r, 0);
+        lv_obj_set_style_text_font(nl, F.body, 0);
+        lv_label_set_long_mode(nl, LV_LABEL_LONG_DOT);
+        lv_obj_set_width(nl, LV_PCT(62));
+        lv_obj_set_height(nl, lv_font_get_line_height(F.body));
+        lv_obj_set_style_text_align(nl, LV_TEXT_ALIGN_LEFT, 0);
+        lv_obj_align(nl, LV_ALIGN_LEFT_MID, 0, 0);
+        lv_obj_t *dl = FD.dist[i] = ui_label(r, F.small, T->dim, "");
+        lv_label_set_long_mode(dl, LV_LABEL_LONG_DOT);
+        lv_obj_set_width(dl, LV_PCT(37));
+        lv_obj_set_height(dl, lv_font_get_line_height(F.small));
+        lv_obj_set_style_text_align(dl, LV_TEXT_ALIGN_RIGHT, 0);
+        lv_obj_align(dl, LV_ALIGN_RIGHT_MID, 0, 0);
+    }
+    static const char *const map[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "\n",
+                                      "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "\n",
+                                      "A", "S", "D", "F", "G", "H", "J", "K", "L", "'", "\n",
+                                      "Z", "X", "C", "V", "B", "N", "M", "-", LV_SYMBOL_BACKSPACE, "\n",
+                                      "Clear", "Space", "Done", ""};
+    lv_obj_t *kb = lv_buttonmatrix_create(o);
+    lv_buttonmatrix_set_map(kb, map);
+    lv_buttonmatrix_set_button_width(kb, 38, 2);   // backspace
+    lv_buttonmatrix_set_button_width(kb, 39, 2);
+    lv_buttonmatrix_set_button_width(kb, 40, 5);
+    lv_buttonmatrix_set_button_width(kb, 41, 3);
+    lv_obj_set_size(kb, LV_PCT(100), keys);
+    lv_obj_set_style_bg_opa(kb, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(kb, 0, 0);
+    lv_obj_set_style_pad_all(kb, 0, 0);
+    lv_obj_set_style_pad_gap(kb, g_compact ? 3 : 6, 0);
+    lv_obj_set_style_text_font(kb, &lv_font_montserrat_16, LV_PART_ITEMS);
+    lv_obj_set_style_text_color(kb, C(T->text), LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(kb, C(T->panel2), LV_PART_ITEMS);
+    lv_obj_set_style_bg_opa(kb, LV_OPA_COVER, LV_PART_ITEMS);
+    lv_obj_set_style_border_color(kb, C(T->line), LV_PART_ITEMS);
+    lv_obj_set_style_border_width(kb, 1, LV_PART_ITEMS);
+    lv_obj_set_style_radius(kb, T->radius > 8 ? 8 : T->radius, LV_PART_ITEMS);
+    lv_obj_set_style_shadow_width(kb, 0, LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(kb, C(T->accent), LV_PART_ITEMS | LV_STATE_PRESSED);
+    lv_obj_set_style_text_color(kb, C(T->on_accent), LV_PART_ITEMS | LV_STATE_PRESSED);
+    lv_obj_add_event_cb(kb, find_key_cb, LV_EVENT_VALUE_CHANGED, NULL);
+    FD.tick = lv_timer_create(find_tick, 200, NULL);
+    find_show();
+}
+
+// Simulator: the search with this typed.
+void vmfd_ui_test_find(const char *typed) {
+    find_open_cb(NULL);
+    snprintf(FD.typed, sizeof FD.typed, "%s", typed);
+    snprintf(FD.sent, sizeof FD.sent, "%s", typed);
+    find_show();
+}
+
+// A magnifying glass, drawn (the fonts have none).
+static void glass_draw_cb(lv_event_t *e) {
+    lv_area_t a;
+    lv_obj_get_coords(lv_event_get_target(e), &a);
+    int h = lv_area_get_height(&a), r = h * 24 / 100, cx = (a.x1 + a.x2) / 2 - r / 3, cy = (a.y1 + a.y2) / 2 - r / 3;
+    lv_draw_arc_dsc_t ad;
+    lv_draw_arc_dsc_init(&ad);
+    ad.center.x = cx; ad.center.y = cy; ad.radius = (uint16_t)r;
+    ad.width = g_compact ? 2 : 3;
+    ad.start_angle = 0; ad.end_angle = 360;
+    ad.color = C(T->text);
+    lv_draw_arc(lv_event_get_layer(e), &ad);
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    l.color = C(T->text);
+    l.width = g_compact ? 3 : 4;
+    l.round_start = l.round_end = 1;
+    l.p1.x = cx + r * 7 / 10; l.p1.y = cy + r * 7 / 10;
+    l.p2.x = cx + r * 17 / 10; l.p2.y = cy + r * 17 / 10;
+    lv_draw_line(lv_event_get_layer(e), &l);
+}
+
 static void build_picker(void) {
     int gap = g_compact ? 2 : 4;
     lv_obj_t *pk = ui_box(s_content);
@@ -2703,13 +2897,15 @@ static void build_picker(void) {
     lv_label_set_long_mode(W.pk_title, LV_LABEL_LONG_DOT);
     lv_obj_set_flex_grow(W.pk_title, 1);
     lv_obj_set_width(W.pk_title, 1);
+    lv_obj_t *find = small_btn(head, "", find_open_cb, NULL, 11);
+    lv_obj_add_event_cb(find, glass_draw_cb, LV_EVENT_DRAW_MAIN_END, NULL);
     small_btn(head, "Close", pick_close_cb, NULL, 18);
     lv_obj_t *cats = ui_row(pk, gap);
     lv_obj_set_width(cats, LV_PCT(100));
     lv_obj_set_flex_flow(cats, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_style_pad_row(cats, gap, 0);
     for (int i = 0; i < 12; i++) W.pk_cats[i] = small_btn(cats, PK_CATS[i], pick_cat_cb, (void *)(intptr_t)i, 23);
-    lv_obj_t *list = ui_col(pk, gap);
+    lv_obj_t *list = ui_col(pk, 2);   // (eight rows and their gaps just fit)
     lv_obj_set_width(list, LV_PCT(100));
     lv_obj_set_flex_grow(list, 1);
     lv_obj_set_style_pad_right(list, 8, 0);
@@ -2782,6 +2978,24 @@ static void layer_texts(void) {
     btn_sel(W.pk_pois, pois);
 }
 
+// A row of the list: its name (starred if a favourite), and where and how far it is.
+static void pick_row_text(int i, char *name, size_t nn, char *dist, size_t dn) {
+    const char *row = vmfd_get_s((uint16_t)(VF_NAV_LIST0 + i));
+    char f[4][48] = {{0}};
+    int k = 0;
+    for (const char *p = row; p && *p && k < 4; k++) {
+        const char *q = strchr(p, '|');
+        size_t len = q ? (size_t)(q - p) : strlen(p);
+        if (len > 47) len = 47;
+        memcpy(f[k], p, len);
+        f[k][len] = 0;
+        if (!q) break;
+        p = q + 1;
+    }
+    snprintf(name, nn, "%s%s", f[3][0] == '1' ? "* " : "", f[0]);
+    if (f[2][0] && !g_compact) snprintf(dist, dn, "%s  %s", f[2], f[1]); else snprintf(dist, dn, "%s", f[1]);
+}
+
 static void pick_update(void) {
     if (!W.pk || lv_obj_has_flag(W.pk, LV_OBJ_FLAG_HIDDEN)) return;
     const char *t = vmfd_get_s(VF_NAV_LIST_TITLE);
@@ -2791,24 +3005,8 @@ static void pick_update(void) {
     for (int i = 0; i < 12; i++) btn_sel(W.pk_cats[i], i == cat);
     for (int i = 0; i < 8; i++) {
         const char *row = i < n ? vmfd_get_s((uint16_t)(VF_NAV_LIST0 + i)) : NULL;
-        char f[4][48] = {{0}};
-        int k = 0;
-        if (row) {
-            const char *p = row;
-            while (*p && k < 4) {
-                const char *q = strchr(p, '|');
-                size_t len = q ? (size_t)(q - p) : strlen(p);
-                if (len > 47) len = 47;
-                memcpy(f[k], p, len);
-                f[k][len] = 0;
-                k++;
-                if (!q) break;
-                p = q + 1;
-            }
-        }
-        char name[64], dist[64];
-        snprintf(name, sizeof name, "%s%s", f[3][0] == '1' ? "* " : "", f[0]);
-        if (f[2][0] && !g_compact) snprintf(dist, sizeof dist, "%s  %s", f[2], f[1]); else snprintf(dist, sizeof dist, "%s", f[1]);
+        char name[64] = "", dist[64] = "";
+        if (row) pick_row_text(i, name, sizeof name, dist, sizeof dist);
         ui_set_text(W.pk_name[i], row ? name : "");
         ui_set_text(W.pk_dist[i], row ? dist : "");
         if (row) lv_obj_remove_flag(W.pk_rows[i], LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(W.pk_rows[i], LV_OBJ_FLAG_HIDDEN);
@@ -3596,6 +3794,22 @@ static void mirror_cb(lv_event_t *e) {
     lv_async_call(mirror_rebuild, NULL);  // after this click has been handled
 }
 
+// Ships drawn holographic (0) or as wire frames (1).
+#ifdef VMFD_LV_BUILTIN_MEM
+#define HAS_HOLO 0   // no memory for either: these draw the outline
+#else
+#define HAS_HOLO 1
+#endif
+static lv_obj_t *s_look[2];
+static void look_cb(lv_event_t *e) {
+    if (vmfd_link() == VMFD_LINK_NO_BRIDGE) { ui_toast("Not connected to StarScreen", SEV_NONE); return; }
+    vmfd_send_action(lv_event_get_user_data(e) ? "starscreen_ship_look_wireframe" : "starscreen_ship_look_holographic", 0);
+}
+static void look_update(void) {
+    int now = vmfd_i(VF_SHIP_LOOK, 0) ? 0 : 1;
+    for (int i = 0; i < 2; i++) btn_sel(s_look[i], i == now);
+}
+
 static void volume_cb(lv_event_t *e) {
     lv_obj_t *sl = lv_event_get_current_target(e);
     g_settings.volume = (uint8_t)lv_slider_get_value(sl);
@@ -4325,6 +4539,20 @@ void settings_build(lv_obj_t *content) {
         style_dropdown(sd);
         lv_obj_add_event_cb(sd, screen_cb, LV_EVENT_VALUE_CHANGED, NULL);
     }
+    if (HAS_HOLO) {
+        // Ships as a glowing cloud of points, or as lines: one choice for every panel.
+        lv_obj_t *hr = ui_row(opts, 8);
+        lv_obj_set_width(hr, LV_PCT(100));
+        lv_obj_set_flex_align(hr, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        ui_label(hr, F.body, T->text, ui_up("Ship models:"));
+        for (int i = 0; i < 2; i++) {
+            lv_obj_t *b = s_look[i] = ui_nav_btn(hr, i ? "Wire frame" : "Holographic", look_cb, (void *)(intptr_t)i, false);
+            lv_obj_set_flex_grow(b, 1);
+            lv_obj_set_width(b, 1);
+            lv_obj_set_height(b, g_compact ? 28 : 36);
+        }
+        look_update();
+    }
     lv_obj_t *r = ui_row(opts, 8);
     ui_label(r, F.body, T->text, ui_up("Brightness"));
     lv_obj_t *sl = lv_slider_create(r);
@@ -4729,7 +4957,7 @@ void pages_update(int page) {
         case PG_PERF: update_perf(); break;
         case PG_CMBT: case PG_MSN: case PG_RES: case PG_TRADE: case PG_WING: case PG_LOG: case PG_RADIO: case PG_COMMS: more_update(page); break;
         case PG_MINE: ui_mine_update(); break;
-        case PG_SET: settings_update(); break;
+        case PG_SET: settings_update(); if (HAS_HOLO) look_update(); break;
         case PG_LOOT: loot_update(); break;
         case PG_TIMERS: timers_update(); break;
     }

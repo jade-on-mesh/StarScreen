@@ -50,6 +50,7 @@ int vmfd_board_wifi_status(char *msg, size_t n, int *pct, char *latest, size_t l
     return getenv("SIM_WIFI") ? 3 : 0;
 }
 void vmfd_ui_test_wifi_setup(int stage);
+void vmfd_ui_test_find(const char *typed);
 void vmfd_ui_gauge_select(int i);
 void vmfd_ui_panel_tab(int i);
 
@@ -518,6 +519,7 @@ int main(int argc, char **argv) {
     int fx_which = 0, effects = 0;
     const char *bridge_page = NULL;
     int vgqr = 0;
+    const char *find_text = NULL;   // --find: the NAV search with this typed
     double perf = 0;
     int wifi_setup = 0, gauge_sel = -1, panel_tab = -1;
     const char *sets[96];
@@ -568,6 +570,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--taps") && i + 1 < argc) taps = atoi(argv[++i]);   // that tap, this many times
         else if (!strcmp(argv[i], "--pic") && i + 2 < argc && npics < 8) { pics[npics].kind = atoi(argv[++i]); pics[npics++].file = argv[++i]; }   // a picture as the bridge sends it: w h (u16), four floats, 16-bit words
         else if (!strcmp(argv[i], "--check")) check_only = 1;
+        else if (!strcmp(argv[i], "--find") && i + 1 < argc) find_text = argv[++i];
         else if (!strcmp(argv[i], "--rig-test") && i + 1 < argc) rig_deg = atof(argv[++i]);
         else if (!strcmp(argv[i], "--rig-file") && i + 1 < argc) rig_file = argv[++i];   // a ship from the game's files: counts, outline, faces, part maps, parts, points (rev 777; add --set 0x01F0=i:777 --set 0x01F1=i:1)   // a made-up ship whose wing turns this far (moving parts)
         else if (!strcmp(argv[i], "--overflow")) s_overflow = 1;
@@ -887,6 +890,7 @@ int main(int argc, char **argv) {
             else settle(14 + after_frames);
             if (s_scroll) { scroll_first(lv_screen_active()); settle(2); }
             if (vgqr) { shipmap_open_verseguide(); settle(2); }
+            if (find_text) { vmfd_ui_test_find(find_text); settle(8); }
             if (wifi_setup) { vmfd_ui_test_wifi_setup(wifi_setup - 1); settle(8); }
             if (fx_which) { vmfd_ui_fx_freeze(fx_which, fx_p); lv_obj_invalidate(lv_screen_active()); lv_refr_now(NULL); }
             char path[512];

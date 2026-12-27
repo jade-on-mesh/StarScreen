@@ -455,6 +455,8 @@ pub enum PanelCmd {
     /// category `arg`, 4 picker page by `arg`, 5 clear the destination, 6 favourite it, 7 the
     /// picker opened, 8 next globe layer, 9 locations on the globe on/off.
     Nav { op: u8, arg: i16 },
+    /// The picker lists the places that match these words, everywhere.
+    NavFind(String),
     /// Refinery: 1 take away the orders that are ready.
     Refinery(u8),
     /// What could a rock with this scan signature be (0: clear).
@@ -503,6 +505,7 @@ pub mod cmd {
     pub const LIST: u8 = 17;
     pub const TIMER: u8 = 18;
     pub const ROCK: u8 = 19;
+    pub const NAV_FIND: u8 = 20;
 }
 
 /// A setting the app changed for one panel: key 1 = its place in a panel wall (value as PLACE),
@@ -577,6 +580,7 @@ pub fn parse_from_panel(payload: &[u8]) -> Option<FromPanel> {
                 cmd::LIST => PanelCmd::List { list: r.u8()?, op: r.u8()?, arg: r.u16()? as i16 },
                 cmd::TIMER => PanelCmd::Timer { op: r.u8()?, arg: r.u16()? as i16 },
                 cmd::ROCK => PanelCmd::Rock { mass: f32::from_bits(r.u32()?), res: f32::from_bits(r.u32()?) },
+                cmd::NAV_FIND => PanelCmd::NavFind(r.str()?),
                 cmd::UPDATE => PanelCmd::Update(r.u8()?),
                 cmd::RESEND_MODELS => PanelCmd::ResendModels,
                 cmd::REFINERY => PanelCmd::Refinery(r.u8()?),

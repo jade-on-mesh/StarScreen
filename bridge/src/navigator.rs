@@ -52,6 +52,8 @@ pub enum Cmd {
     Locate,
     Pick(usize),
     Category(u8),
+    /// The list is of the places that match these words.
+    Find(String),
     /// The list moved by this many rows (a finger on it).
     Scroll(i32),
     Page(i32),
@@ -82,6 +84,9 @@ impl Cmd {
         })
     }
 }
+
+/// The picker's category while it lists what a search found (after the twelve on its keys).
+const FIND: u8 = 12;
 
 /// Commands from the app, picked up on the next tick.
 pub static APP_CMDS: LazyLock<Mutex<Vec<Cmd>>> = LazyLock::new(|| Mutex::new(Vec::new()));
@@ -163,6 +168,8 @@ pub struct Navigator {
     list_dirty: bool,
     /// The destination list as the panels show it (kept between ticks: it's rebuilt every 5 s).
     list_title: String,
+    /// What the picker's search is for.
+    query: String,
     list_rows: String,
     list_hint: String,
     pub layer: u8,
@@ -205,6 +212,7 @@ impl Navigator {
             total: 0,
             list_dirty: true,
             list_title: String::new(),
+            query: String::new(),
             list_rows: String::new(),
             list_hint: String::new(),
             layer: 1,   // biomes when the body has them, else the surface
@@ -257,6 +265,12 @@ impl Navigator {
             }
             Cmd::Category(k) => {
                 self.cat = k.min(11);
+                self.top = 0;
+                self.list_dirty = true;
+            }
+            Cmd::Find(q) => {
+                self.query = q.trim().to_owned();
+                self.cat = FIND;
                 self.top = 0;
                 self.list_dirty = true;
             }
@@ -565,6 +579,13 @@ impl Navigator {
         Some((d, None))
     }
 
+    fn system_of(t: Target, data: &Data) -> Option<&str> {
+        match t {
+            Target::Poi(n) => data.poi(n).map(|p| p.system.as_str()),
+            Target::Body(n) => data.container_by_id(n).map(|c| c.body.system.as_str()),
+        }
+    }
+
     fn name_of(t: Target, data: &Data) -> String {
         match t {
             Target::Poi(n) => data.poi(n).map(|p| p.name.clone()).unwrap_or_default(),
@@ -844,7 +865,8 @@ impl Navigator {
         let fav: std::collections::HashSet<i64> = self.mine.favourites.iter().copied().collect();
         let mut cands: Vec<Target> = Vec::new();
         let mut offers: HashMap<i64, u8> = HashMap::new();
-        let on_body = |p: &&Poi| match (&body, &system) {
+        // (Not what has only a name from the game's files, "location_org_a_meteorite_xs_003".)
+        let on_body = |p: &&Poi| !raw_name(&p.name) && match (&body, &system) {
             (Some(b), _) if data.container(b).is_some_and(|c| c.body.is_surface()) => p.planet.eq_ignore_ascii_case(b),
             (_, Some(s)) => p.system.eq_ignore_ascii_case(s),
             _ => true,
@@ -895,6 +917,14 @@ impl Navigator {
                     None => self.list_hint = "Getting UEX's list of services".into(),
                 }
             }
+            // A search: every system, by name, kind, body or what's found there.
+            FIND => {
+                let words: Vec<String> = self.query.to_lowercase().split_whitespace().map(str::to_owned).collect();
+                if !words.is_empty() {
+                    cands.extend(data.containers.iter().filter(|c| { let hay = format!("{} {} {}", c.body.name, c.body.kind, c.body.system).to_lowercase(); words.iter().all(|w| hay.contains(w.as_str())) }).map(|c| Target::Body(c.id)));
+                    cands.extend(data.pois.iter().filter(|p| !raw_name(&p.name) && starmap::matches(p, &words)).map(|p| Target::Poi(p.id)));
+                }
+            }
             6 => cands.extend(self.mine.favourites.iter().map(|&n| Target::Poi(n))),
             _ => cands.extend(
                 data.containers
@@ -905,7 +935,11 @@ impl Navigator {
         }
         let mut seen = std::collections::HashSet::new();
         cands.retain(|t| seen.insert(*t));
-        let mut scored: Vec<(Target, Option<f64>)> = cands.into_iter().map(|t| (t, h.as_ref().and_then(|h| self.distance_to(h, t, data).map(|d| d.0)))).collect();
+        let mut scored: Vec<(Target, Option<f64>)> = cands.into_iter().map(|t| {
+            // (Each system's coordinates start at its own star: no distance to a place in another.)
+            let near = h.as_ref().filter(|h| self.cat != FIND || Self::system_of(t, data).is_some_and(|s| s.eq_ignore_ascii_case(&h.system)));
+            (t, near.and_then(|h| self.distance_to(h, t, data).map(|d| d.0)))
+        }).collect();
         // Closeness without a position: the same spot as where you are, then the same group of
         // places (People's Service Stations share one), then the rest by name.
         let rank = |t: &Target| -> u8 {
@@ -920,6 +954,17 @@ impl Navigator {
             (Some(x), Some(y)) => x.total_cmp(&y),
             _ => rank(&a.0).cmp(&rank(&b.0)).then_with(|| Self::name_of(a.0, data).cmp(&Self::name_of(b.0, data))),
         });
+        if self.cat == FIND {
+            // The words in its name before the words in what it is, then your system before others;
+            // nearest first within each.
+            let words: Vec<String> = self.query.to_lowercase().split_whitespace().map(str::to_owned).collect();
+            let order = |t: &Target| {
+                let name = Self::name_of(*t, data).to_lowercase();
+                let class = if name.starts_with(&words.join(" ")) { 0 } else if words.iter().all(|w| name.contains(w.as_str())) { 1 } else { 2 };
+                (class, !Self::system_of(*t, data).is_some_and(|s| system.as_ref().is_none_or(|y| s.eq_ignore_ascii_case(y))))
+            };
+            scored.sort_by_cached_key(|x| order(&x.0));
+        }
         self.total = scored.len();
         self.top = self.top.min(self.total.saturating_sub(LIST_ROWS));
         let shown: Vec<(Target, Option<f64>)> = scored.into_iter().skip(self.top).take(LIST_ROWS).collect();
@@ -929,6 +974,8 @@ impl Navigator {
             let (name, kind, is_fav) = match t {
                 Target::Poi(n) => match data.poi(*n) {
                     Some(p) if offers.contains_key(n) => (p.name.clone(), crate::services::words(offers[n]), fav.contains(n)),
+                    // Found by a search: where it is.
+                    Some(p) if self.cat == FIND => (p.name.clone(), if system.as_ref().is_some_and(|s| !s.eq_ignore_ascii_case(&p.system)) { p.system.clone() } else { p.planet.clone() }, fav.contains(n)),
                     Some(p) => (p.name.clone(), if self.cat == 0 || self.cat >= 6 { short_kind(p) } else { p.planet.clone() }, fav.contains(n)),
                     None => (format!("Place {n}"), String::new(), true),
                 },
@@ -940,9 +987,18 @@ impl Navigator {
             let mut name = name.replace('|', "/");
             name = truncate_utf8(&name, 34).to_owned();
             let dist = d.map(nc::fmt_dist).unwrap_or_else(|| "--".into());
-            rows.push(truncate_utf8(&format!("{name}|{dist}|{}|{}", truncate_utf8(&kind.replace('|', "/"), if self.cat >= 8 { 22 } else { 14 }), if is_fav { 1 } else { 0 }), 62).to_owned());
+            rows.push(truncate_utf8(&format!("{name}|{dist}|{}|{}", truncate_utf8(&kind.replace('|', "/"), if (8..=11).contains(&self.cat) { 22 } else { 14 }), if is_fav { 1 } else { 0 }), 62).to_owned());
         }
-        let title = if self.total == 0 {
+        let title = if self.cat == FIND {
+            let q = truncate_utf8(&self.query, 28);
+            if self.query.is_empty() {
+                "Search every place".to_owned()
+            } else if self.total == 0 {
+                if data.pois.is_empty() { "Getting StarMap's places".to_owned() } else { format!("Nothing found for {q}") }
+            } else {
+                format!("{q} {}-{} of {}", self.top + 1, self.top + rows.len(), self.total)
+            }
+        } else if self.total == 0 {
             if data.pois.is_empty() { "Getting StarMap's places".to_owned() } else { format!("{}: nothing here", CATEGORIES[self.cat as usize]) }
         } else {
             let a = self.top + 1;
@@ -953,7 +1009,7 @@ impl Navigator {
             };
             format!("{} {}-{} of {}", head, a, a + rows.len() - 1, self.total)
         };
-        self.list_title = if (self.cat == 1 || (self.cat >= 8 && self.total == 0)) && !self.list_hint.is_empty() { std::mem::take(&mut self.list_hint) } else { self.list_hint.clear(); title };
+        self.list_title = if (self.cat == 1 || ((8..=11).contains(&self.cat) && self.total == 0)) && !self.list_hint.is_empty() { std::mem::take(&mut self.list_hint) } else { self.list_hint.clear(); title };
         self.list_rows = rows.join("\n");
     }
 
@@ -1528,6 +1584,28 @@ mod tests {
         n
     }
 
+    /// A search finds places by part of their name in any system, those named so first, with no
+    /// distance to the ones in another system.
+    #[test]
+    fn finds_places_by_name() {
+        let mut d = sample();
+        let base = d.pois[0].clone();
+        let make = |id: i64, name: &str, sys: &str, planet: &str| Poi { id, name: name.into(), system: sys.into(), planet: planet.into(), ..base.clone() };
+        let (sys, planet) = (base.system.clone(), base.planet.clone());
+        d.pois = vec![make(1, "Old Martucci's Homestead", &sys, &planet), make(2, "Martucci's Main Site", "Nyx", "Nyx I"), make(3, "Martucci's Farm", &sys, &planet), make(4, "Nam's Hub", &sys, &planet), make(5, "location_martucci_xs", &sys, &planet)];
+        let mut n = nav();
+        n.command(Cmd::Find(" martu ".into()));
+        let mut live = Snapshot::empty();
+        live.put(id::LOC_SYSTEM, Value::Str(sys.clone()));
+        n.make_list(&live, 0.0, &d);
+        assert_eq!(n.rows, vec![Target::Poi(3), Target::Poi(2), Target::Poi(1)]);
+        assert_eq!(n.list_title, "martu 1-3 of 3");
+        assert!(n.list_rows.lines().nth(1).unwrap().contains("|--|Nyx|"), "{}", n.list_rows);
+        n.command(Cmd::Find("zzz".into()));
+        n.make_list(&live, 0.0, &d);
+        assert_eq!((n.rows.len(), n.list_title.as_str()), (0, "Nothing found for zzz"));
+    }
+
     impl Navigator {
         fn start_quiet() -> Self {
             Navigator {
@@ -1550,6 +1628,7 @@ mod tests {
                 total: 0,
                 list_dirty: true,
             list_title: String::new(),
+            query: String::new(),
             list_rows: String::new(),
             list_hint: String::new(),
                 layer: 1,   // biomes when the body has them, else the surface

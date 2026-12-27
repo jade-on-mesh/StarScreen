@@ -18,7 +18,7 @@ use crate::gamedata::VehicleFiles;
 use crate::p4k::Entry;
 use crate::scfiles::{self as sc, Q, V3};
 
-pub const VERSION: u32 = 10;
+pub const VERSION: u32 = 11;
 /// Samples kept per animation track, across its length.
 const SAMPLES: usize = 33;
 /// The most moving parts a panel is told about (part 0 is the ship itself).
@@ -475,7 +475,7 @@ pub fn build_with(f: &Files, class: &str, v: &VehicleFiles, key: &str, gear_adb:
                 let mut names: Vec<&String> = piece.anims.keys().chain(piece.alias.keys()).collect();
                 names.sort();
                 names.dedup();
-                let out: Vec<(usize, String, bool, String)> = names.iter().filter(|n| n.contains("deploy") || n.contains("extend")).map(|n| (state, (*n).clone(), false, "(gear part)".into())).collect();
+                let out: Vec<(usize, String, bool, String)> = names.iter().filter(|n| (n.contains("deploy") || n.contains("extend")) && !SHAPE_ANIMS.iter().any(|k| n.ends_with(k))).map(|n| (state, (*n).clone(), false, "(gear part)".into())).collect();
                 frags = if out.is_empty() { names.iter().filter(|n| n.contains("retract")).map(|n| (state, (*n).clone(), true, "(gear part)".into())).collect() } else { out };
             }
         }
@@ -853,7 +853,29 @@ pub fn build_with(f: &Files, class: &str, v: &VehicleFiles, key: &str, gear_adb:
     // The hologram's points, tagged with their parts.
     let pos: Vec<V3> = model.iter().flat_map(|(t, _)| t.iter().map(|v| u(*v))).collect();
     let tri: Vec<([u32; 3], u8)> = model.iter().enumerate().map(|(i, (_, p))| ([i as u32 * 3, i as u32 * 3 + 1, i as u32 * 3 + 2], *p)).collect();
-    let (px, n, lines) = crate::holo::points_in(pos, tri, crate::shipmodel::rev_for(class), crate::holo::SURFACE_POINTS, crate::holo::FOLD_POINTS, true, crate::hololines::BUDGET);
+    // What's folded away in the pose the model is stored in shows once it's out (the Hull B's and
+    // C's spindle, inside the hull until the ship opens up).
+    let poses: Vec<Vec<V3>> = (0..rig.states.len())
+        .filter(|&s| !rig.states[s].tracks.is_empty())
+        .map(|s| {
+            let mut prog = [0.0; 3];
+            prog[s] = 1.0;
+            let xf = rig.transforms(prog);
+            model
+                .iter()
+                .flat_map(|(t, p)| {
+                    let x = (*p > 0).then(|| xf[*p as usize - 1]);
+                    t.map(|v| {
+                        let v = u(v);
+                        let Some(x) = x else { return v };
+                        let q = [0, 1, 2, 3].map(|i| f32::from(x[i]) / 32767.0);
+                        add(sc::qrot(sc::qnorm(q), v), [4, 5, 6].map(|i| f32::from(x[i]) / 64.0))
+                    })
+                })
+                .collect()
+        })
+        .collect();
+    let (px, n, lines) = crate::holo::points_in(pos, &poses, tri, crate::shipmodel::rev_for(class), crate::holo::SURFACE_POINTS, crate::holo::FOLD_POINTS, true, crate::hololines::BUDGET);
     rig.points = px;
     rig.lines = lines;
     rig.npoints = n;

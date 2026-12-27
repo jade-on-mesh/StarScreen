@@ -898,6 +898,13 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             crate::localllm::stop();
             std::process::exit(0);
         }
+        ("GET", "/api/ship_look") => json_ok(&stream, &json!({"holographic": crate::holo::HOLOGRAPHIC.load(std::sync::atomic::Ordering::Relaxed)})),
+        ("POST", "/api/ship_look") => {
+            if let Some(on) = body["holographic"].as_bool() {
+                crate::holo::set_look(&data_dir(), on);
+            }
+            json_ok(&stream, &json!({"ok": true}))
+        }
         ("GET", "/api/instructor") => {
             let book = crate::instructor::load(&data_dir());
             let drills: Vec<_> = crate::instructor::DRILLS.iter().map(|(k, name)| {

@@ -722,6 +722,16 @@ void vmfd_send_nav(uint8_t op, int16_t arg) {
     send_payload(p, 5);
 }
 
+// The picker lists the places that match these words (its category is 12 then).
+void vmfd_send_nav_find(const char *text) {
+    uint8_t p[72];
+    size_t n = strlen(text);
+    if (n > 48) n = 48;
+    p[0] = 0x0B; p[1] = 20; p[2] = (uint8_t)n;
+    memcpy(p + 3, text, n);
+    send_payload(p, 3 + n);
+}
+
 // The globe zoomed in on this panel: the ground round (lat, lon), span_km across, please.
 void vmfd_send_view(float lat, float lon, float span_km) {
     uint8_t p[14] = {0x0B, 15};

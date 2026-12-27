@@ -565,6 +565,7 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_SESSION_SEQ            0x19A3  /* i32: Changes when a play session ends (the panels show its summary) */
 #define VF_SESSION_SUMMARY        0x19A4  /* str: The session that ended: "seconds|aUEC earned|contracts|kills|deaths|crashes|ships" */
 #define VF_DIST_AU                0x19A5  /* u8: 1: panels show distances over 10,000 km in AU (the app's Navigation setting) */
+#define VF_SHIP_LOOK              0x19A6  /* u8: How ships are drawn: 0 wire frame, 1 holographic (one choice for every panel) */
 #define VF_ITEM_SEQ               0x1A00  /* i32: Changes for each item looked up (the panels show its card) */
 #define VF_ITEM_NAME              0x1A01  /* str: The item's name */
 #define VF_ITEM_KIND              0x1A02  /* str: Its kind and maker, e.g. "FPS ranged weapon, Klaus & Werner" */
@@ -623,5 +624,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_UTHEME_BOOT            0x1B66  /* i32: The logo (or the words below) fades in at power-up: bit 0 on your theme, bit 1 on every theme */
 #define VF_UTHEME_BOOT_TEXT       0x1B67  /* str: Shown under the logo, or alone on panels that take no pictures (your org's name) */
 
-#define VMFD_FIELD_COUNT 616
+#define VMFD_FIELD_COUNT 617
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

@@ -667,6 +667,12 @@ async fn main() -> Result<()> {
         tokio::spawn(async move {
             while let Some(mut req) = act_rx.recv().await {
                 req.action = actions::current(&req.action).to_owned();
+                // Ships holographic or as wire frames, from a panel's Settings.
+                if let Some(look) = req.action.strip_prefix("starscreen_ship_look_") {
+                    holo::set_look(&paths::data_dir(), look == "holographic");
+                    (req.reply)(1);
+                    continue;
+                }
                 // The radio page's buttons: StarScreen's own, not the game's.
                 if let Some(op) = req.action.strip_prefix("starscreen_radio_") {
                     let dd = paths::data_dir();
@@ -1064,6 +1070,7 @@ async fn main() -> Result<()> {
     // (a moment after missile mode).
     let mut actions_logged = 0usize;
     let mut landing = landing::Guide::new(&data_dir);
+    holo::load_look(&data_dir);
     let mut instructor = instructor::Instructor::new(&data_dir);
     let (mut gear_armed, mut missile_at): (Option<u32>, Option<std::time::Instant>) = (None, None);
     // "Stay alive": when the mouse was last nudged (None: off). "Panic mode": actions still to press, and when.
@@ -1224,6 +1231,7 @@ async fn main() -> Result<()> {
                         nav.command(c);
                     }
                 }
+                wire::PanelCmd::NavFind(q) => nav.command(navigator::Cmd::Find(q)),
                 wire::PanelCmd::Speak(t) => {
                     if a11y::CONFIG.lock().expect("a11y").speak {
                         a11y_say = Some(a11y::spoken(&t));
@@ -2399,7 +2407,9 @@ async fn main() -> Result<()> {
             published.planet[9] = shown.map(|s| s.1);
         }
         // The hologram's points go with the model, as picture kind 4.
-        published.planet[4] = model.as_ref().and_then(|m| m.points.clone());
+        let holographic = holo::HOLOGRAPHIC.load(std::sync::atomic::Ordering::Relaxed);
+        snap.put(fields_gen::id::SHIP_LOOK, wire::Value::U8(u8::from(holographic)));
+        published.planet[4] = model.as_ref().and_then(|m| m.points.as_ref()).map(|p| holo::dress(p, holographic));
         // The on-foot body: built on its own thread when what's worn changes.
         {
             if body_sex_at.is_none_or(|t: std::time::Instant| t.elapsed().as_secs() > 60) {
