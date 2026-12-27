@@ -17,6 +17,8 @@
 #include "src/core/lv_global.h"
 #include "src/misc/lv_area_private.h"
 #include "vmfd_hd.h"
+#include <string.h>
+#include <stdlib.h>
 
 const lv_font_t *vmfd_hd_font(const lv_font_t *f);   // vmfd_hd_font.c
 
