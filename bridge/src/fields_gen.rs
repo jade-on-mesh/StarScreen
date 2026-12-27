@@ -753,7 +753,7 @@ pub mod id {
     pub const NAV_LIST_CAT: u16 = 0x160D;
     /// Picker heading, e.g. "Near you 1-8 of 112"
     pub const NAV_LIST_TITLE: u16 = 0x160E;
-    /// Locate button: 0 not available, 1 ready, 2 typing /showlocation
+    /// Locate button: 0 not available, 1 ready, 2 asking the game, 3 no answer
     pub const NAV_LOCATE: u16 = 0x160F;
     /// Picker row: "name|distance|kind|fav" (fav 1 = a favourite)
     pub const NAV_LIST0: u16 = 0x1610;

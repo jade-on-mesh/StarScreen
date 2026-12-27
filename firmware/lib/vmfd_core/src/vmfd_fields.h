@@ -380,7 +380,7 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_NAV_LIST_N             0x160C  /* u8: Destinations in the picker's list now (0..8) */
 #define VF_NAV_LIST_CAT           0x160D  /* u8: Picker category: 0 near, 1 mission, 2 outposts, 3 caves, 4 wrecks, 5 other, 6 favourites, 7 bodies */
 #define VF_NAV_LIST_TITLE         0x160E  /* str: Picker heading, e.g. "Near you 1-8 of 112" */
-#define VF_NAV_LOCATE             0x160F  /* u8: Locate button: 0 not available, 1 ready, 2 typing /showlocation */
+#define VF_NAV_LOCATE             0x160F  /* u8: Locate button: 0 not available, 1 ready, 2 asking the game, 3 no answer */
 #define VF_NAV_LIST0              0x1610  /* str: Picker row: "name|distance|kind|fav" (fav 1 = a favourite) */
 #define VF_NAV_LIST1              0x1611  /* str: Picker row */
 #define VF_NAV_LIST2              0x1612  /* str: Picker row */

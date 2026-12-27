@@ -95,6 +95,7 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 
 ## Coming next (on main, not in a release yet)
 
+- **Locate, made sure.** It pastes `/showlocation` instead of typing it, so nothing reaches the ship's controls when the chat isn't open; opens a hidden chat window for a second try; and says when no position came back, where it used to say nothing. Pressing it twice from the same spot counts as a new position, and an old position still on the clipboard when StarScreen starts is no longer taken for where you are now.
 - **The Base joins the radio**, at the station's own request: Star Citizen's community radio since 2013, with soundtracks, talk and live shows ([thebase.sc](https://thebase.sc)). Touch its logo, or say *play The Base*. It plays its 192 kbps stream and shows the covers from its own player. It's at 2001.0 in the 'verse for now.
 
 ## New in 2.0.11
@@ -1102,8 +1103,10 @@ CC BY-SA 4.0) or from StarMap's screenshots. Panels show the photo alone, to giv
 took each one and its licence are listed in the StarScreen app, under **Options → Photo credits**,
 with a link to the photo's own page. The list is kept on your PC (`credits.json` in the data folder).
 
-The Locate button presses Enter, types `/showlocation`, then Enter and Esc in the game, once per
-press. Turn it off (**Options → Navigation**) if you'd rather type it, and turn off **Positions from
+The Locate button presses Enter, pastes `/showlocation` and presses Enter in the game, once per
+press. If no position comes back, the chat window was probably hidden: it opens it (F12, or your key
+for it), tries once more and hides it again. If that fails too, the panel and your companion say so.
+Turn it off (**Options → Navigation**) if you'd rather type it, and turn off **Positions from
 /showlocation** to stop reading the clipboard.
 
 ## Refinery and mining

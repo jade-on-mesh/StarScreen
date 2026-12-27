@@ -2,10 +2,13 @@
 //! "Coordinates: x:… y:… z:…" to the clipboard, and the bridge picks it up.
 //!
 //! Only that text is read from the clipboard; anything else on it is ignored and never logged.
-//! The Locate button can type /showlocation into the game for you (one press, one command, the
-//! same keys you'd press yourself); it never runs on its own.
+//! The Locate button can send /showlocation in the game's chat for you (one press, one command, the
+//! same keys you'd press yourself); it never runs on its own. The command is pasted, not typed: with
+//! the chat window hidden, Enter opens nothing and typed letters would work the ship (N the gear, I
+//! the thrusters). When no position comes back, the chat window was likely hidden: it's opened with
+//! its key for a second try, and hidden again.
 
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -55,8 +58,29 @@ pub fn now_unix() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
 }
 
-/// 0 not available here, 1 ready, 2 typing.
+/// 0 not available here, 1 ready, 2 at it, 3 the last try came to nothing (for a few seconds).
 pub static LOCATE: AtomicU8 = AtomicU8::new(0);
+/// How many positions have come in.
+static SEEN: AtomicU64 = AtomicU64::new(0);
+/// How long the game gets to answer.
+const ANSWER_MS: u64 = 2500;
+
+/// The last position read and when, so one still on the clipboard when StarScreen starts isn't
+/// taken for where you are now.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Kept {
+    pos: [f64; 3],
+    at: f64,
+}
+fn kept_file() -> std::path::PathBuf {
+    crate::paths::data_dir().join("nav").join("last_fix.json")
+}
+
+/// When a position found on the clipboard at the start was read: only known when it's the last one
+/// StarScreen read itself.
+fn age_of(pos: [f64; 3], kept: Option<&Kept>) -> Option<f64> {
+    kept.filter(|k| k.pos.iter().zip(pos).all(|(a, b)| (a - b).abs() < 0.01)).map(|k| k.at)
+}
 
 /// Starts watching the clipboard; the newest position lands in the returned slot.
 /// (The app restarts the bridge in the same process: one watcher serves them all.)
@@ -81,15 +105,32 @@ fn watch(out: Arc<Mutex<Option<Fix>>>) {
         loop {
             std::thread::sleep(Duration::from_millis(250));
             let Some((mark, text)) = clip::read(last_mark) else { continue };
+            let first = last_mark.is_none();
             last_mark = Some(mark);
-            if text == last_text {
+            // (Windows counts every copy: the same position again is a new one, from the same spot.)
+            if text == last_text && !cfg!(windows) {
                 continue;
             }
             last_text = text;
             if let Some(pos) = parse(&last_text) {
+                let at = if first {
+                    let kept = std::fs::read(kept_file()).ok().and_then(|b| serde_json::from_slice::<Kept>(&b).ok());
+                    let Some(at) = age_of(pos, kept.as_ref()) else {
+                        tracing::info!("a position was on the clipboard already, from who knows when: not taken");
+                        continue;
+                    };
+                    tracing::info!("position kept from {:.0} min ago", (now_unix() - at) / 60.0);
+                    at
+                } else {
+                    tracing::info!("position from /showlocation");
+                    let at = now_unix();
+                    let _ = std::fs::create_dir_all(kept_file().parent().expect("nav folder"));
+                    let _ = std::fs::write(kept_file(), serde_json::to_vec(&Kept { pos, at }).unwrap_or_default());
+                    at
+                };
                 seq += 1;
-                tracing::info!("position from /showlocation");
-                *out.lock().expect("fix") = Some(Fix { pos, at: now_unix(), seq });
+                *out.lock().expect("fix") = Some(Fix { pos, at, seq });
+                SEEN.fetch_add(1, Ordering::Relaxed);
             }
         }
     });
@@ -109,15 +150,20 @@ pub fn emote_command(action: &str) -> Option<&'static str> {
     ALL.into_iter().find(|c| &c[1..] == e)
 }
 
-/// Types a chat command into the game, one at a time. False when that can't be done here, or one
-/// is being typed already.
+/// Free for another command: takes it if so.
+fn take() -> bool {
+    [1, 3].into_iter().any(|was| LOCATE.compare_exchange(was, 2, Ordering::Relaxed, Ordering::Relaxed).is_ok())
+}
+
+/// Sends a chat command in the game, one at a time. False when that can't be done here, or one
+/// is on its way already.
 pub fn type_command(cmd: &'static str) -> bool {
-    if LOCATE.compare_exchange(1, 2, Ordering::Relaxed, Ordering::Relaxed).is_err() {
+    if !take() {
         return false;
     }
     std::thread::spawn(move || {
-        if let Err(e) = keys::type_chat(cmd) {
-            tracing::warn!("couldn't type {cmd}: {e:#}");
+        if let Err(e) = keys::send_chat(cmd, None) {
+            tracing::warn!("couldn't send {cmd}: {e:#}");
         }
         std::thread::sleep(Duration::from_millis(400));
         LOCATE.store(1, Ordering::Relaxed);
@@ -125,28 +171,80 @@ pub fn type_command(cmd: &'static str) -> bool {
     true
 }
 
-/// Types /showlocation into the game (Enter, the command, Enter, Esc), then gives the focus back.
+/// Sends /showlocation in the game and waits for the position; says so when none comes back.
 pub fn locate() {
-    if LOCATE.load(Ordering::Relaxed) != 1 {
+    if !take() {
         return;
     }
-    LOCATE.store(2, Ordering::Relaxed);
     std::thread::spawn(|| {
-        if let Err(e) = keys::type_chat("/showlocation") {
-            tracing::warn!("couldn't type /showlocation: {e:#}");
+        let before = SEEN.load(Ordering::Relaxed);
+        let answered = || {
+            let until = std::time::Instant::now() + Duration::from_millis(ANSWER_MS);
+            while std::time::Instant::now() < until {
+                if SEEN.load(Ordering::Relaxed) != before {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            false
+        };
+        let why = match keys::send_chat("/showlocation", Some(&answered)) {
+            Ok(true) => None,
+            Ok(false) => Some("No position came back. Open the game's chat with F12, then try Locate again."),
+            Err(e) => {
+                tracing::warn!("couldn't send /showlocation: {e:#}");
+                Some("I can't reach the game to ask where we are. Click on the game, then try Locate again.")
+            }
+        };
+        if let Some(why) = why {
+            tracing::warn!("locate: {why}");
+            *crate::voice::SAY_LATER.lock().expect("say later") = Some(why.to_owned());
+            LOCATE.store(3, Ordering::Relaxed);
+            std::thread::sleep(Duration::from_secs(4));
+            // (Unless another try has begun.)
+            let _ = LOCATE.compare_exchange(3, 1, Ordering::Relaxed, Ordering::Relaxed);
+        } else {
+            LOCATE.store(1, Ordering::Relaxed);
         }
-        std::thread::sleep(Duration::from_millis(400));
-        LOCATE.store(1, Ordering::Relaxed);
     });
 }
 
 #[cfg(windows)]
 mod clip {
     use windows_sys::Win32::Foundation::HANDLE;
-    use windows_sys::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, GetClipboardSequenceNumber, IsClipboardFormatAvailable, OpenClipboard};
-    use windows_sys::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
+    use windows_sys::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardSequenceNumber, IsClipboardFormatAvailable, OpenClipboard, SetClipboardData};
+    use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE};
 
     const CF_UNICODETEXT: u32 = 13;
+
+    /// Puts text on the clipboard. False when it stays busy.
+    pub fn set(text: &str) -> bool {
+        let w: Vec<u16> = text.encode_utf16().chain([0]).collect();
+        for _ in 0..8 {
+            unsafe {
+                if OpenClipboard(std::ptr::null_mut()) != 0 {
+                    EmptyClipboard();
+                    let h = GlobalAlloc(GMEM_MOVEABLE, w.len() * 2);
+                    let mut ok = false;
+                    if !h.is_null() {
+                        let p = GlobalLock(h) as *mut u16;
+                        if !p.is_null() {
+                            std::ptr::copy_nonoverlapping(w.as_ptr(), p, w.len());
+                            GlobalUnlock(h);
+                            // (Windows owns it from here.)
+                            ok = !SetClipboardData(CF_UNICODETEXT, h).is_null();
+                        }
+                    }
+                    CloseClipboard();
+                    if ok {
+                        return true;
+                    }
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(40));
+        }
+        false
+    }
 
     /// The clipboard's text when it changed since `last` (Windows counts every change).
     pub fn read(last: Option<u64>) -> Option<(u64, String)> {
@@ -206,72 +304,81 @@ mod clip {
 mod keys {
     use anyhow::{bail, Result};
     use std::time::Duration;
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        MapVirtualKeyW, SendInput, VkKeyScanW, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, MAPVK_VK_TO_VSC,
-    };
+    use windows_sys::Win32::Foundation::HWND;
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
 
-    fn scan(sc: u16, up: bool) {
-        let ki = KEYBDINPUT { wVk: 0, wScan: sc, dwFlags: KEYEVENTF_SCANCODE | if up { KEYEVENTF_KEYUP } else { 0 }, time: 0, dwExtraInfo: 0 };
-        let input = INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } };
-        unsafe {
-            SendInput(1, &input, std::mem::size_of::<INPUT>() as i32);
-        }
-        std::thread::sleep(Duration::from_millis(25));
+    const PRESS_MS: u32 = 60;
+
+    fn wait(ms: u64) {
+        std::thread::sleep(Duration::from_millis(ms));
     }
 
-    fn press(sc: u16) {
-        scan(sc, false);
-        scan(sc, true);
-    }
-
-    /// One character, with Shift when this keyboard layout needs it (games read scan codes).
-    fn char_key(c: char) {
-        unsafe {
-            let vk = VkKeyScanW(c as u16);
-            if vk == -1 {
-                return;
-            }
-            let shift = (vk >> 8) & 1 != 0;
-            let sc = MapVirtualKeyW((vk & 0xFF) as u32, MAPVK_VK_TO_VSC) as u16;
-            if shift {
-                scan(0x2A, false);
-            }
-            press(sc);
-            if shift {
-                scan(0x2A, true);
-            }
+    fn press(game: HWND, vks: &[i32]) -> Result<()> {
+        // Looked at before every key: nothing goes into whatever else you've switched to.
+        if !crate::gamewin::in_front(game) {
+            bail!("the game isn't the window in front any more");
         }
-    }
-
-    pub fn type_chat(cmd: &str) -> Result<()> {
-        unsafe {
-            let Some(game) = crate::gamewin::find() else { bail!("the game's window isn't open") };
-            let before = GetForegroundWindow();
-            let was_front = crate::gamewin::in_front(game);
-            if !crate::gamewin::to_front(game) {
-                bail!("the game isn't the window in front");
-            }
-            if !was_front {
-                std::thread::sleep(Duration::from_millis(100));
-            }
-            const ENTER: u16 = 0x1C;
-            const ESC: u16 = 0x01;
-            press(ENTER);
-            std::thread::sleep(Duration::from_millis(400));
-            for c in cmd.chars() {
-                char_key(c);
-            }
-            std::thread::sleep(Duration::from_millis(100));
-            press(ENTER);
-            std::thread::sleep(Duration::from_millis(300));
-            press(ESC);
-            if !was_front && !before.is_null() {
-                std::thread::sleep(Duration::from_millis(200));
-                SetForegroundWindow(before);
-            }
-        }
+        crate::keybinds::tap_keys(vks, PRESS_MS);
         Ok(())
+    }
+
+    /// Enter, the command pasted, Enter.
+    fn once(game: HWND) -> Result<()> {
+        const ENTER: i32 = 0x0D;
+        press(game, &[ENTER])?;
+        wait(600);
+        press(game, &[0xA2, 0x56])?;
+        wait(300);
+        press(game, &[ENTER])
+    }
+
+    /// Sends a command in the game's chat, and gives the focus back. With `answered` (true once the
+    /// game has), it's tried again with the chat window opened; false: no answer then either.
+    pub fn send_chat(cmd: &str, answered: Option<&dyn Fn() -> bool>) -> Result<bool> {
+        let Some(game) = crate::gamewin::find() else { bail!("the game's window isn't open") };
+        let before = unsafe { GetForegroundWindow() };
+        let was_front = crate::gamewin::in_front(game);
+        if !crate::gamewin::to_front(game) {
+            bail!("the game isn't the window in front");
+        }
+        if !was_front {
+            wait(150);
+        }
+        let had = super::clip::read(None).map(|t| t.1).unwrap_or_default();
+        if !super::clip::set(cmd) {
+            bail!("the clipboard is busy");
+        }
+        let r = (|| {
+            once(game)?;
+            let Some(answered) = answered else {
+                // Nothing to wait for: what you had copied goes back.
+                wait(300);
+                if !had.is_empty() {
+                    super::clip::set(&had);
+                }
+                return Ok(true);
+            };
+            if answered() {
+                return Ok(true);
+            }
+            // The chat window hidden, most likely: shown for this, then hidden again.
+            let Some(chat) = crate::keybinds::codes("toggle_chat", "f12") else { return Ok(false) };
+            tracing::info!("locate: no answer; trying again with the chat window opened");
+            press(game, &chat)?;
+            wait(600);
+            super::clip::set(cmd);
+            let sent = once(game);
+            let ok = sent.is_ok() && answered();
+            wait(200);
+            press(game, &chat)?;
+            sent?;
+            Ok(ok)
+        })();
+        if !was_front && !before.is_null() {
+            wait(200);
+            unsafe { SetForegroundWindow(before) };
+        }
+        r
     }
 }
 
@@ -280,16 +387,16 @@ mod keys {
     use anyhow::{bail, Result};
     use std::process::Command;
 
-    pub fn type_chat(cmd: &str) -> Result<()> {
+    pub fn send_chat(cmd: &str, answered: Option<&dyn Fn() -> bool>) -> Result<bool> {
         let ok = Command::new("xdotool")
-            .args(["search", "--name", "^Star Citizen$", "windowactivate", "--sync", "key", "Return", "sleep", "0.4", "type", "--delay", "25", cmd])
+            .args(["search", "--name", "^Star Citizen", "windowactivate", "--sync", "key", "Return", "sleep", "0.6", "type", "--delay", "25", cmd])
             .status()?
             .success()
-            && Command::new("xdotool").args(["key", "Return", "sleep", "0.3", "key", "Escape"]).status()?.success();
+            && Command::new("xdotool").args(["key", "Return"]).status()?.success();
         if !ok {
             bail!("xdotool couldn't find the game's window");
         }
-        Ok(())
+        Ok(answered.is_none_or(|a| a()))
     }
 }
 
@@ -308,6 +415,14 @@ mod tests {
         for e in list.split(',').map(|x| x.trim().trim_matches('"')).filter(|x| !x.is_empty()) {
             assert!(emote_command(&format!("emote_{e}")).is_some(), "{e}");
         }
+    }
+
+    #[test]
+    fn an_old_position_isnt_where_you_are_now() {
+        let k = Kept { pos: [1.0, 2.0, 3.0], at: 500.0 };
+        assert_eq!(age_of([1.0, 2.0, 3.0], Some(&k)), Some(500.0));
+        assert_eq!(age_of([1.0, 2.0, 9.0], Some(&k)), None);
+        assert_eq!(age_of([1.0, 2.0, 3.0], None), None);
     }
 
     #[test]

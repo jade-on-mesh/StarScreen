@@ -189,6 +189,17 @@ fn keys_for(action: &str) -> Option<(String, String, Vec<i32>)> {
     })
 }
 
+/// The keys of an action the game's defaults don't list here: your binding, else `default`.
+pub fn codes(action: &str, default: &str) -> Option<Vec<i32>> {
+    press_codes(&keyboard(action, default))
+}
+
+/// Presses keys together where the keyboard goes now. (The caller has seen to it that it's the game.)
+#[cfg(windows)]
+pub fn tap_keys(vks: &[i32], hold_ms: u32) {
+    send::tap(vks, hold_ms);
+}
+
 pub fn has_key(action: &str) -> bool {
     keys_for(action).is_some()
 }
@@ -312,6 +323,16 @@ mod send {
             }
         }
         Ok(true)
+    }
+
+    pub fn tap(vks: &[i32], hold_ms: u32) {
+        for &v in vks {
+            key(v, false);
+        }
+        std::thread::sleep(Duration::from_millis(u64::from(hold_ms)));
+        for &v in vks.iter().rev() {
+            key(v, true);
+        }
     }
 
     pub fn hold_while(vks: &[i32], more: &mut dyn FnMut() -> bool) -> anyhow::Result<()> {

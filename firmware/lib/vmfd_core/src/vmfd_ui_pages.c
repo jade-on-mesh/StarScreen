@@ -4564,6 +4564,11 @@ static void upd_card_tick(void) {
 
 // Once per boot: say so when there's a newer release (from any page).
 void ui_updates_tick(void) {
+    // Locate came to nothing: said wherever it was pressed.
+    static int32_t loc_was;
+    int32_t loc = vmfd_i(VF_NAV_LOCATE, 0);
+    if (loc == 3 && loc_was != 3) ui_toast("No position. Open the chat (F12), then Locate", SEV_CAUTION);
+    loc_was = loc;
     upd_card_tick();
     static bool told;
     if (told || vmfd_i(VF_UPD_STATE, 0) != 3) return;
