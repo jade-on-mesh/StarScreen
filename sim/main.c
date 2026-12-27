@@ -24,6 +24,8 @@ static bool s_have_settings;
 void vmfd_port_write(const uint8_t *d, size_t n) {
     // Read aloud (PANEL 13): show what the panel would have the app say.
     if (n > 4 && d[1] == 0x0B && d[2] == 13 && (size_t)d[3] + 4 <= n) printf("SPEAK: %.*s\n", d[3], (const char *)d + 4);
+    // A game action asked for: its name, so a tap can be checked for what it does.
+    if (n > 6 && d[1] == 0x05) for (size_t i = 2; i + 2 < n; i++) if (d[i] == 'v' && d[i + 1] == '_') { printf("ACTION: %.*s\n", (int)strnlen((const char *)d + i, n - i), (const char *)d + i); break; }
 }
 uint32_t vmfd_millis(void) { return s_now; }
 bool vmfd_board_load_settings(vmfd_settings_t *s) { if (s_have_settings) *s = s_settings; return s_have_settings; }
@@ -512,6 +514,7 @@ int main(int argc, char **argv) {
     double rig_deg = -999;
     const char *rig_file = NULL;
     int list_n = 0; const char *list_file[3]; int nlists = 0;
+    int nthen = 0, then_x[16], then_y[16];
     const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0, extra_frames = 0, after_frames = 0, seq_frames = 0, trip_mirror = 0, tap_x = -1, tap_y = -1, a11y = 0, hold_x = -1, hold_y = -1, scan_steps = 0; const char *holo_file = NULL;
     const char *station_file = NULL;
     int taps = 1, npics = 0;
@@ -567,6 +570,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--holo-points") && i + 1 < argc) holo_file = argv[++i];   // a ship's hologram points (the bridge's .holoN.bin); add --set 0x01F1=i:1   // StarTrip with the elbow on the right
         else if (!strcmp(argv[i], "--place-pic") && i + 3 < argc) { place_pic = argv[++i]; pic_w = atoi(argv[++i]); pic_h = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--station") && i + 1 < argc) station_file = argv[++i];   // a station's lines: any file of 15-word lines with its ship's points before them (.holoN.bin); add --set 0x162B=i:1
+        else if (!strcmp(argv[i], "--then") && i + 2 < argc && nthen < 16) { then_x[nthen] = atoi(argv[++i]); then_y[nthen++] = atoi(argv[++i]); }   // another tap, 0.8 s after the one before
         else if (!strcmp(argv[i], "--taps") && i + 1 < argc) taps = atoi(argv[++i]);   // that tap, this many times
         else if (!strcmp(argv[i], "--pic") && i + 2 < argc && npics < 8) { pics[npics].kind = atoi(argv[++i]); pics[npics++].file = argv[++i]; }   // a picture as the bridge sends it: w h (u16), four floats, 16-bit words
         else if (!strcmp(argv[i], "--check")) check_only = 1;
@@ -955,6 +959,14 @@ int main(int argc, char **argv) {
                 s_ptr_down = 0;
                 for (int k = 0; k < 3; k++) { s_now += 20; lv_indev_read(tp); lv_timer_handler(); }
                 for (int q = 0; q < (tn + 1 < taps || taps == 1 ? 1 : 10); q++) { if (taps > 1) apply_sets(up, 1, 0); settle(4); }
+                }
+                for (int tn = 0; tn < nthen; tn++) {
+                    for (int k = 0; k < 16; k++) { apply_sets(up, 1, 0); s_now += 50; vmfd_core_tick(); lv_timer_handler(); }
+                    s_ptr_x = then_x[tn]; s_ptr_y = then_y[tn]; s_ptr_down = 1;
+                    for (int k = 0; k < 3; k++) { s_now += 20; lv_indev_read(tp); lv_timer_handler(); }
+                    s_ptr_down = 0;
+                    for (int k = 0; k < 3; k++) { s_now += 20; lv_indev_read(tp); lv_timer_handler(); }
+                    settle(4);
                 }
             }
             snprintf(path, sizeof path, "%s/%s%s_%s.ppm", out, prefix, strcmp(theme, "auto") ? vmfd_theme_code(ti) : "AUTO", gauge ? "GAUGE" : panel ? "PANEL" : pi >= 0 ? vmfd_ui_page_name(pi) : "CURRENT");

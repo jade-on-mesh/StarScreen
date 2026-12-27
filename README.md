@@ -97,6 +97,7 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 
 - **Search on NAV.** The magnifying glass beside *Close* in the destination list searches every place in every system as you type: tap one to go there, or *Done* to keep what it found as the list. Names straight from the game's files (*location_org_a_meteorite…*) are no longer in the lists, and all eight rows fit.
 - **Holographic or wire frame ships.** *Ship models* in a panel's Settings, or **Options › Features** in the app, switches every panel between the glowing point holograms from before 2.0.2 and today's lines.
+- **"Are you sure?" before what can't be taken back.** Ejecting, the self-destruct and jettisoning volatile cargo now ask first. On a panel: *Yes* or *Cancel*, and no answer in eight seconds is a cancel (after the hinged covers, and for a button you've put on your own page too). By voice, to *computer* or your companion: "Are you sure you want to eject?", and only a "yes", "confirm" or "do it" does it; anything else, or saying nothing, doesn't. "Self destruct" is a voice command now too.
 - **Fixed: the Hull B and C's spindle.** Extended, they were drawn as two halves with nothing between: parts folded away inside a ship now get their lines too. Each ship is read again from your game files once, the first time you board it.
 
 ## New in 2.0.5
@@ -588,7 +589,7 @@ moon, place), never coordinates, so distances aren't to scale and a station the 
 know is placed at a fixed spot near its planet.
 A page you pick yourself stays until what you're doing changes entirely (see **Several panels**).
 
-Dangerous actions need two taps (jettison volatile cargo). Charged ping is press-and-hold: the
+Dangerous actions (eject, self-destruct, jettison volatile cargo) ask "Are you sure?" first. Charged ping is press-and-hold: the
 hold time is sent as the game's `hold_ms` (up to 10 s).
 
 ## Themes
@@ -713,6 +714,7 @@ install, nothing leaves your PC): say the wake word and a command.
 - *computer, status report*: hull, shields, fuel and location, spoken
 - *computer, battle stations* (or *red alert*): combat on your main panel, systems on the next
 - *computer, play the radio*, *play TPR*, *play HCN 1*, *stop the radio*, *turn it up*, *turn it down*: see [Radio](#radio)
+- *computer, eject* or *computer, self destruct*: it asks "Are you sure?" and waits for a *yes*
 - *computer, stop listening* or *computer, voice control off*: it says "Voice recognition off." and every command is ignored until *computer, voice control on* or *computer, start listening*
 
 Commands that set a state are skipped when the ship is already in it (no gear up when you said

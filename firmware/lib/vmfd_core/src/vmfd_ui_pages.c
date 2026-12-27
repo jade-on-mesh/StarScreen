@@ -2211,7 +2211,78 @@ static void emotes_cb(lv_event_t *e) {
     }
 }
 
-// ---- Under a hinged cover: eject and self-destruct. Lift the cover, then press; it falls shut by
+// ---- "Are you sure?": what can't be taken back is asked about first, wherever its button is (the
+// covers below, the button box, your own page). No answer in eight seconds is a no.
+#define SURE_MS 8000u
+static const struct { const char *action, *ask, *yes, *done; } SURE[] = {
+    {"v_eject", "Eject from the ship?", "Yes, eject", "Eject"},
+    {"v_self_destruct", "Trigger the self-destruct?", "Yes, self-destruct", "Self destruct"},
+    {"v_jettison_volatile_cargo", "Jettison the volatile cargo?", "Yes, jettison", "Jettison"},
+};
+static lv_timer_t *s_sure_t;
+static lv_obj_t *s_sure_left;
+static uint32_t s_sure_at;
+static void sure_gone_cb(lv_event_t *e) {
+    // (A sheet is deleted a moment later: one opened meanwhile keeps its own clock.)
+    if (lv_event_get_target(e) != s_sure_left) return;
+    s_sure_left = NULL;
+    if (s_sure_t) { lv_timer_delete(s_sure_t); s_sure_t = NULL; }
+}
+static void sure_tick(lv_timer_t *t) {
+    (void)t;
+    if (!s_sure_left || !s_sheet) return;
+    uint32_t gone = vmfd_millis() - s_sure_at;
+    if (gone >= SURE_MS) { sheet_close(); ui_toast("Cancelled", SEV_NONE); return; }
+    char m[48];
+    snprintf(m, sizeof m, "Cancels by itself in %u s", (unsigned)((SURE_MS - gone + 999) / 1000));
+    ui_set_text(s_sure_left, m);
+}
+static void sure_yes_cb(lv_event_t *e) {
+    uint32_t gone = vmfd_millis() - s_sure_at;
+    // The second half of a double tap isn't an answer, nor is one after time ran out.
+    if (gone < 500 || gone >= SURE_MS) return;
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    s_sure_at -= SURE_MS;   // once only
+    vmfd_send_action(SURE[i].action, 0);
+    sheet_close();
+    ui_toast(SURE[i].done, SEV_WARNING);
+}
+bool ui_ask_sure(const char *action) {
+    int i = 0, n = (int)(sizeof SURE / sizeof SURE[0]);
+    while (i < n && strcmp(SURE[i].action, action)) i++;
+    if (i == n) return false;
+    lv_obj_t *b = sheet_open("Are you sure?", T->warning);
+    lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(b, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_t *q = ui_label(b, F.value, T->text, SURE[i].ask);
+    lv_obj_set_width(q, LV_PCT(100));
+    lv_label_set_long_mode(q, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_align(q, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_t *r = ui_row(b, g_compact ? 10 : 24);
+    lv_obj_set_width(r, LV_PCT(100));
+    lv_obj_t *no = ui_nav_btn(r, "Cancel", sheet_close_cb, NULL, false);
+    lv_obj_t *yes = ui_nav_btn(r, SURE[i].yes, sure_yes_cb, (void *)(intptr_t)i, false);
+    lv_obj_t *two[2] = {no, yes};
+    for (int k = 0; k < 2; k++) {
+        lv_obj_set_width(two[k], 0);
+        lv_obj_set_flex_grow(two[k], 1);
+        lv_obj_set_height(two[k], g_compact ? 56 : 96);
+    }
+    // Red whatever the theme, so the one that does it can't be mistaken for the other.
+    lv_obj_set_style_bg_color(yes, lv_color_hex(0xB3201A), 0);
+    lv_obj_set_style_bg_opa(yes, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(yes, lv_color_hex(0xFF8A80), 0);
+    lv_obj_set_style_text_color(lv_obj_get_child(yes, 0), lv_color_hex(0xFFFFFF), 0);
+    s_sure_at = vmfd_millis();
+    s_sure_left = ui_label(b, F.label, T->dim, "");
+    lv_obj_add_event_cb(s_sure_left, sure_gone_cb, LV_EVENT_DELETE, NULL);
+    if (!s_sure_t) s_sure_t = lv_timer_create(sure_tick, 200, NULL);
+    sure_tick(NULL);
+    vmfd_audio_play(VMFD_SND_CAUTION);
+    return true;
+}
+
+// ---- Under a hinged cover: eject and self-destruct. Lift the cover, press, then say you're sure; it falls shut by
 // itself after a few seconds, or with a tap on it.
 typedef struct { const char *action, *text; lv_obj_t *cover, *btn; int open; uint32_t at; } guard_t;
 static guard_t s_guard[2];
@@ -2246,9 +2317,7 @@ static void guard_tap_cb(lv_event_t *e) {
     lv_area_t a;
     lv_obj_get_coords(g->cover, &a);
     if (p.y < a.y1 + lv_area_get_height(&a) / 4 || g->open < 900) { guard_move(g, false); return; }
-    vmfd_send_action(g->action, 0);
-    guard_move(g, false);
-    ui_toast(g->text, SEV_WARNING);
+    ui_ask_sure(g->action);
 }
 static void guard_draw_cb(lv_event_t *e) {
     guard_t *g = lv_event_get_user_data(e);

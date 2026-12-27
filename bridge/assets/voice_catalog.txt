@@ -114,6 +114,7 @@ v_transform_deploy | (deploy|extend|open|spread|unfold) [the] (wings|transform|a
 v_transform_retract | (retract|stow|fold|close|tuck) [the] (wings|transform|arms|cargo arm|spindle) ; (wings|arms) (in|up|closed|folded)
 hold:pl_exit:900 | (exit|leave|get out of|climb out of|vacate) [the|my] (seat|chair|pilot seat|cockpit|turret|bed) ; (get|stand) up ; (unbuckle|unstrap) [me] ; (i'm|i am) getting up
 hold:pl_exit:2500 | (emergency|quick) (eject|exit|bail out) ; (eject|bail out|punch out|bail) [bail|eject] ; (eject|bail) (eject|bail) (eject|bail)
+v_self_destruct | [start|trigger|activate|arm|initiate|engage] [the] self destruct [sequence] ; (scuttle|blow up) (the|my) ship
 
 # ---- StarScreen pages ----------------------------------------------------------------------------
 page:FLT | (show|open|switch to|go to|bring up|display) [the] (flight|flying|flight data|pilot) (page|screen|display|panel) ; flight (page|screen|display)

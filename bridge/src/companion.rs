@@ -228,6 +228,8 @@ pub enum Req {
     Say(String),
     /// "Request a song": ask which, then take the answer as the request.
     AskSong,
+    /// Before something that can't be taken back: ask whether you're sure, and take the answer.
+    AskSure(&'static crate::sure::Ask),
     /// How a song request went: she tells the pilot in a line of her own.
     SongDone(crate::radio::Outcome),
     /// "What is this place?": the lore of where you are (place, body, system), asked for out loud.
@@ -242,6 +244,8 @@ pub enum Out {
     WindowsSay(String),
     /// Carry out a command the conversation led to (the words of one of the voice commands).
     Command(String),
+    /// The pilot is sure: do what was asked about.
+    Sure(&'static str, crate::voice::Cmd),
 }
 
 pub struct Companion {
@@ -395,6 +399,31 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
                 SONG_ASKED.store(false, Ordering::Relaxed);
                 last_activity = Instant::now();
                 r
+            }
+            Some(Req::AskSure(ask)) => {
+                use crate::sure::SURE;
+                let r = cached(&cfg, &data_dir, ask.question, &stop);
+                SURE.lock().expect("sure").asked(Instant::now());
+                last_activity = Instant::now();
+                match r {
+                    // No voice: Windows asks, and the voice commands take the answer.
+                    Err(e) => {
+                        let _ = out.send(Out::WindowsSay(ask.question.to_owned()));
+                        Err(e)
+                    }
+                    Ok(()) => {
+                        log_line("ai", ask.question);
+                        std::thread::sleep(Duration::from_millis(150));
+                        let r = converse(&cfg, &data_dir, false, Duration::ZERO, &mut mem, &out, &stop);
+                        // Nothing said, or nothing she could make out: it isn't done.
+                        if SURE.lock().expect("sure").take(Instant::now()).is_some() {
+                            let line = "I didn't hear a yes, so I'm leaving it.";
+                            log_line("ai", line);
+                            let _ = cached(&cfg, &data_dir, line, &stop);
+                        }
+                        r.and_then(|said| said.map_or(Ok(()), |t| follow_up(&cfg, &data_dir, &t, &mut mem, &out, &stop)))
+                    }
+                }
             }
             Some(Req::Listen { ptt }) => {
                 // Called by the wake word: answer in words (never the same twice running), not a chime.
@@ -718,6 +747,26 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, back: Duration,
         return cached(cfg, data_dir, "Sorry, I didn't catch that.", stop).map(|_| None);
     }
     log_line("you", &text);
+    // "Are you sure?" was the question: a plain yes does it, anything else drops it.
+    if crate::sure::SURE.lock().expect("sure").waiting(Instant::now()) {
+        let held = crate::sure::SURE.lock().expect("sure").take(Instant::now());
+        let line = match (crate::sure::answer(&text), held) {
+            (Some(true), Some((phrase, cmd))) => {
+                let done = crate::sure::about(&cmd).map_or("Done.", |a| a.done);
+                let _ = out.send(Out::Sure(phrase, cmd));
+                Some(done)
+            }
+            (Some(false), _) => Some("Standing down."),
+            // Something else altogether: she answers that instead.
+            _ => None,
+        };
+        if let Some(line) = line {
+            log_line("ai", line);
+            mem.push(text, line.to_owned());
+            mem.save(data_dir);
+            return cached(cfg, data_dir, line, stop).map(|_| None);
+        }
+    }
     // "Request a song": it asks what you'd like, and your next words are the request.
     if SONG_ASKED.swap(false, Ordering::Relaxed) {
         let t = crate::voice::fold(&text, "computer");
@@ -760,8 +809,9 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, back: Duration,
     let asked = crate::voice::commands_by_text(&text, "computer");
     if !asked.is_empty() {
         let _ = out.send(Out::Command(text.clone()));
-        // A question ("where are we"): the answer comes next, with no "Done." before it.
-        if asked.iter().all(|(_, c)| c.answers()) {
+        // A question ("where are we"), or something she'll ask about first ("eject"): that comes
+        // next, with no "Done." before it.
+        if asked.iter().all(|(_, c)| c.answers() || crate::sure::about(c).is_some()) {
             return Ok(None);
         }
         let line = crew::pick(data_dir, "doing", crew::DOING);

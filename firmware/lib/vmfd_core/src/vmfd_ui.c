@@ -3464,13 +3464,14 @@ static void action_btn_cb(lv_event_t *e) {
     uint32_t now = vmfd_millis();
     if (d->kind == BTN_HOLD) {
         if (code == LV_EVENT_PRESSED) d->pressed_at = now;
-        if (code == LV_EVENT_RELEASED) {
+        if (code == LV_EVENT_RELEASED && !ui_ask_sure(d->action)) {
             uint32_t held = now - d->pressed_at;
             vmfd_send_action(d->action, held < 300 ? 0 : (uint16_t)(held > 10000 ? 10000 : held));
         }
         return;
     }
     if (code != LV_EVENT_CLICKED) return;
+    if (ui_ask_sure(d->action)) return;
     if (d->kind == BTN_CONFIRM) {
         if (d->armed_at && now - d->armed_at < 2500) {
             d->armed_at = 0;

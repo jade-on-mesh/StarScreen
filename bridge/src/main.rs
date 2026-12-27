@@ -108,6 +108,7 @@ mod starglance;
 // "StarScreen touchscreens" module (VerseGuide's terms); reading VerseGuide Desktop directly is
 // development-only.
 #[cfg_attr(not(feature = "verseguide-dev"), allow(dead_code))]
+mod sure;
 mod timers;
 mod verseguide;
 mod versemfd_link;
@@ -1517,7 +1518,8 @@ async fn main() -> Result<()> {
             }
         }
         // Commands to carry out this time round: heard, or led to by a talk with the companion.
-        let mut todo: Vec<(&'static str, voice::Cmd, bool)> = Vec::new();
+        // (Its words, the command, whether the companion led to it, and whether "Are you sure?" was answered.)
+        let mut todo: Vec<(&'static str, voice::Cmd, bool, bool)> = Vec::new();
         if let Some(c) = &mut companion {
             c.poll_ptt();
             if companion::TEST.swap(false, std::sync::atomic::Ordering::Relaxed) {
@@ -1531,8 +1533,12 @@ async fn main() -> Result<()> {
                             tracing::info!("voice companion: \"{t}\" isn't a command StarScreen knows");
                         }
                         for (phrase, cmd) in found {
-                            todo.push((phrase, cmd, true));
+                            todo.push((phrase, cmd, true, false));
                         }
+                        continue;
+                    }
+                    companion::Out::Sure(phrase, cmd) => {
+                        todo.push((phrase, cmd, true, true));
                         continue;
                     }
                     companion::Out::WindowsSay(t) => t,
@@ -1632,11 +1638,49 @@ async fn main() -> Result<()> {
                         if cmd == voice::Cmd::Resume {
                             continue; // already listening
                         }
-                        todo.push((phrase, cmd, false));
+                        // "Yes" and "no" only mean something while "Are you sure?" is waiting for one.
+                        if let voice::Cmd::Sure(yes) = cmd {
+                            if yes && conf < 0.6 {
+                                continue;
+                            }
+                            let Some((phrase, cmd)) = sure::SURE.lock().expect("sure").take(now) else { continue };
+                            let line = if yes { sure::about(&cmd).map_or("Done.", |a| a.done) } else { "Standing down." };
+                            tracing::info!("voice: sure? {} ({phrase})", if yes { "yes" } else { "no" });
+                            match &companion {
+                                Some(c) => {
+                                    let _ = c.tx.send(companion::Req::Line(line));
+                                }
+                                None => v.say(line),
+                            }
+                            if yes {
+                                todo.push((phrase, cmd, false, true));
+                            }
+                            continue;
+                        }
+                        todo.push((phrase, cmd, false, false));
                     }
                 }
             }
-            for (phrase, cmd, from_companion) in todo.drain(..) {
+            for (phrase, cmd, from_companion, is_sure) in todo.drain(..) {
+                // What can't be taken back waits for a yes; any other command drops the question.
+                let ask = if is_sure { None } else { sure::about(&cmd) };
+                if let Some(ask) = ask {
+                    if !sure::SURE.lock().expect("sure").hold(phrase, cmd, now) {
+                        continue;
+                    }
+                    tracing::info!("voice: {phrase}: asking first");
+                    voice_state = 3;
+                    voice_text = format!("{phrase}? Say yes or no");
+                    voice_seq = voice_seq.wrapping_add(1);
+                    match &companion {
+                        Some(c) => {
+                            let _ = c.tx.send(companion::Req::AskSure(ask));
+                        }
+                        None => v.say(ask.question),
+                    }
+                    continue;
+                }
+                let _ = sure::SURE.lock().expect("sure").take(now);
                 tracing::info!("voice: {phrase}");
                 {
                     let mut d = voice::DIAG.lock().expect("voice diag");
@@ -1653,7 +1697,7 @@ async fn main() -> Result<()> {
                 }
                 match cmd {
                     voice::Cmd::Takeoff => do_takeoff(takeoff.ask(&live, now), &act_tx),
-                    voice::Cmd::StopListening | voice::Cmd::Resume => {}
+                    voice::Cmd::StopListening | voice::Cmd::Resume | voice::Cmd::Sure(_) => {}
                     voice::Cmd::Radio(0) | voice::Cmd::Station(_) => {
                         let station = match cmd {
                             voice::Cmd::Station(i) => stations::STATIONS.get(i as usize).map(|s| (i as usize, s.key)),

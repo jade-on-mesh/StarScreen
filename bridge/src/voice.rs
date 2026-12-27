@@ -72,6 +72,8 @@ pub enum Cmd {
     Seq(&'static [(&'static str, u16, u16)]),
     /// Flight ready, up thirty metres, gear up (takeoff.rs).
     Takeoff,
+    /// The answer to "Are you sure?" (sure.rs).
+    Sure(bool),
     /// Say something back.
     Say(&'static str),
     /// "Request a song": the companion asks which song or artist.
@@ -460,6 +462,10 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
             }
         }
     }
+    // Answers to "Are you sure?": listened for, but not commands (to the companion, "yes" is a yes to her).
+    if grammar {
+        v.extend(crate::sure::ANSWERS.iter().map(|(p, y)| (*p, Sure(*y))));
+    }
     // "Computer, vitals" works as well as "computer, show vitals".
     let short: Vec<(&'static str, Cmd)> = v.iter().filter_map(|(p, c)| p.strip_prefix("show ").map(|s| (s, c.clone()))).collect();
     for (p, c) in short {
@@ -625,7 +631,7 @@ pub fn companion_commands() -> Vec<&'static str> {
     let mut out = Vec::new();
     for (p, c) in phrases() {
         let ok = matches!(c, Cmd::Radio(_) | Cmd::Station(_) | Cmd::RadioRequest(_) | Cmd::Action { .. } | Cmd::Page(_) | Cmd::BattleStations | Cmd::Locate | Cmd::LaunchMissile | Cmd::StayAlive(_) | Cmd::Panic | Cmd::Hold { .. } | Cmd::AbortJump | Cmd::Jump | Cmd::Takeoff);
-        if ok && !seen.contains(&c) {
+        if ok && crate::sure::about(&c).is_none() && !seen.contains(&c) {
             seen.push(c);
             out.push(p);
         }
