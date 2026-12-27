@@ -2,6 +2,7 @@
 //   cc -O2 -DLV_CONF_INCLUDE_SIMPLE -I firmware/include -I <lvgl> sim/blend_test.c -o blend_test && ./blend_test
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "lvgl.h"
 #include "src/draw/sw/blend/lv_draw_sw_blend_private.h"
 #include "vmfd_blend.h"

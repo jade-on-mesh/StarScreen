@@ -33,4 +33,5 @@ if [ ! -d lvgl ]; then
   git clone -q --depth 1 -b v9.2.2 https://github.com/lvgl/lvgl.git
 fi
 printf '#include "../../firmware/include/lv_conf.h"\n' > lv_conf.h
+printf '#include "../../firmware/include/vmfd_blend.h"\n' > vmfd_blend.h
 echo "third_party ready"
