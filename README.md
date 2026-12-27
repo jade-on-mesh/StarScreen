@@ -93,11 +93,11 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
-## Coming next (on main, not in a release yet)
+## New in 2.0.9
 
 - **Your character's hair on the body hologram**, and a beard, from the game's own files: the style you're wearing, under a helmet when you put one on.
 - **Your own face.** The hologram's head is the character you made: StarScreen reads your saved character and mixes the game's heads the way the game does. Tap the figure on *VIT* for a portrait: head and shoulders with your face, eyes, brows, hair, glasses and whatever you're wearing, slowly turning. Tap again for the whole body. (Save your character in the game's customizer if it still shows a face that isn't yours. The small CYD boards keep the drawn figure.)
-- **The hologram keeps up with your outfit.** Armor, an undersuit or a backpack taken off comes off the hologram too (it used to stay on until you put on something else), a helmet carried in your hand or on your hip isn't on your head, waking up in a bed starts from what you wake up in, and glasses show. It changes a second or so after you do.
+- **The hologram keeps up with your outfit.** Armor, clothes, glasses or a backpack taken off come off the hologram too (it used to stay on until you put on something else), a helmet carried in your hand or on your hip isn't on your head, waking up in a bed starts from what you wake up in, and glasses show. It starts to change a second or two after you do.
 - **The radio comes back after an update.** If it was playing when StarScreen updated or restarted to save its settings, the same station starts again by itself. (From the update after this one: the version you're updating from has to know to leave the note.)
 - **Fixed: the body hologram had its back to you.** It faces you now, and an injured left arm lights the left arm (they were swapped).
 - **Fixed: backpacks never showed on it.** They were read far too small and left out.
