@@ -156,6 +156,16 @@ impl Career {
     }
 }
 
+/// The flights and sessions that count: not those in Arena Commander.
+pub fn counted(data_dir: &Path) -> (Vec<Flight>, Vec<crate::sessions::Session>) {
+    let ac = crate::arena::load(data_dir);
+    let mut fl = flights(&crate::recorder::default_dir());
+    fl.retain(|f| !f.arena && !ac.covers(f.start_ms, (f.dur_s * 1000.0) as i64));
+    let mut se = crate::sessions::load(&crate::sessions::file_in(data_dir));
+    se.retain(|s| !ac.covers(s.start * 1000, s.secs as i64 * 1000));
+    (fl, se)
+}
+
 /// What a flight recording's summary says.
 #[derive(Clone, Debug, Default)]
 pub struct Flight {
@@ -172,6 +182,7 @@ pub struct Flight {
     pub top_speed: f64,
     pub start_place: String,
     pub end_place: String,
+    pub arena: bool,
 }
 
 pub fn flights(dir: &Path) -> Vec<Flight> {
@@ -196,6 +207,7 @@ pub fn flights(dir: &Path) -> Vec<Flight> {
                 top_speed: n("top_speed"),
                 start_place: s("start_place"),
                 end_place: s("end_place"),
+                arena: j["arena"].as_bool().unwrap_or(false),
             }
         })
         .collect()
@@ -298,9 +310,8 @@ pub fn ships(fl: &[Flight]) -> Vec<J> {
 /// The year's figures, the places on the map and the achievements, for the app.
 pub fn report(data_dir: &Path, year: i32) -> J {
     let book = load(data_dir);
-    let fl = flights(&crate::recorder::default_dir());
+    let (fl, sessions) = counted(data_dir);
     let ins = crate::instructor::load(data_dir);
-    let sessions = crate::sessions::load(&crate::sessions::file_in(data_dir));
     let in_year = |ms: i64| year_of(ms) == year;
 
     let yf: Vec<&Flight> = fl.iter().filter(|f| in_year(f.start_ms)).collect();

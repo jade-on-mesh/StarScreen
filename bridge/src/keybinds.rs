@@ -32,6 +32,13 @@ fn refresh(st: &mut State) {
     st.file = newest;
 }
 
+/// Your settings file and what's in it.
+pub fn yours() -> Option<(PathBuf, String)> {
+    let mut st = STATE.lock().expect("keybinds");
+    refresh(&mut st);
+    st.file.as_ref().map(|(f, _)| (f.clone(), st.text.clone()))
+}
+
 /// The keyboard input an action is bound to, as the game writes it ("kb1_lalt+k"): your binding
 /// if you changed it ("" when you unbound it), else `default`.
 pub fn keyboard(action: &str, default: &str) -> String {
@@ -143,6 +150,30 @@ pub fn defaults_from(root: &crate::scfiles::XNode) -> std::collections::HashMap<
         }
     }
     out
+}
+
+/// Every action's groups (actionmaps) and default input, for the key profile maker.
+pub fn maps_from(root: &crate::scfiles::XNode) -> crate::keyprofile::Defaults {
+    let keys = defaults_from(root);
+    let mut nodes = Vec::new();
+    root.walk(&mut nodes);
+    let mut out = crate::keyprofile::Defaults::new();
+    for m in nodes.into_iter().filter(|n| n.tag.eq_ignore_ascii_case("actionmap")) {
+        let Some(map) = m.attr("name") else { continue };
+        for a in m.kids.iter().filter(|k| k.tag.eq_ignore_ascii_case("action")) {
+            if let Some(name) = a.attr("name") {
+                out.entry(name.to_owned()).or_insert_with(|| (Vec::new(), keys.get(name).cloned().unwrap_or_default())).0.push(map.to_owned());
+            }
+        }
+    }
+    out
+}
+
+pub fn default_maps() -> Option<crate::keyprofile::Defaults> {
+    let p4k = crate::gamedata::p4k_path()?;
+    let e = crate::p4k::find(&p4k, &["libs/config/defaultprofile.xml"]).ok()?.into_iter().next().flatten()?;
+    let m = maps_from(&crate::scfiles::cryxml(&crate::p4k::read(&p4k, &e).ok()?).ok()?);
+    (!m.is_empty()).then_some(m)
 }
 
 /// The game's default keyboard input for an action, read once per Data.p4k.

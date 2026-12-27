@@ -36,7 +36,7 @@ static struct {
     lv_obj_t *v_bars[4], *v_hr, *v_temp, *v_intox, *v_ext, *v_rad, *v_press, *v_grav, *v_breath, *v_arm, *v_cs;
     lv_obj_t *n_sys, *n_body, *n_place, *n_juris, *n_arm, *n_cs, *n_uec, *c_title, *c_giver, *c_obj, *c_prog, *c_time, *c_none;
     lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_steer, *g_st_title, *g_planet, *g_surf, *g_lat, *g_lon, *g_alt, *g_ltime, *g_sun,
-        *g_route, *g_src, *g_cs, *g_compass, *g_pic, *g_loc, *g_dst, *g_credit, *g_card, *g_zone, *g_here, *g_layer, *g_pois, *g_rd;
+        *g_route, *g_src, *g_cs, *g_compass, *g_pic, *g_loc, *g_dst, *g_credit, *g_card, *g_zone, *g_fit, *g_arrive, *g_here, *g_layer, *g_pois, *g_rd;
     lv_obj_t *pk, *g_stat, *g_stat_p, *pk_list, *pk_title, *pk_cats[12], *pk_rows[8], *pk_name[8], *pk_dist[8], *pk_fav, *pk_layer, *pk_pois;
     lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off, *p_region, *p_up, *p_cig;
     lv_obj_t *v_body, *v_inj, *qt_spare;
@@ -3576,6 +3576,13 @@ static void build_nav(void) {
     W.g_zone = ui_label(lp, F.small, T->warning, "");
     lv_label_set_long_mode(W.g_zone, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(W.g_zone, LV_PCT(100));
+    // Whether your ship fits there, whose place it is and what you can do.
+    W.g_fit = ui_label(lp, F.small, T->ok, "");
+    lv_label_set_long_mode(W.g_fit, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(W.g_fit, LV_PCT(100));
+    W.g_arrive = ui_label(lp, g_compact ? &lv_font_montserrat_12 : F.small, T->text, "");
+    lv_label_set_long_mode(W.g_arrive, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(W.g_arrive, LV_PCT(100));
     W.g_card = ui_label(lp, g_compact ? &lv_font_montserrat_12 : F.small, T->text, "");
     lv_label_set_long_mode(W.g_card, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(W.g_card, LV_PCT(100));
@@ -3767,6 +3774,13 @@ static void update_nav(void) {
         const char *zone = route ? vmfd_get_s(VF_NAV_ZONE) : NULL;
         ui_set_text(W.g_zone, zone && *zone ? ui_up(zone) : "");
         show(W.g_zone, zone && *zone);
+        const char *fit = vmfd_get_s(VF_NAV_FIT), *arr = vmfd_get_s(VF_NAV_ARRIVE);
+        bool has_fit = fit && fit[0] && fit[1] == '|' && fit[2];
+        ui_set_text(W.g_fit, has_fit ? fit + 2 : "");
+        if (has_fit) ui_set_color(W.g_fit, fit[0] == '1' ? T->ok : fit[0] == '2' ? T->caution : T->text);
+        show(W.g_fit, has_fit);
+        ui_set_text(W.g_arrive, arr ? arr : "");
+        show(W.g_arrive, arr && *arr);
         char c[400] = "";
         size_t o = 0;
         uint16_t lines_big[] = {VF_NAV_DEST_KIND, VF_NAV_STEP, VF_NAV_DEST_INFO1, VF_NAV_DEST_INFO2, VF_NAV_DEST_ENV, VF_NAV_DEST_SUN};

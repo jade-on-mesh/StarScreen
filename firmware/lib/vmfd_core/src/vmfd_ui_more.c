@@ -303,7 +303,7 @@ static struct {
     // mission
     lv_obj_t *m_none, *m_body, *m_title, *m_giver, *m_prog, *m_due, *m_age, *m_obj, *m_place, *m_place_row, *m_prev[4];
     lv_obj_t *pl_head, *pl_t[4], *pl_s[4];
-    lv_obj_t *m_it[8], *m_done_h, *m_diff, *m_mins, *m_rep, *m_buy, *m_paid, *m_law, *m_haul, *m_bp, *w_crew;
+    lv_obj_t *m_it[8], *m_done_h, *m_diff, *m_mins, *m_rep, *m_buy, *m_paid, *m_law, *m_haul, *m_bp, *w_crew, *w_op, *w_op_title, *w_op_when, *w_op_todo, *w_ready, *w_done, *w_more[6];
     lv_obj_t *m_needs, *m_brief_h, *m_brief, *m_en_h, *m_en[3], *m_opens;
     lv_obj_t *op, *cpw, *r_box, *r_where, *r_head[4], *r_list[4], *r_none, *r_lhead, *r_loot;   // the resources, big
     // trade
@@ -1424,12 +1424,50 @@ static void update_crew(void) {
     show(M.c_note, note && *note);
 }
 
+// Ready, or an objective done: your own answers, sent to your fleet through Starglance.
+static void wing_op_cb(lv_event_t *e) {
+    vmfd_send_action((const char *)lv_event_get_user_data(e), 0);
+}
+
+static void update_op(bool sg) {
+    char f[FMAX][FLEN], b[128];
+    int k = sg ? split(vmfd_get_s(VF_WING_OP), f) : 0;
+    show(M.w_op, k >= 2);
+    if (k < 2) return;
+    int st = atoi(f[0]);
+    snprintf(b, sizeof b, "%s%s%s", f[1], k >= 3 && f[2][0] ? ": " : "", k >= 3 ? f[2] : "");
+    ui_set_text(M.w_op_title, b);
+    int s = vmfd_i(VF_WING_OP_WHEN, 0);
+    char t[24];
+    if (s >= 3600) snprintf(t, sizeof t, "%d h %02d min", s / 3600, s / 60 % 60);
+    else snprintf(t, sizeof t, "%d min", s / 60);
+    if (st == 0) snprintf(b, sizeof b, s > 0 ? "in %s" : "about to start", t);
+    else snprintf(b, sizeof b, "%s, %s", st == 1 ? "forming" : "running", t);
+    ui_set_text(M.w_op_when, b);
+    ui_set_color(M.w_op_when, st == 2 ? T->ok : T->dim);
+    const char *todo = vmfd_get_s(VF_WING_OP_TODO);
+    const char *bar = todo ? strchr(todo, '|') : NULL;
+    int ready = vmfd_i(VF_WING_OP_READY, 0);
+    if (ready == 1) snprintf(b, sizeof b, "Ready check: are you ready?");
+    else if (bar) snprintf(b, sizeof b, "Next: %s (%.*s)", bar + 1, (int)(bar - todo), todo);
+    else snprintf(b, sizeof b, "%s", ready == 2 ? "You're ready." : "");
+    ui_set_text(M.w_op_todo, b);
+    ui_set_color(M.w_op_todo, ready == 1 ? T->caution : T->text);
+    show(M.w_op_todo, b[0] != 0);
+    show(M.w_ready, ready == 1);
+    show(M.w_done, st > 0 && bar && ready != 1);
+}
+
 static void build_wing(void) {
     int gap = UI_PAD;
     lv_obj_t *col = ui_box(s_content);
     lv_obj_set_size(col, LV_PCT(100), LV_PCT(100));
     lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(col, gap, 0);
+    // Crew mode, an operation and six wingmates are more than a small screen holds: the page scrolls.
+    lv_obj_add_flag(col, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(col, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(col, LV_SCROLLBAR_MODE_AUTO);
     lv_obj_t *head = ui_box(col);
     lv_obj_set_size(head, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
@@ -1459,15 +1497,42 @@ static void build_wing(void) {
     for (int i = 0; i < (g_compact ? 2 : 4); i++) cmd_btn(calls, CALLS[i], crew_call_cb, (void *)CALLS[i], g_compact ? 110 : 140, g_compact ? 26 : 34);
     lv_obj_add_flag(M.c_box, LV_OBJ_FLAG_HIDDEN);
 
+    // Your fleet's operation (Starglance): what it is and when, your team's next objective, and your
+    // two answers.
+    M.w_op = ui_box(col);
+    lv_obj_set_size(M.w_op, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(M.w_op, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(M.w_op, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(M.w_op, 6, 0);
+    {
+        lv_obj_t *tx = ui_box(M.w_op);
+        lv_obj_set_height(tx, LV_SIZE_CONTENT);
+        lv_obj_set_width(tx, 1);
+        lv_obj_set_flex_grow(tx, 1);
+        lv_obj_set_flex_flow(tx, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_style_pad_row(tx, 1, 0);
+        lv_obj_t *r = ui_box(tx);
+        lv_obj_set_size(r, LV_PCT(100), LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(r, 6, 0);
+        M.w_op_title = ui_label(r, F.body, T->accent, "");
+        lv_obj_set_width(M.w_op_title, 1);
+        lv_obj_set_flex_grow(M.w_op_title, 1);
+        one_line(M.w_op_title);
+        M.w_op_when = ui_label(r, F.small, T->dim, "");
+        lv_obj_set_width(M.w_op_when, LV_SIZE_CONTENT);
+        M.w_op_todo = line_label(tx, F.small, T->text, "");
+        M.w_ready = cmd_btn(M.w_op, "Ready", wing_op_cb, (void *)"starscreen_wing_ready", g_compact ? 64 : 90, g_compact ? 26 : 34);
+        M.w_done = cmd_btn(M.w_op, "Done", wing_op_cb, (void *)"starscreen_wing_done", g_compact ? 64 : 90, g_compact ? 26 : 34);
+    }
+    lv_obj_add_flag(M.w_op, LV_OBJ_FLAG_HIDDEN);
+
     lv_obj_t *grid = ui_box(col);
-    lv_obj_set_width(grid, LV_PCT(100));
-    lv_obj_set_flex_grow(grid, 1);
-    lv_obj_set_height(grid, 1);
+    lv_obj_set_size(grid, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_style_pad_column(grid, gap, 0);
     lv_obj_set_style_pad_row(grid, gap, 0);
-    lv_obj_add_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_scrollbar_mode(grid, LV_SCROLLBAR_MODE_OFF);
     lv_obj_update_layout(s_content);
     int cw = (lv_obj_get_content_width(s_content) - gap) / 2;
     for (int i = 0; i < 6; i++) {
@@ -1497,6 +1562,7 @@ static void build_wing(void) {
         lv_obj_set_width(M.w_seen[i], LV_SIZE_CONTENT);
         M.w_ship[i] = line_label(names, F.small, T->text, "");
         M.w_place[i] = line_label(names, F.small, T->dim, "");
+        M.w_more[i] = line_label(names, F.small, T->text, "");
         M.w_bars[i] = ui_box(names);
         lv_obj_set_size(M.w_bars[i], LV_PCT(100), LV_SIZE_CONTENT);
         lv_obj_set_flex_flow(M.w_bars[i], LV_FLEX_FLOW_ROW);
@@ -1531,7 +1597,16 @@ static void update_wing(void) {
     ui_set_text(M.w_msg, msg ? msg : "");
     show(M.w_msg, msg != NULL);
     show(M.w_pingall, !sg);
-    ui_set_text(M.w_note, sg ? "From Starglance on this PC: what your wingmates share with your fleet."
+    update_op(sg);
+    const char *e0 = sg ? vmfd_get_s(VF_WING_EV0) : NULL, *e1 = sg ? vmfd_get_s(VF_WING_EV1) : NULL;
+    char ev[140] = "";
+    if (e0 && *e0) {
+        const char *p0 = strchr(e0, '|'), *p1 = e1 ? strchr(e1, '|') : NULL;
+        if (p0) snprintf(ev, sizeof ev, "%.*s  %s", (int)(p0 - e0), e0, p0 + 1);
+        size_t l = strlen(ev);
+        if (p0 && p1 && !g_compact) snprintf(ev + l, sizeof ev - l, "\n%.*s  %s", (int)(p1 - e1), e1, p1 + 1);
+    }
+    ui_set_text(M.w_note, ev[0] ? ev : sg ? "From Starglance on this PC: what your wingmates share with your fleet."
                              : "Your wing sees your handle and your pings, nothing from the game.");
     {
         // Your party and who's aboard, from the game's own notices (Game.log).
@@ -1566,6 +1641,9 @@ static void update_wing(void) {
             else snprintf(b, sizeof b, "%s", d[1]);
             ui_set_text(M.w_place[i], b);
         }
+        const char *more = sg ? vmfd_get_s((uint16_t)(VF_WINGC0 + i)) : NULL;
+        ui_set_text(M.w_more[i], more ? more : "");
+        show(M.w_more[i], more && *more);
         bool has_hull = dk >= 3 && d[2][0], has_shd = dk >= 4 && d[3][0];
         show(M.w_bars[i], has_hull || has_shd);
         if (has_hull) {
@@ -1596,6 +1674,7 @@ static void update_wing(void) {
         lv_obj_t *card = lv_obj_get_child(M.w_cards[i], 0);
         uint32_t border = !strcmp(alarm, "major") ? T->warning : !strcmp(alarm, "minor") ? T->caution : T->line;
         if (card) lv_obj_set_style_border_color(card, C(border), 0);
+        ui_set_color(M.w_more[i], !strcmp(alarm, "major") ? T->warning : !strcmp(alarm, "minor") ? T->caution : T->text);
         lv_obj_set_style_border_color(M.w_cards[i], C(border), 0);
     }
 }

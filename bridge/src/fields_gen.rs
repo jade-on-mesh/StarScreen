@@ -611,6 +611,30 @@ pub mod id {
     pub const WINGB4: u16 = 0x1210;
     /// Wingmate details
     pub const WINGB5: u16 = 0x1211;
+    /// What else matters about them, from Starglance, worst first: "Under fire. Left arm badly hurt. CrimeStat 2"
+    pub const WINGC0: u16 = 0x1212;
+    /// See wingc0
+    pub const WINGC1: u16 = 0x1213;
+    /// See wingc0
+    pub const WINGC2: u16 = 0x1214;
+    /// See wingc0
+    pub const WINGC3: u16 = 0x1215;
+    /// See wingc0
+    pub const WINGC4: u16 = 0x1216;
+    /// See wingc0
+    pub const WINGC5: u16 = 0x1217;
+    /// Your fleet's operation: "state|title|your team and role"; state 0 to come, 1 forming, 2 running
+    pub const WING_OP: u16 = 0x1218;
+    /// Seconds until it starts (to come), or since it started (live)
+    pub const WING_OP_WHEN: u16 = 0x1219;
+    /// Your team's next objective, "2/5|Clear the route"; absent: none
+    pub const WING_OP_TODO: u16 = 0x121A;
+    /// A ready check: 0 none, 1 waiting for your answer, 2 you've answered
+    pub const WING_OP_READY: u16 = 0x121B;
+    /// What happened in your wing, newest first: "21:07|Vexa lost the Gladius"
+    pub const WING_EV0: u16 = 0x121C;
+    /// See wing_ev0
+    pub const WING_EV1: u16 = 0x121D;
     /// 0 off, 1 waiting for the wake word, 2 listening, 3 heard
     pub const VOICE_STATE: u16 = 0x1300;
     /// Last command heard
@@ -813,6 +837,10 @@ pub mod id {
     pub const NAV_STATION_REV: u16 = 0x162B;
     /// The station those lines show: "Port Tressler"
     pub const NAV_STATION: u16 = 0x162C;
+    /// Will your ship fit where you're going: "1|Your ship fits: pads S, M, L"; 0 just the pads, 1 it fits, 2 it doesn't (or no pad)
+    pub const NAV_FIT: u16 = 0x162D;
+    /// Whose place it is and what you can do there: "UEE, armistice. Refuel, repair, clinic"
+    pub const NAV_ARRIVE: u16 = 0x162E;
     /// Newest message: kind letter, age, '|', text: "A3m|Hangar ready". Kinds: A hangar/ATC, P party, F friend, C contract giver, L law, M medical
     pub const COMMS_1: u16 = 0x1630;
     /// The message before it (same form)
@@ -1579,6 +1607,18 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x120F, "wingb3", Ty::Str),
     (0x1210, "wingb4", Ty::Str),
     (0x1211, "wingb5", Ty::Str),
+    (0x1212, "wingc0", Ty::Str),
+    (0x1213, "wingc1", Ty::Str),
+    (0x1214, "wingc2", Ty::Str),
+    (0x1215, "wingc3", Ty::Str),
+    (0x1216, "wingc4", Ty::Str),
+    (0x1217, "wingc5", Ty::Str),
+    (0x1218, "wing_op", Ty::Str),
+    (0x1219, "wing_op_when", Ty::I32),
+    (0x121A, "wing_op_todo", Ty::Str),
+    (0x121B, "wing_op_ready", Ty::U8),
+    (0x121C, "wing_ev0", Ty::Str),
+    (0x121D, "wing_ev1", Ty::Str),
     (0x1300, "voice_state", Ty::U8),
     (0x1301, "voice_text", Ty::Str),
     (0x1302, "voice_seq", Ty::I32),
@@ -1680,6 +1720,8 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x162A, "nav_sun_next", Ty::Str),
     (0x162B, "nav_station_rev", Ty::I32),
     (0x162C, "nav_station", Ty::Str),
+    (0x162D, "nav_fit", Ty::Str),
+    (0x162E, "nav_arrive", Ty::Str),
     (0x1630, "comms_1", Ty::Str),
     (0x1631, "comms_2", Ty::Str),
     (0x1632, "comms_3", Ty::Str),

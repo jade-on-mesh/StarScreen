@@ -82,6 +82,9 @@ pub enum Cmd {
     Say(&'static str),
     /// "Request a song": the companion asks which song or artist.
     SongAsk,
+    /// Your answer in your fleet's operation (Starglance): ready, or your team's objective done.
+    OpReady,
+    OpDone,
     /// Ask The People's Radio to play this (an artist or a song).
     RadioRequest(&'static str),
 }
@@ -145,6 +148,10 @@ pub enum Question {
     LocalTime,
     /// "What's wrong?": the ALERTS page, read out.
     Alerts,
+    /// "How's my wing?": your Starglance wingmates.
+    Wing,
+    /// "Will my ship fit there?": the arrival check, read out.
+    Fit,
 }
 
 /// The audio inputs voice commands can listen to (Windows; empty elsewhere).
@@ -339,6 +346,25 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         ("scan for nearby hostiles", Ask(Question::Hostiles)),
         ("scan for enemies", Ask(Question::Hostiles)),
         ("scan for contacts", Ask(Question::Hostiles)),
+        ("how's my wing", Ask(Question::Wing)),
+        ("how is my wing", Ask(Question::Wing)),
+        ("how's the wing", Ask(Question::Wing)),
+        ("how's the fleet", Ask(Question::Wing)),
+        ("where's my wing", Ask(Question::Wing)),
+        ("wing status", Ask(Question::Wing)),
+        ("wing report", Ask(Question::Wing)),
+        ("will my ship fit there", Ask(Question::Fit)),
+        ("will we fit there", Ask(Question::Fit)),
+        ("can i land there", Ask(Question::Fit)),
+        ("can we land there", Ask(Question::Fit)),
+        ("what's at the destination", Ask(Question::Fit)),
+        ("tell them i'm ready", OpReady),
+        ("tell my wing i'm ready", OpReady),
+        ("i'm ready for the operation", OpReady),
+        ("ready check", OpReady),
+        ("objective done", OpDone),
+        ("objective complete", OpDone),
+        ("mark the objective done", OpDone),
         ("set a timer for five minutes", Timers("set a timer for five minutes")),
         ("set a timer for ten minutes", Timers("set a timer for ten minutes")),
         ("set a timer for fifteen minutes", Timers("set a timer for fifteen minutes")),
@@ -556,6 +582,10 @@ pub fn command_by_text(text: &str, wake: &str) -> Option<(&'static str, Cmd)> {
     // A station, however its name was written down: "play H.C.N. one", "tune in to 319.7".
     if let Some(i) = crate::stations::asked(&t) {
         return Some(("a radio station", Cmd::Station(i)));
+    }
+    // A kind of music: "give me a rock station", "I'd like to hear some ambient".
+    if let Some(i) = crate::stations::by_style(&t, crate::radio::on()) {
+        return Some(("a kind of music", Cmd::Station(i)));
     }
     // A song request: "tell the people's radio to play daft punk", "play neural link on the radio".
     if let Some(song) = radio_request_text(&t) {
@@ -900,6 +930,12 @@ pub fn answer(q: Question, s: &Snapshot) -> String {
         Question::Date => crate::crew::set_time(chrono::Utc::now(), true),
         Question::LocalTime => crate::crew::time_answer("local time", false, &crate::navigator::local_time()),
         Question::Alerts => crate::alerts::spoken(s),
+        Question::Wing => crate::starglance::VIEW.lock().expect("starglance").as_ref().map_or_else(|| "I can't see a wing: switch on Starglance wing in the app's options.".into(), crate::starglance::report),
+        Question::Fit => {
+            let (fit, more) = (st(id::NAV_FIT), st(id::NAV_ARRIVE));
+            let line = [field(&fit, 1), more].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(". ");
+            if line.is_empty() { "I don't have anything on that place. Set a course first, to a station, city or outpost.".into() } else { format!("{line}.") }
+        }
         Question::Fuel => {
             let mut out = Vec::new();
             if let Some(h) = fv(s, id::H2_FUEL) {
@@ -1349,7 +1385,7 @@ mod tests {
         assert!(matches!(command_by_text("prepare to jump", "computer").map(|c| c.1), Some(Cmd::Action { action: "v_set_quantum_mode", .. })));
         assert!(matches!(command_by_text("exit seat", "computer").map(|c| c.1), Some(Cmd::Hold { action: "pl_exit", .. })));
         assert_eq!(command_by_text("abort jump", "computer").map(|c| c.1), Some(Cmd::AbortJump));
-        for (t, i) in [("Play TPR.", 0), ("Play T.P.R.", 0), ("Play The People's Radio", 0), ("Play HCN 1", 1), ("Could you play H.C.N. One please?", 1), ("Computer, play HCN Radio Two", 2), ("Tune to 319.7", 3), ("play HCN Beats", 4), ("Play HCN Classical.", 5), ("Play The Base.", 6), ("Computer, play the base radio", 6), ("Play S.T.R.", 7), ("Play Space Travel Radio", 7)] {
+        for (t, i) in [("Play TPR.", 0), ("Play T.P.R.", 0), ("Play The People's Radio", 0), ("Play HCN 1", 1), ("Could you play H.C.N. One please?", 1), ("Computer, play HCN Radio Two", 2), ("Tune to 319.7", 3), ("play HCN Beats", 4), ("Play HCN Classical.", 5), ("Play The Base.", 6), ("Computer, play the base radio", 6), ("Play S.T.R.", 7), ("Play Space Travel Radio", 7), ("Computer, I'd like to hear some ambient.", 7), ("Could you give me a rock station?", 2), ("I wanna hear dance music", 4), ("Play some jazz on the radio please", 5)] {
             assert_eq!(command_by_text(t, "computer").map(|c| c.1), Some(Cmd::Station(i)), "{t}");
         }
         assert!(matches!(command_by_text("play daft punk on the radio", "computer").map(|c| c.1), Some(Cmd::RadioRequest(_))));

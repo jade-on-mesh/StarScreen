@@ -42,6 +42,8 @@ mod a11y;
 mod actions;
 mod alerts;
 mod combat;
+mod arena;
+mod arrival;
 mod debrief;
 mod sessions;
 mod contracts;
@@ -59,6 +61,7 @@ mod recorder;
 mod shipfinder;
 mod shipmodel;
 mod keybinds;
+mod keyprofile;
 mod life;
 mod situation;
 #[cfg(windows)]
@@ -99,6 +102,7 @@ mod storage;
 mod usercfg;
 mod refinery;
 mod hearing;
+mod hitframe;
 mod holo;
 mod hololines;
 mod objectives;
@@ -693,6 +697,13 @@ async fn main() -> Result<()> {
                     (req.reply)(1);
                     continue;
                 }
+                // Your answers in your fleet's operation, from the WING page.
+                if let Some(op) = req.action.strip_prefix("starscreen_wing_") {
+                    let said = if op == "ready" { starglance::ready().to_owned() } else { starglance::objective_done() };
+                    tracing::info!("wing: {said}");
+                    (req.reply)(1);
+                    continue;
+                }
                 // The radio page's buttons: StarScreen's own, not the game's.
                 if let Some(op) = req.action.strip_prefix("starscreen_radio_") {
                     let dd = paths::data_dir();
@@ -1002,6 +1013,7 @@ async fn main() -> Result<()> {
         std::thread::spawn(move || {
             let mut b = logbook::Logbook::new(&paths::data_dir());
             let found = b.read_history(&dirs);
+            arena::load(&paths::data_dir()).read_history(&paths::data_dir(), &dirs);
             tracing::info!("blueprints: {} known ({found} new from older logs)", b.owned_count());
             let _ = history_tx.send(found);
         });
@@ -1097,6 +1109,10 @@ async fn main() -> Result<()> {
     let mut crew_watch = crew::Watch::default();
     // A course was set, in the game's star map or on a panel, for a word from the companion.
     let mut course_set = false;
+    // The place the arrival check has spoken about, and the hit warning's eye on the readings.
+    let mut fit_told: Option<String> = None;
+    let mut hit_watch = hitframe::Watch::default();
+    hitframe::load(&data_dir);
     let mut brief_at = std::time::Instant::now();
     let (mut radio_on_since, mut radio_page_shown): (Option<std::time::Instant>, bool) = (None, false);
     let mut director = (!args.no_situation).then(situation::Director::new);
@@ -1335,6 +1351,10 @@ async fn main() -> Result<()> {
                         refinery::BOOK.lock().expect("refinery").log_says_done(line);
                         continue;
                     }
+                    if let gamelog::LogEvent::Arena(a) = e {
+                        arena::set(a);
+                        continue;
+                    }
                     if comms.note_log(&e, now) {
                         if let Some(say) = comms.spoken.take() {
                             comms_say = Some(say.to_owned());
@@ -1369,10 +1389,18 @@ async fn main() -> Result<()> {
                             _ => String::new(),
                         }
                     };
-                    debrief.note_log(&e, logbook.geid, &clock, now);
+                    let practice = arena::now();
+                    if !practice {
+                        debrief.note_log(&e, logbook.geid, &clock, now);
+                    }
                     sessions.note_log(&e, logbook::region_of, now);
                     patch.note_log(&e);
                     if let Some((kind, text)) = gamelog::describe(&e, &player, logbook.geid) {
+                        if practice {
+                            // Shown, but not counted: 'S' is a plain note.
+                            extras.push_log(gamelog::utc_of(&e).unwrap_or(game_ms), 'S', format!("Arena: {text}"));
+                            continue;
+                        }
                         if kind != 'K' && (text.starts_with("You") || text.starts_with("Killed by") || text.starts_with("Crashed")) {
                             alert_list.note(&chrono::Local::now().format("%H:%M").to_string(), &text, now);
                         }
@@ -1430,7 +1458,7 @@ async fn main() -> Result<()> {
                 }
                 debrief.sample(&snap, now);
                 debrief.publish(&mut snap);
-                if !is_demo {
+                if !is_demo && !arena::now() {
                     sessions.sample(&snap, now);
                 }
                 cigstatus::publish(&cig.lock().expect("cig status"), &mut snap);
@@ -1439,7 +1467,7 @@ async fn main() -> Result<()> {
                     demo::target_fields(t, &mut snap);
                 }
                 rec.record(&snap, now);
-                if !is_demo {
+                if !is_demo && !arena::now() {
                     career.note(&snap, now);
                 }
                 // Everything the tracked contract asks for, line by line, and where it goes.
@@ -1537,7 +1565,7 @@ async fn main() -> Result<()> {
                         tracing::info!("alerts: \"{what}\", shown for two minutes");
                     }
                 }
-                if let Some(a) = announcer.check(&snap, now).or(warn).filter(|a| alerts::may_say(a, now) && a != "Warning. Incoming missile.").or_else(|| comms_say.take()) {
+                if let Some(a) = announcer.check(&snap, now).or(warn).filter(|a| alerts::may_say(a, now) && a != "Warning. Incoming missile.").or_else(|| comms_say.take()).or_else(|| if alerts::quiet_left(now).is_none() { starglance::SAY.lock().expect("starglance").pop_front() } else { None }) {
                     match &companion {
                         Some(c) if c.takes_warning(&a) => {
                             let _ = c.tx.send(companion::Req::Fixed(a));
@@ -1831,11 +1859,16 @@ async fn main() -> Result<()> {
                                 Some((i, key)) => crew::pick(&data_dir, &format!("radio_{key}"), &stations::ANNOUNCE[i]),
                                 None => crew::pick(&data_dir, "radio", radio::ANNOUNCE),
                             };
+                            // On The People's Radio, the show that's on, too.
+                            let more = station.map(|s| stations::whats_on(s.1)).unwrap_or_default();
                             match &companion {
-                                Some(c) => {
+                                Some(c) if more.is_empty() => {
                                     let _ = c.tx.send(companion::Req::Line(line));
                                 }
-                                None => v.say(line),
+                                Some(c) => {
+                                    let _ = c.tx.send(companion::Req::Say(format!("{line}{more}")));
+                                }
+                                None => v.say(&format!("{line}{more}")),
                             }
                         }
                         match station {
@@ -2069,7 +2102,11 @@ async fn main() -> Result<()> {
                             None => v.say(&line),
                         }
                     }
+                    // These two are about what's on the panels, not only what the game sends.
+                    voice::Cmd::Ask(q @ (voice::Question::Wing | voice::Question::Fit)) => answer_with(&companion, voice::answer(q, &published.snap), |t| v.say(t)),
                     voice::Cmd::Ask(q) => answer_with(&companion, voice::answer(q, &live), |t| v.say(t)),
+                    voice::Cmd::OpReady => answer_with(&companion, starglance::ready().into(), |t| v.say(t)),
+                    voice::Cmd::OpDone => answer_with(&companion, starglance::objective_done(), |t| v.say(t)),
                     // The game keeps them switched off in nav mode: the key would do nothing, so say why.
                     voice::Cmd::Action { action, .. } if (action == missile::DECOY || action == missile::NOISE) && matches!(live.get(fields_gen::id::MASTER_MODE), wire::Value::U8(1)) => {
                         let line = "Countermeasures are off in nav mode. Say combat mode first.";
@@ -2338,6 +2375,41 @@ async fn main() -> Result<()> {
             let vg_live = matches!(snap.get(fields_gen::id::VG_STATE), wire::Value::U8(3)) && matches!(snap.get(fields_gen::id::VG_SPOT_SRC), wire::Value::U8(1..=2));
             let maps = planet_maps.lock().expect("maps");
             nav.publish(&mut snap, vg_live, &maps);
+        }
+        // What's waiting there: the place picked in StarScreen, else the one the game's jump goes to.
+        {
+            let g = |f: u16| match snap.get(f) {
+                wire::Value::Str(v) if !v.is_empty() => Some(v.clone()),
+                _ => None,
+            };
+            let picked = nav.dest().and_then(|_| g(fields_gen::id::VG_ROUTE_TO));
+            let game = g(fields_gen::id::QT_DEST);
+            let (to, own) = if picked.is_some() { (picked, true) } else { (game, false) };
+            let ship = g(fields_gen::id::VEH_NAME).unwrap_or_default();
+            let there = to.as_deref().and_then(|t| arrival::lines(&*arrival::data()?, t, &ship));
+            let named = |x: String| if own || x.is_empty() { x } else { format!("{}: {x}", to.as_deref().unwrap_or_default()) };
+            snap.put(fields_gen::id::NAV_FIT, there.as_ref().filter(|l| !l.1.is_empty()).map_or(wire::Value::Absent, |l| wire::Value::Str(wire::truncate_utf8(&format!("{}|{}", l.0, l.1), 62).to_owned())));
+            snap.put(fields_gen::id::NAV_ARRIVE, there.as_ref().filter(|l| !l.2.is_empty()).map_or(wire::Value::Absent, |l| wire::Value::Str(wire::truncate_utf8(&named(l.2.clone()), 62).to_owned())));
+            // Said once when the course is new and the ship won't fit.
+            if to != fit_told {
+                if let Some(t) = &to {
+                    if let Some(d) = arrival::data() {
+                        if !ship.is_empty() {
+                            if let Some(w) = arrival::warning(&d, t, &ship) {
+                                starglance::SAY.lock().expect("starglance").push_back(w);
+                            }
+                            fit_told = to.clone();
+                        }
+                    }
+                } else {
+                    fit_told = None;
+                }
+            }
+        }
+        if hitframe::ON.load(std::sync::atomic::Ordering::Relaxed) {
+            if let Some(level) = hit_watch.tick(&live) {
+                hitframe::flash(level, false);
+            }
         }
         ticker.apply(&mut snap, now);
         published.planet[3] = nav.points();

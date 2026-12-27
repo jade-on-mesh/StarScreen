@@ -906,6 +906,21 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             }
             json_ok(&stream, &json!({"ok": true}))
         }
+        ("GET", "/api/keys") => json_ok(&stream, &json!({"missing": crate::keyprofile::status(&data_dir())})),
+        ("POST", "/api/keys") => match crate::keyprofile::make(&data_dir()) {
+            Ok((file, n)) => json_ok(&stream, &json!({"ok": true, "file": file.display().to_string(), "added": n})),
+            Err(e) => json_ok(&stream, &json!({"ok": false, "error": format!("{e:#}")})),
+        },
+        ("GET", "/api/hitframe") => json_ok(&stream, &json!({"on": crate::hitframe::ON.load(std::sync::atomic::Ordering::Relaxed)})),
+        ("POST", "/api/hitframe") => {
+            if let Some(on) = body["on"].as_bool() {
+                crate::hitframe::set(&data_dir(), on);
+            }
+            if let Some(level) = body["show"].as_u64() {
+                crate::hitframe::flash(level.min(2) as u8, true);
+            }
+            json_ok(&stream, &json!({"ok": true}))
+        }
         ("GET", "/api/alerts") => {
             let t = *crate::alerts::TAKE.lock().expect("take");
             json_ok(&stream, &json!({"on": t.on, "centre": t.centre, "panel": crate::alerts::PANEL.lock().expect("alerts panel").clone()}))

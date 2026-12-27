@@ -534,6 +534,11 @@ pub fn play_default(data_dir: &Path) {
     play_station(data_dir, if own { crate::stations::OWN } else { crate::stations::STATIONS[0].key });
 }
 
+/// The station playing now, by its place in the list.
+pub fn on() -> Option<u8> {
+    PLAYING.load(Ordering::Relaxed).then(|| AT.load(Ordering::Relaxed))
+}
+
 /// Plays a station by its key, and keeps it as the one Play starts.
 pub fn play_station(data_dir: &Path, key: &str) {
     AT.store(crate::stations::place(key), Ordering::Relaxed);

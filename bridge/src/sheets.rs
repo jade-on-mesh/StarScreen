@@ -359,7 +359,7 @@ pub fn for_panel(dir: &Path, list: u8, op: u8, arg: i16, ship: &str) -> crate::p
                 }
             }
         },
-        RECORD => record_lines(&crate::career::ships(&crate::career::flights(&dir.join("flights"))), ship, now),
+        RECORD => record_lines(&crate::career::ships(&crate::career::counted(dir).0), ship, now),
         LASERS => {
             if op == 1 {
                 crate::mining::pick_head(arg.max(0) as usize, ship);

@@ -10,9 +10,11 @@
 //! 2. The bridge then opens `/ws/fleet` with a one-time proof made from the key. The key itself is
 //!    never sent.
 //!
-//! The bridge sends nothing to Starglance or its hub. It only listens, and it never sends your own
-//! telemetry anywhere. What your wingmates share is up to them, in their Starglance.
+//! The bridge never sends your telemetry anywhere. The only things it ever sends are your own answers
+//! in your fleet's operation, when you press them or say them: "ready", and an objective done. What
+//! your wingmates share is up to them, in their Starglance.
 
+use std::collections::VecDeque;
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -39,6 +41,25 @@ pub struct Mate {
     pub alarm: String,
     /// The planet or moon they're at (or heading to), for the map.
     pub body: String,
+    /// What else matters about them, worst first.
+    pub more: Vec<String>,
+}
+
+/// Your fleet's operation: the one you're in, or the next you've signed up for.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Op {
+    pub id: i64,
+    /// 0 to come, 1 forming, 2 running.
+    pub state: u8,
+    pub title: String,
+    pub starts_ms: i64,
+    /// "Escort, fighter pilot".
+    pub part: String,
+    /// Your team's next objective: its id and words; how many are done, of how many.
+    pub todo: Option<(i64, String)>,
+    pub done: (usize, usize),
+    /// 0 no ready check, 1 waiting for you, 2 answered.
+    pub ready: u8,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -48,6 +69,9 @@ pub struct View {
     /// The wing's name (or the fleet's), or what's wrong.
     pub title: String,
     pub mates: Vec<Mate>,
+    pub op: Option<Op>,
+    /// What happened, newest first: when (ms) and what.
+    pub feed: Vec<(i64, String)>,
 }
 
 pub fn key_file() -> Option<PathBuf> {
@@ -124,8 +148,95 @@ fn s<'a>(v: &'a J, k: &str) -> Option<&'a str> {
     v.get(k)?.as_str().filter(|s| !s.is_empty())
 }
 
+/// "3:48", "1:02:10".
+fn clock(s: i64) -> String {
+    let s = s.max(0);
+    if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
+}
+
+/// The shields: the level, or (the game gives only the faces in 5.0) the faces together.
+fn shields(ship: &J) -> Option<f32> {
+    frac(&ship["shields"]["level"]).or_else(|| {
+        let f: Vec<f32> = ship["shields"]["faces"].as_array()?.iter().filter_map(frac).collect();
+        (!f.is_empty()).then(|| f.iter().sum::<f32>() / f.len() as f32)
+    })
+}
+
+/// What else matters about someone, worst first. `shard`: the server you're on.
+fn more_about(m: &J, shard: Option<&str>) -> Vec<String> {
+    let (ship, loc, vit) = (&m["ship"], &m["location"], &m["vitals"]);
+    let mut v = Vec::new();
+    let lit = |l: &str, lv: &str| s(&ship["alerts"], l) == Some(lv);
+    if lit("misl", "major") {
+        v.push("Missile on them".to_owned());
+    }
+    if lit("hit", "major") {
+        v.push("Under fire".to_owned());
+    }
+    if let Some(h) = vit["health"].as_f64().filter(|h| *h > 0.0 && *h < 0.5) {
+        v.push(format!("Health {:.0}%", h * 100.0));
+    }
+    if let Some(i) = vit["injured"].get(0) {
+        if let (Some(p), Some(sev)) = (s(i, "part"), s(i, "severity")) {
+            if sev != "minor" {
+                v.push(format!("{p} {}", if sev == "severe" { "badly hurt" } else { "hurt" }));
+            }
+        }
+    }
+    // Weak faces: the average hides one that's down.
+    if let Some(f) = ship["shields"]["faces"].as_array() {
+        let down = f.iter().filter_map(frac).filter(|x| *x < 0.1).count();
+        if down > 0 && ship["shields"]["powered"].as_bool() != Some(false) {
+            v.push(if down == f.len() { "Shields down".into() } else { format!("{down} of {} shield faces down", f.len()) });
+        }
+    }
+    for (k, what) in [("h2_fuel", "Hydrogen"), ("qt_fuel", "Quantum fuel")] {
+        if let Some(x) = ship[k].as_f64().filter(|x| *x < 0.15) {
+            v.push(format!("{what} {:.0}%", x * 100.0));
+        }
+    }
+    let g = &ship["guns"];
+    if let (Some(r), Some(t)) = (g["ready"].as_i64(), g["total"].as_i64()) {
+        if r < t && ship["power"]["weapons"].as_bool() == Some(true) {
+            v.push(format!("{r} of {t} guns ready"));
+        }
+    }
+    if let Some(d) = ship["countermeasures"]["decoy"].as_i64().filter(|d| *d < 6) {
+        v.push(if d == 0 { "Out of decoys".into() } else { format!("{d} decoys left") });
+    }
+    if let (Some(a), Some(b)) = (shard, s(loc, "shard")) {
+        if a != b {
+            v.push("On another server".to_owned());
+        }
+    }
+    let qt = &ship["qt"];
+    if let Some(e) = qt["eta"].as_f64() {
+        v.push(format!("Arrives in {}", clock(e as i64)));
+    } else if let Some(x) = qt["calibration"].as_f64() {
+        v.push(format!("Calibrating {:.0}%", x * 100.0));
+    } else if let Some(x) = qt["spool"].as_f64() {
+        v.push(format!("Spooling {:.0}%", x * 100.0));
+    }
+    if let Some(c) = loc["crime_stat"].as_i64().filter(|c| *c > 0) {
+        v.push(format!("CrimeStat {c}"));
+    }
+    if ship.is_null() {
+        if let Some(on) = s(&loc["aboard"], "ship") {
+            v.push(match s(&loc["aboard"], "owner") {
+                Some(o) if Some(o) != s(m, "handle") => format!("Aboard {o}'s {on}"),
+                _ => format!("Aboard the {on}"),
+            });
+        }
+    }
+    if let Some(t) = s(&m["mission"], "title") {
+        let (d, n) = (m["mission"]["objectives_done"].as_i64().unwrap_or(0), m["mission"]["objectives"].as_i64().unwrap_or(0));
+        v.push(if n > 1 { format!("{t} {d}/{n}") } else { t.to_owned() });
+    }
+    v
+}
+
 /// One roster row as the panel shows it.
-pub fn mate_from(m: &J, now_ms: u64) -> Mate {
+pub fn mate_from(m: &J, now_ms: u64, shard: Option<&str>) -> Mate {
     let name = s(m, "handle").or_else(|| s(m, "name")).unwrap_or("?").to_owned();
     let presence = s(m, "presence").unwrap_or("offline");
     let age_s = match presence {
@@ -139,17 +250,26 @@ pub fn mate_from(m: &J, now_ms: u64) -> Mate {
     let place = if en_route {
         format!(">{}", s(route, "destination").unwrap_or("?"))
     } else {
-        s(loc, "landing").or_else(|| s(loc, "body")).or_else(|| s(loc, "system")).unwrap_or("").to_owned()
+        s(loc, "landing")
+            .or_else(|| s(loc, "body"))
+            .or_else(|| s(&loc["last_arrived"], "destination"))
+            .or_else(|| s(loc, "system"))
+            .or_else(|| s(loc, "jurisdiction"))
+            .unwrap_or("")
+            .to_owned()
     };
     let health = m["vitals"]["health"].as_f64();
     let status = if presence == "offline" {
         "OFF"
     } else if presence == "stale" {
         "STALE"
+    } else if presence == "idle" {
+        "NOT IN GAME"
     } else if health.is_some_and(|h| h <= 0.0) {
         "DOWN"
     } else if ship.is_null() {
         match s(m, "locomotion") {
+            Some("eva") => "EVA",
             Some("foot") | Some("on_foot") | Some("walking") => "ON FOOT",
             _ => "",
         }
@@ -159,8 +279,22 @@ pub fn mate_from(m: &J, now_ms: u64) -> Mate {
         "LANDED"
     } else if ship["stealth"].as_bool() == Some(true) {
         "STEALTH"
+    } else if matches!(s(m, "role"), Some("gunner" | "copilot" | "crew")) {
+        match s(m, "role") {
+            Some("gunner") => "GUNNER",
+            Some("copilot") => "COPILOT",
+            _ => "CREW",
+        }
     } else {
         s(ship, "master_mode").unwrap_or("")
+    };
+    // The lights Starglance holds steady (a hit is on for a second before it counts), where the hub
+    // sends them; else the worst lit right now.
+    let alarm = match ship["alerts"].as_object() {
+        Some(a) if a.values().any(|x| x == "major") => "major",
+        Some(a) if a.values().any(|x| x == "minor") => "minor",
+        Some(_) => "",
+        None => s(ship, "alarm").unwrap_or(""),
     };
     Mate {
         name,
@@ -168,11 +302,78 @@ pub fn mate_from(m: &J, now_ms: u64) -> Mate {
         ship: s(ship, "model").unwrap_or("").to_owned(),
         place,
         hull: frac(&ship["hull"]),
-        shield: frac(&ship["shields"]["level"]),
+        shield: shields(ship),
         status: status.to_owned(),
-        alarm: s(ship, "alarm").unwrap_or("").to_owned(),
+        alarm: alarm.to_owned(),
         body: if en_route { s(route, "destination") } else { s(loc, "body").or_else(|| s(loc, "system")) }.unwrap_or("").to_owned(),
+        more: if matches!(presence, "live" | "stale") { more_about(m, shard) } else { Vec::new() },
     }
+}
+
+/// An event in words: what the feed says, and whether it's worth saying aloud.
+fn event_words(who: &str, kind: &str, d: &J) -> Option<(String, bool)> {
+    let ship = |k: &str| s(d, k).unwrap_or("ship").to_owned();
+    Some(match kind {
+        "ship_lost" => (format!("{who} lost the {}", ship("ship")), true),
+        "incapacitated" | "downed" => (format!("{who} is down"), true),
+        "dead" | "death" => (format!("{who} died"), true),
+        "kill" => (format!("{who} destroyed a {}", ship("target")), false),
+        "hull_threshold" => (format!("{who}'s hull is below {:.0}%", d["below"].as_f64().map_or(0.0, |x| if x <= 1.0 { x * 100.0 } else { x })), true),
+        "contract_complete" => (format!("{who} finished {}", s(d, "title").unwrap_or("a contract")), false),
+        "quantum_arrived" => (format!("{who} arrived at {}", s(d, "destination")?), false),
+        "quantum_blocked" => (format!("{who} was pulled out of quantum"), true),
+        "injury" if s(d, "severity") == Some("severe") => (format!("{who} is badly hurt"), true),
+        "op_ready_check" => ("Ready check. Are you ready?".into(), true),
+        "op_phase" if s(d, "phase") == Some("running") => ("The operation is a go".into(), true),
+        "op_phase" => ("Regroup".into(), true),
+        "event_starting" => (format!("{} starts in half an hour", s(&d["op"], "title").unwrap_or("The operation")), true),
+        "event_started" => (format!("{} is forming up", s(&d["op"], "title").unwrap_or("The operation")), true),
+        "event_ended" => (format!("{} is over", s(&d["op"], "title").unwrap_or("The operation")), true),
+        "event_cancelled" => (format!("{} is off", s(&d["op"], "title").unwrap_or("The operation")), true),
+        "op_objective" => (format!("Objective done: {}", s(d, "objective")?), true),
+        _ => return None,
+    })
+}
+
+/// Your part in an operation. None: it isn't yours (not signed up, nor running it).
+pub fn op_from(o: &J, me: &str) -> Option<Op> {
+    let live = s(o, "state") == Some("live");
+    if !live && s(o, "state") != Some("posted") {
+        return None;
+    }
+    let mine = o["signups"].as_array()?.iter().find(|x| s(x, "member") == Some(me) && s(x, "answer") != Some("cant"));
+    let runs = s(o, "commander") == Some(me) || s(o, "deputy") == Some(me);
+    if mine.is_none() && !runs {
+        return None;
+    }
+    let find = |list: &str, id: &J| o[list].as_array().and_then(|l| l.iter().find(|x| !id.is_null() && &x["id"] == id)).cloned().unwrap_or(J::Null);
+    let slot = find("slots", mine.map_or(&J::Null, |m| &m["slot"]));
+    let team = slot["wing"].clone();
+    let mut part: Vec<String> = [s(&find("wings", &team), "name"), s(&slot, "role")].into_iter().flatten().map(str::to_owned).collect();
+    if s(o, "commander") == Some(me) {
+        part.push("commander".into());
+    }
+    // Your team's; with no team of your own (you run it, or the reserve), everyone's.
+    let todo: Vec<&J> = o["objectives"].as_array().map(|l| l.iter().filter(|x| team.is_null() || x["wing"] == team || x["wing"].is_null()).collect()).unwrap_or_default();
+    let asked = o["ready_check_at"].as_i64().filter(|_| live);
+    let answered = mine.and_then(|m| m["ready_at"].as_i64());
+    Some(Op {
+        id: o["id"].as_i64()?,
+        state: match (live, s(o, "phase")) {
+            (false, _) => 0,
+            (true, Some("running")) => 2,
+            _ => 1,
+        },
+        title: s(o, "title").unwrap_or("Operation").to_owned(),
+        starts_ms: o["starts_at"].as_i64().unwrap_or(0),
+        part: part.join(", "),
+        done: (todo.iter().filter(|x| !x["done_at"].is_null()).count(), todo.len()),
+        todo: todo.iter().find(|x| x["done_at"].is_null()).and_then(|x| Some((x["id"].as_i64()?, s(x, "text")?.to_owned()))),
+        ready: match (asked, mine) {
+            (Some(a), Some(_)) => 1 + u8::from(answered.is_some_and(|r| r >= a)),
+            _ => 0,
+        },
+    })
 }
 
 /// Starglance's fleet view, kept up to date from its messages.
@@ -182,10 +383,66 @@ pub struct Fleet {
     pub org: String,
     pub roster: J,
     pub wings: Vec<J>,
+    pub ops: Vec<J>,
+    /// What happened lately (ms, words, who), newest last.
+    pub feed: VecDeque<(i64, String, String)>,
+    /// To be said aloud.
+    pub say: Vec<String>,
 }
 
+/// Something older than this is history: shown, not said.
+const FRESH_MS: i64 = 45_000;
+
 impl Fleet {
-    pub fn absorb(&mut self, msg: &J) -> Option<String> {
+    /// The member's in-game name.
+    fn who(&self, id: &str) -> String {
+        let m = &self.roster[id];
+        s(m, "handle").or_else(|| s(m, "name")).unwrap_or("Someone").to_owned()
+    }
+
+    fn my_wing(&self) -> Option<i64> {
+        self.roster[self.me.as_deref()?]["wing"].as_i64()
+    }
+
+    /// One event from the feed, if it's about your wing (or, in none, your fleet) or the operation.
+    fn event(&mut self, e: &J, fleet: bool, now_ms: i64) {
+        let (Some(kind), Some(t)) = (s(e, "kind"), e["t"].as_i64()) else { return };
+        let id = s(e, "member").unwrap_or("");
+        if !id.is_empty() {
+            let mine = self.my_wing();
+            if self.me.as_deref() == Some(id) || (!fleet && mine.is_some() && self.roster[id]["wing"].as_i64() != mine) {
+                return;
+            }
+        } else {
+            // The hub's own, about an operation: only yours.
+            let op = &e["data"]["op"]["id"];
+            let me = self.me.clone().unwrap_or_default();
+            if !self.ops.iter().any(|o| &o["id"] == op && op_from(o, &me).is_some()) && kind != "event_ended" && kind != "event_cancelled" {
+                return;
+            }
+        }
+        let Some((words, aloud)) = event_words(&self.who(id), kind, &e["data"]) else { return };
+        if self.feed.iter().any(|f| f.1 == words && (f.0 - t).abs() < 20_000) {
+            return;
+        }
+        if aloud && now_ms - t < FRESH_MS {
+            self.say.push(format!("{words}{}", if words.ends_with('?') { "" } else { "." }));
+        }
+        self.feed.push_back((t, words, id.to_owned()));
+        while self.feed.len() > 12 {
+            self.feed.pop_front();
+        }
+    }
+
+    /// The operation you're in, or the next one you've signed up for (within a day).
+    pub fn op(&self, now_ms: i64) -> Option<Op> {
+        let me = self.me.as_deref()?;
+        let mut v: Vec<Op> = self.ops.iter().filter_map(|o| op_from(o, me)).filter(|o| o.state > 0 || (o.starts_ms - now_ms).abs() < 86_400_000).collect();
+        v.sort_by_key(|o| (o.state == 0, o.starts_ms));
+        v.into_iter().next()
+    }
+
+    pub fn absorb(&mut self, msg: &J, fleet: bool, now_ms: i64) -> Option<String> {
         match s(msg, "type")? {
             "hello" => {
                 self.me = msg["me"]["id"].as_str().map(str::to_owned);
@@ -194,6 +451,13 @@ impl Fleet {
             "roster" => self.roster = msg["members"].clone(),
             "roster_delta" => apply_patch(&mut self.roster, &msg["patch"]),
             "wings" => self.wings = msg["wings"].as_array().cloned().unwrap_or_default(),
+            "ops" => self.ops = msg["ops"].as_array().cloned().unwrap_or_default(),
+            "event" => self.event(msg, fleet, now_ms),
+            "history" => {
+                for e in msg["events"].as_array().into_iter().flatten() {
+                    self.event(e, fleet, now_ms);
+                }
+            }
             "unlinked" => return Some("This PC isn't in a Starglance fleet".into()),
             "error" => return Some(s(msg, "message").unwrap_or("Starglance can't reach the fleet hub").to_owned()),
             _ => {}
@@ -205,6 +469,7 @@ impl Fleet {
     /// everyone online, live first. At most six.
     pub fn view(&self, fleet: bool, now_ms: u64) -> View {
         let members: Vec<(&String, &J)> = self.roster.as_object().map(|o| o.iter().collect()).unwrap_or_default();
+        let my_shard = self.me.as_ref().and_then(|me| s(&self.roster[me.as_str()]["location"], "shard").map(str::to_owned));
         let my_wing = self.me.as_ref().and_then(|me| members.iter().find(|(k, m)| *k == me || m["id"].as_str() == Some(me))).and_then(|(_, m)| m["wing"].as_i64());
         let wing_name = my_wing.and_then(|w| self.wings.iter().find(|x| x["id"].as_i64() == Some(w))).and_then(|w| s(w, "name").map(str::to_owned));
         let only_wing = !fleet && my_wing.is_some();
@@ -220,7 +485,7 @@ impl Fleet {
                     Some("stale") => 2,
                     _ => 3,
                 };
-                (rank, mate_from(m, now_ms))
+                (rank, mate_from(m, now_ms, my_shard.as_deref()))
             })
             .collect();
         rows.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.name.to_lowercase().cmp(&b.1.name.to_lowercase())));
@@ -231,7 +496,13 @@ impl Fleet {
         } else {
             self.org.clone()
         };
-        View { state: 2, title, mates: rows.into_iter().take(6).map(|r| r.1).collect() }
+        View {
+            state: 2,
+            title,
+            mates: rows.into_iter().take(6).map(|r| r.1).collect(),
+            op: self.op(now_ms as i64),
+            feed: self.feed.iter().rev().take(4).map(|f| (f.0, f.1.clone())).collect(),
+        }
     }
 }
 
@@ -239,9 +510,106 @@ pub struct Starglance {
     pub view: Arc<Mutex<View>>,
 }
 
+/// Lines to say about your wing, oldest first.
+pub static SAY: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
+/// Where Starglance is and which fleet, and the operation shown: for your answers.
+static CONN: Mutex<Option<(u16, Option<String>)>> = Mutex::new(None);
+static OP: Mutex<Option<Op>> = Mutex::new(None);
+
+/// Sends one of your own answers in an operation to Starglance on this PC, which passes it to the hub.
+fn answer(body: J) {
+    let Some((port, hub)) = CONN.lock().expect("starglance").clone() else { return };
+    std::thread::spawn(move || {
+        let r = (|| -> Result<()> {
+            let key = read_key()?;
+            let path = format!("/api/fleet/op{}", hub.as_deref().map_or(String::new(), |h| format!("?hub={}", urlencode(h))));
+            let bytes = serde_json::to_vec(&body)?;
+            let proof = request_proof(&key, port, "POST", &path, &bytes, now_s(), &token(22));
+            match ureq::post(&format!("http://127.0.0.1:{port}{path}")).timeout(Duration::from_secs(8)).set("Content-Type", "application/json").set("X-Starglance-Proof", &proof).send_bytes(&bytes) {
+                Ok(_) => Ok(()),
+                Err(ureq::Error::Status(_, r)) => bail!("{}", r.into_json::<J>().ok().and_then(|j| s(&j, "error").map(str::to_owned)).unwrap_or_else(|| "it was refused".into())),
+                Err(e) => Err(e.into()),
+            }
+        })();
+        if let Err(e) = r {
+            tracing::warn!("starglance: your answer didn't go through: {e:#}");
+            SAY.lock().expect("starglance").push_back("That didn't reach your fleet.".into());
+        }
+    });
+}
+
+/// "I'm ready": answers the ready check. What to say.
+pub fn ready() -> &'static str {
+    let Some(op) = OP.lock().expect("starglance").clone() else { return "There's no operation on." };
+    if op.state == 0 {
+        return "The operation hasn't started yet.";
+    }
+    answer(serde_json::json!({"action": "ready", "op": op.id, "ready": true}));
+    "Told them you're ready."
+}
+
+/// "Objective done": ticks your team's next objective. What to say.
+pub fn objective_done() -> String {
+    let Some(op) = OP.lock().expect("starglance").clone().filter(|o| o.state > 0) else { return "There's no operation on.".into() };
+    let Some((id, text)) = op.todo else { return "Your team has no objectives left.".into() };
+    answer(serde_json::json!({"action": "objective", "op": op.id, "id": id, "done": true}));
+    format!("Marked done: {text}.")
+}
+
+/// "How's my wing?", from the view.
+pub fn report(v: &View) -> String {
+    if v.state != 2 {
+        return "I can't see your wing: Starglance isn't connected.".into();
+    }
+    let up: Vec<&Mate> = v.mates.iter().filter(|m| !matches!(m.status.as_str(), "OFF" | "NOT IN GAME")).collect();
+    let mut out: Vec<String> = up
+        .iter()
+        .take(4)
+        .map(|m| {
+            let mut l = m.name.replace('_', " ");
+            match (m.status.as_str(), m.ship.is_empty()) {
+                ("DOWN", _) => l += " is down",
+                ("STALE", _) => l += " has gone quiet",
+                ("ON FOOT", _) => l += " is on foot",
+                ("EVA", _) => l += " is outside",
+                (_, false) => l += &format!(" is in a {}", m.ship),
+                _ => l += " is in the game",
+            }
+            if let Some(to) = m.place.strip_prefix('>') {
+                l += &format!(", on the way to {to}");
+            } else if !m.place.is_empty() {
+                l += &format!(" at {}", m.place);
+            }
+            if let Some(x) = m.shield.filter(|x| *x < 0.6) {
+                l += &format!(", shields {:.0} percent", x * 100.0);
+            }
+            if let Some(w) = m.more.first() {
+                l += &format!(", {}{}", w[..1].to_lowercase(), &w[1..]);
+            }
+            l + "."
+        })
+        .collect();
+    if out.is_empty() {
+        out.push("Nobody in your wing is in the game.".into());
+    } else if up.len() > 4 {
+        out.push(format!("And {} more.", up.len() - 4));
+    }
+    if let Some(o) = &v.op {
+        out.push(match (o.state, &o.todo) {
+            (0, _) => format!("{} is coming up.", o.title),
+            (_, Some((_, t))) => format!("{} is on. Next: {t}.", o.title),
+            _ => format!("{} is on.", o.title),
+        });
+    }
+    out.join(" ")
+}
+
+pub static VIEW: Mutex<Option<View>> = Mutex::new(None);
+
 impl Starglance {
     pub fn start(port: u16, hub: Option<String>, fleet: bool) -> Self {
-        let view = Arc::new(Mutex::new(View { state: 1, title: "Starglance".into(), mates: Vec::new() }));
+        *CONN.lock().expect("starglance") = Some((port, hub.clone()));
+        let view = Arc::new(Mutex::new(View { state: 1, title: "Starglance".into(), ..Default::default() }));
         let v = Arc::clone(&view);
         std::thread::spawn(move || loop {
             if let Err(e) = run(port, hub.as_deref(), fleet, &v) {
@@ -257,7 +625,10 @@ impl Starglance {
     }
 
     pub fn publish(&self, snap: &mut Snapshot) {
-        publish_view(&self.view.lock().expect("starglance"), snap);
+        let v = self.view.lock().expect("starglance");
+        *OP.lock().expect("starglance") = v.op.clone();
+        *VIEW.lock().expect("starglance") = Some(v.clone());
+        publish_view(&v, snap);
     }
 }
 
@@ -286,6 +657,26 @@ pub fn publish_view(v: &View, snap: &mut Snapshot) {
                 snap.put(b[i], Value::Absent);
             }
         }
+        // As many of the things that matter as fit on a line, worst first.
+        let mut line = String::new();
+        for x in v.mates.get(i).map(|m| m.more.as_slice()).unwrap_or_default() {
+            let x = clean(x, 60);
+            if line.is_empty() {
+                line = x;
+            } else if line.len() + x.len() + 2 <= 62 {
+                line = format!("{line}. {x}");
+            }
+        }
+        snap.put([id::WINGC0, id::WINGC1, id::WINGC2, id::WINGC3, id::WINGC4, id::WINGC5][i], if line.is_empty() { Value::Absent } else { Value::Str(line) });
+    }
+    let now_ms = now_s() as i64 * 1000;
+    let op = v.op.as_ref();
+    snap.put(id::WING_OP, op.map_or(Value::Absent, |o| Value::Str(format!("{}|{}|{}", o.state, clean(&o.title, 32), clean(&o.part, 26)))));
+    snap.put(id::WING_OP_WHEN, op.map_or(Value::Absent, |o| Value::I32(((o.starts_ms - now_ms) / 1000 * if o.state == 0 { 1 } else { -1 }).clamp(0, 99 * 3600) as i32)));
+    snap.put(id::WING_OP_TODO, op.and_then(|o| Some(Value::Str(format!("{}/{}|{}", o.done.0, o.done.1, clean(&o.todo.as_ref()?.1, 54))))).unwrap_or(Value::Absent));
+    snap.put(id::WING_OP_READY, op.map_or(Value::Absent, |o| Value::U8(o.ready)));
+    for (i, f) in [id::WING_EV0, id::WING_EV1].into_iter().enumerate() {
+        snap.put(f, v.feed.get(i).map_or(Value::Absent, |(t, w)| Value::Str(format!("{}|{}", crate::extras::hhmm(*t), clean(w, 56)))));
     }
 }
 
@@ -326,13 +717,14 @@ fn run(port: u16, hub: Option<&str>, fleet: bool, out: &Arc<Mutex<View>>) -> Res
             _ => continue,
         };
         let Ok(j) = serde_json::from_str::<J>(&text) else { continue };
-        if let Some(problem) = f.absorb(&j) {
+        let now = now_s() as i64 * 1000;
+        if let Some(problem) = f.absorb(&j, fleet, now) {
             let mut w = out.lock().expect("starglance");
-            *w = View { state: 3, title: problem, mates: Vec::new() };
+            *w = View { state: 3, title: problem, ..Default::default() };
             continue;
         }
-        let now_ms = now_s() * 1000;
-        *out.lock().expect("starglance") = f.view(fleet, now_ms);
+        SAY.lock().expect("starglance").extend(f.say.drain(..));
+        *out.lock().expect("starglance") = f.view(fleet, now as u64);
     }
 }
 
@@ -352,11 +744,22 @@ pub fn demo_view(t: f32) -> View {
         state: 2,
         title: "Red Wing".into(),
         mates: vec![
-            Mate { name: "Vexa".into(), age_s: 0, ship: "F7C-M Super Hornet".into(), place: "Hurston".into(), hull: Some(if hit { 0.62 } else { 0.94 }), shield: Some(if hit { 0.18 } else { 0.9 }), status: "SCM".into(), alarm: if hit { "major".into() } else { String::new() }, body: "Hurston".into() },
-            Mate { name: "Ronin_77".into(), age_s: 0, ship: "Gladius".into(), place: if t < 40.0 { ">Everus Harbor".into() } else { "Everus Harbor".into() }, hull: Some(1.0), shield: Some(1.0), status: if t < 40.0 { "QT".into() } else { "NAV".into() }, alarm: String::new(), body: "Hurston".into() },
-            Mate { name: "Mags".into(), age_s: 0, ship: "C2 Hercules".into(), place: "Lorville".into(), hull: Some(1.0), shield: Some(0.75), status: "LANDED".into(), alarm: String::new(), body: "Hurston".into() },
-            Mate { name: "Kestrel".into(), age_s: 140, ship: String::new(), place: "Port Tressler".into(), hull: None, shield: None, status: "STALE".into(), alarm: String::new(), body: "Crusader".into() },
+            Mate { name: "Vexa".into(), age_s: 0, ship: "F7C-M Super Hornet".into(), place: "Hurston".into(), hull: Some(if hit { 0.62 } else { 0.94 }), shield: Some(if hit { 0.18 } else { 0.9 }), status: "SCM".into(), alarm: if hit { "major".into() } else { String::new() }, body: "Hurston".into(), more: if hit { vec!["Under fire".into(), "2 of 4 shield faces down".into()] } else { vec!["Bounty: Kelis Roe 1/3".into()] } },
+            Mate { name: "Ronin_77".into(), age_s: 0, ship: "Gladius".into(), place: if t < 40.0 { ">Everus Harbor".into() } else { "Everus Harbor".into() }, hull: Some(1.0), shield: Some(1.0), status: if t < 40.0 { "QT".into() } else { "NAV".into() }, alarm: String::new(), body: "Hurston".into(), more: if t < 40.0 { vec![format!("Arrives in {}", clock(40 - t as i64))] } else { vec!["Quantum fuel 9%".into()] } },
+            Mate { name: "Mags".into(), age_s: 0, ship: "C2 Hercules".into(), place: "Lorville".into(), hull: Some(1.0), shield: Some(0.75), status: "LANDED".into(), alarm: String::new(), body: "Hurston".into(), more: vec!["CrimeStat 1".into()] },
+            Mate { name: "Kestrel".into(), age_s: 140, ship: String::new(), place: "Port Tressler".into(), hull: None, shield: None, status: "STALE".into(), alarm: String::new(), body: "Crusader".into(), more: vec!["On another server".into()] },
         ],
+        op: Some(Op {
+            id: 7,
+            state: if t < 20.0 { 1 } else { 2 },
+            title: "Cargo night".into(),
+            starts_ms: (now_s() as i64 - 1500) * 1000,
+            part: "Escort, fighter pilot".into(),
+            todo: Some((3, if t < 60.0 { "Clear the route to Everus Harbor".into() } else { "See the Hercules down safely".into() })),
+            done: (if t < 60.0 { 1 } else { 2 }, 4),
+            ready: if t < 10.0 { 1 } else if t < 20.0 { 2 } else { 0 },
+        }),
+        feed: vec![(now_s() as i64 * 1000 - 60_000, "Vexa destroyed a Cutlass Black".into()), (now_s() as i64 * 1000 - 240_000, "Mags arrived at Lorville".into())],
     }
 }
 
@@ -388,8 +791,8 @@ mod tests {
     #[test]
     fn wing_view_from_roster() {
         let mut f = Fleet::default();
-        f.absorb(&json!({"type": "hello", "me": {"id": "u1", "name": "Jade"}, "org": "Test Wing"}));
-        f.absorb(&json!({"type": "wings", "wings": [{"id": 7, "name": "Red Wing", "tag": "RED"}]}));
+        f.absorb(&json!({"type": "hello", "me": {"id": "u1", "name": "Jade"}, "org": "Test Wing"}), false, 1_030_000);
+        f.absorb(&json!({"type": "wings", "wings": [{"id": 7, "name": "Red Wing", "tag": "RED"}]}), false, 1_030_000);
         f.absorb(&json!({"type": "roster", "members": {
             "u1": {"id": "u1", "name": "Jade", "wing": 7, "presence": "live"},
             "u2": {"id": "u2", "name": "vexa", "handle": "Vexa", "wing": 7, "presence": "live",
@@ -398,7 +801,7 @@ mod tests {
             "u3": {"id": "u3", "name": "Mags", "wing": 7, "presence": "stale", "last_seen": 1_000_000, "ship": null,
                    "location": {"system": "Stanton", "route": {"destination": "ArcCorp", "state": "en_route"}}},
             "u4": {"id": "u4", "name": "Other", "wing": 2, "presence": "live"}
-        }}));
+        }}), false, 1_030_000);
         let v = f.view(false, 1_030_000);
         assert_eq!(v.title, "Red Wing");
         assert_eq!(v.mates.len(), 2);
@@ -409,9 +812,14 @@ mod tests {
         assert_eq!(v.mates[1].status, "STALE");
         assert_eq!(v.mates[1].age_s, 30);
         assert_eq!(v.mates[1].place, ">ArcCorp");
-        f.absorb(&json!({"type": "roster_delta", "patch": {"u2": {"ship": {"hull": 0.4}}}}));
+        f.absorb(&json!({"type": "roster_delta", "patch": {"u2": {"ship": {"hull": 0.4}}}}), false, 1_030_000);
         assert_eq!(f.view(false, 1_030_000).mates[0].hull, Some(0.4));
         assert_eq!(f.view(true, 1_030_000).mates.len(), 3);
+        // The game (5.0) gives only the faces; lights are the ones Starglance holds steady.
+        f.absorb(&json!({"type": "roster_delta", "patch": {"u1": {"location": {"shard": "pub_a"}}, "u2": {"location": {"shard": "pub_b", "crime_stat": 2}, "ship": {"shields": {"level": null, "faces": [1.0, 0.0, 1.0, 0.0]}, "alerts": {"hit": "major"}, "qt_fuel": 0.08, "countermeasures": {"decoy": 3}}}}}), false, 1_030_000);
+        let m = &f.view(false, 1_030_000).mates[0];
+        assert_eq!((m.shield, m.alarm.as_str()), (Some(0.5), "major"));
+        assert_eq!(m.more, ["Under fire", "2 of 4 shield faces down", "Quantum fuel 8%", "3 decoys left", "On another server", "CrimeStat 2"]);
         let mut snap = Snapshot::empty();
         publish_view(&v, &mut snap);
         match snap.get(id::WINGB0) {
@@ -421,5 +829,49 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn the_operation_and_what_happens_in_it() {
+        let mut f = Fleet::default();
+        let now = 1_795_500_100_000i64;
+        for m in [
+            json!({"type": "hello", "me": {"id": "u1"}, "org": "Test"}),
+            json!({"type": "roster", "members": {"u1": {"wing": 7}, "u2": {"handle": "Vexa", "wing": 7}, "u3": {"handle": "Far", "wing": 2}}}),
+            json!({"type": "ops", "ops": [
+                {"id": 8, "title": "Not mine", "state": "live", "signups": [], "objectives": []},
+                {"id": 7, "title": "Cargo night", "state": "live", "phase": "forming", "starts_at": now - 100_000, "commander": "u9",
+                 "wings": [{"id": 1, "name": "Escort"}], "slots": [{"id": 4, "wing": 1, "role": "Fighter pilot"}],
+                 "signups": [{"member": "u1", "slot": 4, "answer": "going", "ready_at": null}], "ready_check_at": now - 5_000,
+                 "objectives": [{"id": 2, "wing": 1, "text": "Meet up", "done_at": 5}, {"id": 5, "wing": 2, "text": "Load", "done_at": null}, {"id": 3, "wing": 1, "text": "Clear the route", "done_at": null}]}]}),
+        ] {
+            assert_eq!(f.absorb(&m, false, now), None);
+        }
+        let o = f.op(now).unwrap();
+        assert_eq!((o.id, o.state, o.part.as_str(), o.ready, o.done), (7, 1, "Escort, Fighter pilot", 1, (1, 2)));
+        assert_eq!(o.todo, Some((3, "Clear the route".into())));
+        // Said when it's your wing's and just now; someone else's wing isn't, and history is only shown.
+        let ev = |who: J, kind: &str, t: i64, d: J| json!({"type": "event", "member": who, "t": t, "kind": kind, "data": d});
+        f.absorb(&ev(json!("u2"), "ship_lost", now - 1_000, json!({"ship": "Gladius"})), false, now);
+        f.absorb(&ev(json!("u3"), "ship_lost", now - 1_000, json!({"ship": "Arrow"})), false, now);
+        f.absorb(&ev(json!("u1"), "ship_lost", now - 1_000, json!({"ship": "Arrow"})), false, now);
+        f.absorb(&ev(json!("u2"), "kill", now, json!({"target": "Cutlass Black"})), false, now);
+        f.absorb(&ev(J::Null, "op_ready_check", now, json!({"op": {"id": 7}, "by": "Lando"})), false, now);
+        f.absorb(&ev(J::Null, "op_ready_check", now, json!({"op": {"id": 8}, "by": "Lando"})), false, now);
+        f.absorb(&json!({"type": "history", "events": [{"member": "u2", "t": now - 600_000, "kind": "downed", "data": {}}]}), false, now);
+        assert_eq!(f.say, ["Vexa lost the Gladius.", "Ready check. Are you ready?"]);
+        assert_eq!(f.feed.len(), 4);
+        let mut snap = Snapshot::empty();
+        publish_view(&f.view(false, now as u64), &mut snap);
+        assert_eq!(snap.get(id::WING_OP), &Value::Str("1|Cargo night|Escort, Fighter pilot".into()));
+        assert_eq!(snap.get(id::WING_OP_TODO), &Value::Str("1/2|Clear the route".into()));
+        assert_eq!(snap.get(id::WING_OP_READY), &Value::U8(1));
+    }
+
+    #[test]
+    fn hows_my_wing() {
+        let r = report(&demo_view(75.0));
+        assert!(r.starts_with("Vexa is in a F7C-M Super Hornet at Hurston, shields 18 percent, under fire. Ronin 77 is in a Gladius at Everus Harbor"), "{r}");
+        assert!(r.ends_with("Cargo night is on. Next: See the Hercules down safely."), "{r}");
     }
 }

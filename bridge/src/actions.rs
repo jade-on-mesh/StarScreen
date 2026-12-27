@@ -115,7 +115,7 @@ pub fn why_not(code: u8) -> Option<&'static str> {
     match code {
         3 => Some("That doesn't work from here."),
         7 => Some("The game isn't taking commands right now."),
-        2 | crate::wire::status::NOT_ALLOWED => Some("That has no key in your game settings."),
+        2 | crate::wire::status::NOT_ALLOWED => Some("That has no key in your game settings. The app can give it one: Options, Keys."),
         crate::wire::status::ACTIONS_OFF => Some("Commands are turned off in the game's telemetry settings."),
         5 => Some("The game didn't take that."),
         _ => None,

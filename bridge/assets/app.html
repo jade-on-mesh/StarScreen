@@ -716,6 +716,12 @@ main:has(#loadout:not(.hide)){overflow:visible}
       </div>
     </div>
 
+    <div data-otab="general" class="card" id="ky-card"><h2 data-i18n="opt.keys.title">Keys for commands</h2>
+      <p class="dim" data-i18n="opt.keys.lead">Some commands only work through their key, and the game gives many of them none. This makes a control profile with a key for each, keeping every binding you have.</p>
+      <details id="ky-more" class="hide"><summary id="ky-sum"></summary><div id="ky-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:2px 22px;padding:8px 0"></div></details>
+      <div class="row" style="gap:12px;align-items:center;flex-wrap:wrap;padding-top:8px"><button type="button" id="ky-make" class="btn hide" data-i18n="opt.keys.make">Make the profile</button><span id="ky-msg" role="status" aria-live="polite"></span></div>
+    </div>
+
     <div data-otab="panels" class="card"><h2 data-i18n="home.panels">Panels</h2>
       <label class="sw"><input type="checkbox" data-k="landing_guide"><span><b>Landing guide</b><span class="dim">Coming in to land (under 300 m and coming down), a card over Flight and Navigation shows your height, sink rate against the one to aim for, time to the ground and the gear, then grades the touchdown. The last 20 landings are kept in landings.json.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="situation"><span><b data-i18n="opt.situation">Pages follow the situation</b><span class="dim" data-i18n="opt.situation.note">On foot: VIT, MSN, TRADE, MAP, NAV. Quantum: QT. Combat: CMBT. Mining: OPS. Spread across your panels, never the same page twice. A page you pick stays until what you're doing changes entirely (on foot, a firefight, another ship); each panel can opt out in its Settings.</span></span></label>
@@ -732,6 +738,8 @@ main:has(#loadout:not(.hide)){overflow:visible}
     <div data-otab="panels" class="card"><h2 data-i18n="opt.features_title">Features</h2>
       <label class="sw"><input type="checkbox" data-k="game_models"><span><b data-i18n="opt.game_models">Ships from your game files</b><span class="dim" data-i18n="opt.game_models.note">With Game.log on: the hologram uses your ship's own model from the game you have installed, and its landing gear, VTOL, wings and other moving parts move as they do in the game. Read on this PC; nothing is sent anywhere. First time per ship and patch: a few seconds.</span></span></label>
       <div class="row" style="padding:10px 0;gap:14px;flex-wrap:wrap;align-items:center"><span class="grow"><b data-i18n="opt.ship_look">How ships are drawn</b><br><span class="dim" data-i18n="opt.ship_look.note">On every panel, at once. Also in each panel's own Settings.</span></span><span class="seg" role="radiogroup" id="ship-look" aria-label="How ships are drawn" data-i18n-aria-label="opt.ship_look"><button type="button" role="radio" data-look="1" data-i18n="opt.look_holo">Holographic</button><button type="button" role="radio" data-look="0" data-i18n="opt.look_wire">Wire frame</button></span></div>
+      <label class="sw"><input type="checkbox" id="hf-on"><span><b data-i18n="opt.hitframe">Hit warning</b><span class="dim" data-i18n="opt.hitframe.note">A red frame around the game when you're hit, thicker when it reaches the hull. The game has to run windowed or borderless.</span></span></label>
+      <div class="row hide" id="hf-row" style="padding:4px 0 12px 32px"><button type="button" class="btn ghost" id="hf-show" data-i18n="opt.hitframe.show">Show me</button></div>
       <label class="sw"><input type="checkbox" id="al-on"><span><b data-i18n="opt.alerts">Alerts take over a panel</b><span class="dim" data-i18n="opt.alerts.note">When something new needs your attention, the ALERTS page comes up on the panel you pick for two minutes, then that panel goes back to the page it was on. Pick another page meanwhile and it stays on that.</span></span></label>
       <div class="row hide" id="al-where" style="padding:4px 0 12px 32px;gap:14px;flex-wrap:wrap;align-items:center"><span class="seg" role="radiogroup" id="al-seg" aria-label="Which panel" data-i18n-aria-label="opt.alerts.which"><button type="button" role="radio" data-centre="0" data-i18n="opt.alerts.main">Main panel</button><button type="button" role="radio" data-centre="1" data-i18n="opt.alerts.centre">Center panel</button></span><span id="al-panel" class="dim grow"></span></div>
       <label class="sw"><input type="checkbox" data-k="qt_theme_colors"><span><b data-i18n="opt.qt_theme_colors">Quantum tunnel in the theme's colours</b><span class="dim" data-i18n="opt.qt_theme_colors.note">The quantum travel animation takes each panel's own theme colours instead of the blue tunnel. Jump points keep their wormhole.</span></span></label>
@@ -898,7 +906,7 @@ main:has(#loadout:not(.hide)){overflow:visible}
     </div>
 
     <div data-otab="wing" class="card"><h2 data-i18n="opt.wing_title">Wing</h2>
-      <label class="sw"><input type="checkbox" data-k="starglance"><span><b data-i18n="opt.starglance">Starglance wing</b><span class="dim" data-i18n="opt.starglance.note">Your Starglance wingmates' ship, place, hull and shields on the WING page and map. Starglance must be running on this PC.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="starglance"><span><b data-i18n="opt.starglance">Starglance wing</b><span class="dim" data-i18n="opt.starglance.note">Your Starglance wingmates on the WING page and map: ship, place, shields and what matters about each (under fire, hurt, low on fuel, on another server). Your fleet's operation too, with Ready and Done for your own answers, and what happens to your wing said aloud. Starglance must be running on this PC.</span></span></label>
       <div class="fields">
         <label><span data-i18n="opt.starglance_show">Show</span> <select data-t="starglance_show"><option value="wing" data-i18n="opt.starglance_show.wing">My wing</option><option value="fleet" data-i18n="opt.starglance_show.fleet">Everyone online in the fleet</option></select></label>
         <label><span data-i18n="opt.starglance_hub">Starglance fleet</span> <input type="text" data-t="starglance_hub" placeholder="The first fleet this PC sends to (or its hub address)" data-i18n-placeholder="opt.starglance_hub.ph"></label>
@@ -3016,6 +3024,29 @@ async function alLoad() {
   const name = p ? p.name : r.panel ? r.panel[0] : "";
   $("al-panel").textContent = !r.panel ? t("opt.alerts.none") : t(r.panel[1] ? "opt.alerts.now" : "opt.alerts.nocentre", { name });
 }
+// ---- Hit warning, and keys for the commands that have none ----
+async function hfLoad() {
+  let r; try { r = await api("/api/hitframe"); } catch (e) { return; }
+  $("hf-on").checked = r.on; $("hf-row").classList.toggle("hide", !r.on);
+}
+$("hf-on").onchange = () => api("/api/hitframe", { on: $("hf-on").checked }).then(hfLoad).catch(hfLoad);
+$("hf-show").onclick = () => { api("/api/hitframe", { show: 1 }); setTimeout(() => api("/api/hitframe", { show: 2 }), 900); };
+const kyKey = (k) => k.split("+").map((x) => ({ rctrl: "Right Ctrl", pgup: "Page Up", pgdn: "Page Down" }[x] || (x.startsWith("np_") ? "Num " + x.slice(3) : x[0].toUpperCase() + x.slice(1)))).join(" + ");
+async function kyLoad() {
+  let r; try { r = await api("/api/keys"); } catch (e) { return; }
+  const m = r.missing;
+  $("ky-more").classList.toggle("hide", !m || !m.length); $("ky-make").classList.toggle("hide", !m || !m.length);
+  if (!m || !m.length) { $("ky-msg").textContent = t(m ? "opt.keys.all" : "opt.keys.none"); return; }
+  $("ky-sum").textContent = t("opt.keys.show", { n: m.length });
+  $("ky-list").innerHTML = m.map((x) => `<div class="row" style="justify-content:space-between;gap:10px"><span>${esc(x.label)}</span><b style="white-space:nowrap">${esc(kyKey(x.key))}</b></div>`).join("");
+}
+$("ky-make").onclick = async () => {
+  $("ky-make").disabled = true;
+  try { const r = await api("/api/keys", { make: true }); $("ky-msg").textContent = r.ok ? t("opt.keys.done", { n: r.added }) : t("opt.keys.failed", { why: r.error }); }
+  catch (e) { $("ky-msg").textContent = t("opt.keys.failed", { why: e.message || e }); }
+  $("ky-make").disabled = false;
+};
+document.querySelector('nav button[data-tab="options"]').addEventListener("click", () => { hfLoad(); kyLoad(); });
 $("al-on").onchange = () => api("/api/alerts", { on: $("al-on").checked }).then(alLoad).catch(alLoad);
 $("al-seg").onclick = (e) => { const b = e.target.closest("[data-centre]"); if (b) api("/api/alerts", { centre: b.dataset.centre === "1" }).then(alLoad).catch(alLoad); };
 alLoad(); setInterval(() => { if (!document.hidden && $("al-on").offsetParent) alLoad(); }, 3000);

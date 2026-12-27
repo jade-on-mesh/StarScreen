@@ -346,6 +346,18 @@
 0x120F  wingb3               str     Wingmate details
 0x1210  wingb4               str     Wingmate details
 0x1211  wingb5               str     Wingmate details
+0x1212  wingc0               str     What else matters about them, from Starglance, worst first: "Under fire. Left arm badly hurt. CrimeStat 2"
+0x1213  wingc1               str     See wingc0
+0x1214  wingc2               str     See wingc0
+0x1215  wingc3               str     See wingc0
+0x1216  wingc4               str     See wingc0
+0x1217  wingc5               str     See wingc0
+0x1218  wing_op              str     Your fleet's operation: "state|title|your team and role"; state 0 to come, 1 forming, 2 running
+0x1219  wing_op_when         i32     Seconds until it starts (to come), or since it started (live)
+0x121A  wing_op_todo         str     Your team's next objective, "2/5|Clear the route"; absent: none
+0x121B  wing_op_ready        u8      A ready check: 0 none, 1 waiting for your answer, 2 you've answered
+0x121C  wing_ev0             str     What happened in your wing, newest first: "21:07|Vexa lost the Gladius"
+0x121D  wing_ev1             str     See wing_ev0
 
 # --- voice (on the PC) ----------------------------------------------------------------------------
 0x1300  voice_state          u8      0 off, 1 waiting for the wake word, 2 listening, 3 heard
@@ -455,6 +467,8 @@
 0x162A  nav_sun_next         str     The next sunrise or sunset where you stand: "Sunset in 3 h 05 min"; absent off a planet or moon
 0x162B  nav_station_rev      i32     Revision of the station's lines sent (picture kind 9); absent: none
 0x162C  nav_station          str     The station those lines show: "Port Tressler"
+0x162D  nav_fit              str     Will your ship fit where you're going: "1|Your ship fits: pads S, M, L"; 0 just the pads, 1 it fits, 2 it doesn't (or no pad)
+0x162E  nav_arrive           str     Whose place it is and what you can do there: "UEE, armistice. Refuel, repair, clinic"
 # --- comms page (2.0): messages from Game.log, newest first -------------------------------------
 0x1630  comms_1              str     Newest message: kind letter, age, '|', text: "A3m|Hangar ready". Kinds: A hangar/ATC, P party, F friend, C contract giver, L law, M medical
 0x1631  comms_2              str     The message before it (same form)

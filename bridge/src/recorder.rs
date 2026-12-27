@@ -46,6 +46,8 @@ pub struct Stats {
     pub hull_lost: f32,
     pub kills: i32,
     pub deaths: i32,
+    /// Flown in Arena Commander: kept as a flight, but not counted in the career.
+    pub arena: bool,
     pub landings: u32,
     pub start_place: String,
     pub end_place: String,
@@ -93,6 +95,7 @@ impl Stats {
 
     pub fn update(&mut self, s: &Snapshot, t: f32, dt: f32) {
         self.dur_s = self.dur_s.max(t);
+        self.arena |= crate::arena::now();
         let speed = sf(s, id::SPEED).unwrap_or(0.0);
         let qt = si(s, id::QT_STATE).unwrap_or(0) as u8;
         // Distance and top speed under your own engines: quantum travel is counted on its own.
@@ -158,7 +161,7 @@ impl Stats {
             "dist_m": self.dist_m, "top_speed": self.top_speed, "peak_g": self.peak_g, "qt_jumps": self.qt_jumps,
             "qt_dist_m": self.qt_dist_m, "combat_s": self.combat_s, "hits": self.hits, "hull_lost": self.hull_lost,
             "kills": self.kills, "deaths": self.deaths, "landings": self.landings, "start_place": self.start_place,
-            "end_place": self.end_place,
+            "end_place": self.end_place, "arena": self.arena,
             "marks": self.marks.iter().map(|(t, k)| json!([t, k.to_string()])).collect::<Vec<_>>(),
         })
     }
@@ -184,6 +187,7 @@ impl Stats {
             landings: f("landings") as u32,
             start_place: s("start_place"),
             end_place: s("end_place"),
+            arena: v.get("arena").and_then(|x| x.as_bool()).unwrap_or(false),
             marks: v
                 .get("marks")
                 .and_then(|m| m.as_array())

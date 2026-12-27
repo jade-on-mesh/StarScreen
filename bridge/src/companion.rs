@@ -1679,15 +1679,14 @@ fn system_prompt(cfg: &Config, lore: &str, notes: &str) -> String {
 /// What the companion can do for the pilot, and how it says it's doing it.
 fn doing_prompt() -> String {
     let list = crate::voice::companion_commands().join("; ");
+    let stations = crate::stations::guide();
     format!(
         "You can also work the ship and its systems. When the pilot asks for one of these, or says yes to one you \
          offered (you offered music and they said yes: play the radio), do it: say in a few words that you are, and end \
          your reply with the command in double curly brackets, copied exactly from this list, like {{{{do: play the radio}}}}. \
          To put the landing gear down at a height, use {{{{do: lower landing gear below 400 meters}}}} with the height in \
-         digits. The radio has eight stations: TPR is The People's Radio, five are \
-         HCN's (HCN Radio One, HCN Radio Two, HCN Investigative, HCN Beats and HCN Classical), The Base is Star \
-         Citizen's community station with soundtracks, talk and live shows, and STR is Space Travel Radio, with ambient, \
-         chillout and space pop for long flights. \
+         digits. The radio has these stations. {stations}. When the pilot asks for a kind of music, a mood or an activity \
+         rather than a station, pick the one that suits it best, say its name and play it; if none plays quite that, play the nearest and say so. \
          You can request songs on The People's Radio (not on the others) for the pilot, under their name: when they name a song or \
          artist, use {{{{do: song request <the song or artist>}}}}, like {{{{do: song request daft punk}}}}; if they want to \
          request one but haven't said which, ask what song or artist they'd like. Never say you can't request songs. \

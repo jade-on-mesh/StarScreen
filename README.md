@@ -96,6 +96,12 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 ## Coming next (not in a release yet)
 
 - **STR - Space Travel Radio joins the radio**: ambient, chillout and space pop for Star Citizens since 2013, from the FaL-Clan in Germany ([spacetravelradio.de](https://www.spacetravelradio.de/)). Touch its logo, or say *play STR* or *play Space Travel Radio*. It's at 1701.0 in the 'verse for now.
+- **Ask for a kind of music and get the right station.** *I'd like to hear some ambient*, *give me a rock station*, *I wanna hear some hip hop*: each station is known by what it really plays, and asking again (or for *another*) goes on to the next one that plays it. For The People's Radio, StarScreen reads its week of shows, so you hear which show is on and when the one you want starts.
+- **Will your ship fit there?** With a course set, Navigation shows whether your ship fits the pads where you're going, whose place it is, and what's there (refuel, repair, hangars...). If it doesn't fit, you're told once, before you jump. Or ask: *will my ship fit there*.
+- **Keys for commands** (Options › General). Many of the game's commands have no key at all, so StarScreen can't press them for you. This finds them, gives them keys you don't use, and writes a control profile you load in the game. Your own keys stay as they are, and your current bindings are backed up first.
+- **Hit warning** (Options, off by default). A red frame flashes around the game when you're hit: thin on shields, thicker on hull.
+- **Arena Commander doesn't count any more**: its deaths, losses and flights stay out of your career, debriefs and alerts, in what's recorded already too.
+- **The WING page uses all of Starglance**: shields face by face, warnings that stay lit, who's crewing whose ship, who's on foot or on a spacewalk, your fleet's operation with its next objective and READY and DONE buttons, and what's happened lately. *How's my wing*, *tell them I'm ready* and *objective done* work too.
 
 ## New in 2.0.12
 
@@ -852,6 +858,23 @@ Radio; the Play button starts the station you had last. *Stop the radio*, *turn 
 down* do as they say, and the radio dips while the companion talks. (The small CYD panels show the
 stations by name: they have no memory for pictures.)
 
+Ask for a kind of music and it finds the station: *give me a rock station*, *I'd like to hear some
+ambient*, *put on something calm*, *another dance station*.
+
+| Station | Best for | Also plays |
+|---|---|---|
+| The People's Radio | drum and bass, synthwave, electro swing, hip hop, R&B, trap, folk and country, electronic rock | in its own shows: EDM, house, techno, dubstep, ambient, metal, smooth jazz |
+| HCN Radio One | pop, hits, disco, funk, 80s and 90s | dance, rock, jazz at night, punk and ska |
+| HCN Radio Two | rock, alternative, indie, grunge, punk | some hip hop, metal and pop |
+| HCN Investigative | metal, hard rock, industrial | talk |
+| HCN Beats | dance, house, techno, trance, dubstep | bass and big beat |
+| HCN Classical | classical, jazz, swing, blues | lounge |
+| The Base | film and game soundtracks, talk shows | orchestral |
+| Space Travel Radio | ambient, chillout, anything calm | electronic, soundtracks |
+
+The People's Radio publishes its week of shows, which StarScreen reads twice a day (nothing about
+you is sent), so its other kinds count while one of those shows is on.
+
 The page shows the station, the track, the music's waveform in step with the speakers, and the
 song's cover: the one the station shows for it, else the album's from Apple's public search by artist
 and title. Only when there's no cover does it show the station's logo.
@@ -1025,8 +1048,9 @@ online instead of only your wing; `--starglance-hub` picks one of several fleets
 How it connects: only to Starglance on this PC (`127.0.0.1:8740`), the way Starglance documents for
 "a tool of your own". Starglance first proves it holds this PC's key (`%LOCALAPPDATA%\Starglance\local-secret`,
 readable by your Windows account only), then the bridge opens the fleet view with a one-time proof
-made from that key; the key itself is never sent. The bridge only listens: it sends nothing to
-Starglance or its hub, and it never sends your telemetry anywhere. What each wingmate shares is
+made from that key; the key itself is never sent. The bridge listens, and sends only
+what you press or say yourself: that you're ready for an operation, or that its objective is done. It
+never sends your telemetry anywhere. What each wingmate shares is
 their choice, in their own Starglance.
 
 **Pings through a relay** (`--wing`). See who's online and ping them: a sonar ping and a message on
@@ -1216,7 +1240,7 @@ page then shows a VerseGuide card. A development bridge doesn't update itself.
 - Nothing from the game leaves your PC unless you turn on *Tell a cloud brain about my flying* (Options › Voice companion, off by default). Then the cloud brain you chose gets a short summary of your recent sessions, the places you go and how the ship stands, with each thing the companion says, under that service's terms; turn it off and nothing more is sent. The network is used only when you ask: `--fetch-models`
   (FleetYards, ships you name, before you play), `--trade` (UEX, the whole market, on a timer),
   `--wing` (your handle and pings, encrypted). The mining helper downloads public game data
-  (Star Citizen Wiki API) and prices (UEX); nothing about you is sent. Voice commands use Windows' own speech engine, on your PC. The voice companion, if you set it up, sends what you say (and no game data, unless you turned that option on) to ElevenLabs and the brain you chose.
+  (Star Citizen Wiki API) and prices (UEX), the arrival check the lists of places and ships (UEX), and the radio The People's Radio's schedule; nothing about you is sent. Voice commands use Windows' own speech engine, on your PC. The voice companion, if you set it up, sends what you say (and no game data, unless you turned that option on) to ElevenLabs and the brain you chose.
 - If you share builds of StarScreen with others, add your own support and privacy contact here, as
   the Developer Terms ask.
 

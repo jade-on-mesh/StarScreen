@@ -309,6 +309,18 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_WINGB3                 0x120F  /* str: Wingmate details */
 #define VF_WINGB4                 0x1210  /* str: Wingmate details */
 #define VF_WINGB5                 0x1211  /* str: Wingmate details */
+#define VF_WINGC0                 0x1212  /* str: What else matters about them, from Starglance, worst first: "Under fire. Left arm badly hurt. CrimeStat 2" */
+#define VF_WINGC1                 0x1213  /* str: See wingc0 */
+#define VF_WINGC2                 0x1214  /* str: See wingc0 */
+#define VF_WINGC3                 0x1215  /* str: See wingc0 */
+#define VF_WINGC4                 0x1216  /* str: See wingc0 */
+#define VF_WINGC5                 0x1217  /* str: See wingc0 */
+#define VF_WING_OP                0x1218  /* str: Your fleet's operation: "state|title|your team and role"; state 0 to come, 1 forming, 2 running */
+#define VF_WING_OP_WHEN           0x1219  /* i32: Seconds until it starts (to come), or since it started (live) */
+#define VF_WING_OP_TODO           0x121A  /* str: Your team's next objective, "2/5|Clear the route"; absent: none */
+#define VF_WING_OP_READY          0x121B  /* u8: A ready check: 0 none, 1 waiting for your answer, 2 you've answered */
+#define VF_WING_EV0               0x121C  /* str: What happened in your wing, newest first: "21:07|Vexa lost the Gladius" */
+#define VF_WING_EV1               0x121D  /* str: See wing_ev0 */
 #define VF_VOICE_STATE            0x1300  /* u8: 0 off, 1 waiting for the wake word, 2 listening, 3 heard */
 #define VF_VOICE_TEXT             0x1301  /* str: Last command heard */
 #define VF_VOICE_SEQ              0x1302  /* i32: Changes on every command heard */
@@ -410,6 +422,8 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_NAV_SUN_NEXT           0x162A  /* str: The next sunrise or sunset where you stand: "Sunset in 3 h 05 min"; absent off a planet or moon */
 #define VF_NAV_STATION_REV        0x162B  /* i32: Revision of the station's lines sent (picture kind 9); absent: none */
 #define VF_NAV_STATION            0x162C  /* str: The station those lines show: "Port Tressler" */
+#define VF_NAV_FIT                0x162D  /* str: Will your ship fit where you're going: "1|Your ship fits: pads S, M, L"; 0 just the pads, 1 it fits, 2 it doesn't (or no pad) */
+#define VF_NAV_ARRIVE             0x162E  /* str: Whose place it is and what you can do there: "UEE, armistice. Refuel, repair, clinic" */
 #define VF_COMMS_1                0x1630  /* str: Newest message: kind letter, age, '|', text: "A3m|Hangar ready". Kinds: A hangar/ATC, P party, F friend, C contract giver, L law, M medical */
 #define VF_COMMS_2                0x1631  /* str: The message before it (same form) */
 #define VF_COMMS_3                0x1632  /* str: Older message */
@@ -641,5 +655,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_ALERT_QUIET            0x1B7F  /* i32: Seconds warnings stay quiet for (absent: they aren't) */
 #define VF_PORTRAIT_REV           0x1B80  /* i32: Your portrait's pictures (picture kind 16): changes with a new build */
 
-#define VMFD_FIELD_COUNT 634
+#define VMFD_FIELD_COUNT 648
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

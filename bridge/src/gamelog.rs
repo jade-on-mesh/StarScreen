@@ -17,6 +17,8 @@ use std::time::Duration;
 /// Something the log said happened.
 #[derive(Debug, Clone, PartialEq)]
 pub enum LogEvent {
+    /// Into Arena Commander, or out of it (see arena.rs).
+    Arena(bool),
     /// An actor died: victim, killer, weapon, damage type (logs before 4.9).
     ActorDeath { utc_ms: i64, victim: String, killer: String, weapon: String, damage: String },
     /// A vehicle reached destruction level `level` (1 disabled, 2 destroyed). `owner` is the owner's
@@ -446,7 +448,7 @@ pub fn utc_of(e: &LogEvent) -> Option<i64> {
         | LogEvent::CourseSet { utc_ms }
         | LogEvent::Crew { utc_ms, .. }
         | LogEvent::MissionComms { utc_ms, .. } => *utc_ms,
-        LogEvent::RefineryDone(_) | LogEvent::ContractKind { .. } | LogEvent::Attached { .. } | LogEvent::Stored { .. } => 0,
+        LogEvent::Arena(_) | LogEvent::RefineryDone(_) | LogEvent::ContractKind { .. } | LogEvent::Attached { .. } | LogEvent::Stored { .. } => 0,
     };
     (t > 0).then_some(t)
 }
@@ -536,7 +538,11 @@ fn newest_log(dirs: &[PathBuf]) -> Option<PathBuf> {
 pub fn so_far(game_dir: Option<&Path>) -> Vec<LogEvent> {
     let Some(bytes) = newest_log(&crate::passphrase::channel_dirs(game_dir)).and_then(|p| std::fs::read(p).ok()) else { return Vec::new() };
     let mut j = Joiner::default();
-    String::from_utf8_lossy(&bytes).lines().flat_map(|l| j.feed(l.trim_end())).filter_map(|l| parse_line(&l)).collect()
+    let text = String::from_utf8_lossy(&bytes);
+    if let Some(a) = text.lines().rev().find_map(crate::arena::mode_of) {
+        crate::arena::set(a);
+    }
+    text.lines().flat_map(|l| j.feed(l.trim_end())).filter_map(|l| parse_line(&l)).collect()
 }
 
 pub fn follow(game_dir: Option<PathBuf>, tx: mpsc::Sender<LogEvent>) {
@@ -547,6 +553,7 @@ pub fn follow(game_dir: Option<PathBuf>, tx: mpsc::Sender<LogEvent>) {
         let mut partial = String::new();
         let mut joiner = Joiner::default();
         let mut first = true;
+        let mut arena = crate::arena::now();
         loop {
             if let Some(p) = newest_log(&dirs) {
                 let len = std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
@@ -565,6 +572,12 @@ pub fn follow(game_dir: Option<PathBuf>, tx: mpsc::Sender<LogEvent>) {
                         partial.push_str(&String::from_utf8_lossy(&chunk));
                         while let Some(i) = partial.find('\n') {
                             let raw: String = partial.drain(..=i).collect();
+                            if let Some(a) = crate::arena::mode_of(&raw).filter(|a| *a != arena) {
+                                arena = a;
+                                if tx.send(LogEvent::Arena(a)).is_err() {
+                                    return;
+                                }
+                            }
                             for line in joiner.feed(raw.trim_end()) {
                                 if let Some(e) = parse_line(&line) {
                                     if tx.send(e).is_err() {
