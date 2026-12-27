@@ -1460,6 +1460,7 @@ static void update_op(bool sg) {
 
 static void build_wing(void) {
     int gap = UI_PAD;
+    ui_content_taller();
     lv_obj_t *col = ui_box(s_content);
     lv_obj_set_size(col, LV_PCT(100), LV_PCT(100));
     lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
@@ -1539,6 +1540,8 @@ static void build_wing(void) {
         lv_obj_t *card = ui_panel(grid, NULL);
         lv_obj_t *outer = lv_obj_get_parent(card);
         lv_obj_set_size(outer, cw, LV_SIZE_CONTENT);
+        lv_obj_set_flex_grow(card, 0);  // as tall as what's in it
+        lv_obj_set_height(card, LV_SIZE_CONTENT);
         lv_obj_set_flex_flow(card, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(card, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_pad_column(card, 6, 0);
