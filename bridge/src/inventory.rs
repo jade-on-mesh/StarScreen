@@ -51,6 +51,9 @@ pub struct Book {
     /// What's on you: port -> item class.
     #[serde(skip)]
     on: BTreeMap<String, String>,
+    /// Port -> that thing's own number, to know which one is put away.
+    #[serde(skip)]
+    on_id: HashMap<String, u64>,
     #[serde(skip)]
     opened: HashMap<u64, String>,
     #[serde(skip)]
@@ -206,16 +209,23 @@ impl Book {
             LogEvent::Attached { class, id, port, .. } => {
                 if port == "Body_ItemPort" {
                     self.on.clear();   // a new body: nothing on it yet
+                    self.on_id.clear();
                 }
                 if class.eq_ignore_ascii_case("default") {
                     self.on.remove(port);
                 } else {
                     // Moved from one place on you to another: it isn't in both.
                     self.on.insert(port.clone(), class.clone());
+                    self.on_id.insert(port.clone(), *id);
                 }
                 if *id != 0 && has_pockets(class) {
                     self.mine.insert(*id);
                 }
+            }
+            // Put away: armour taken off doesn't empty its slot in the log, only this says so.
+            LogEvent::Stored { id, .. } => {
+                let Book { on, on_id, .. } = self;
+                on.retain(|p, _| on_id.get(p) != Some(id) || *id == 0);
             }
             LogEvent::InvHere { loc, .. } => self.here = *loc,
             LogEvent::InvName { name, .. } => {
@@ -262,10 +272,11 @@ impl Book {
     fn read(&mut self, text: &str) {
         self.here = 0;
         self.on.clear();
+        self.on_id.clear();
         self.opened.clear();
         for l in text.lines() {
             // Only the lines that can matter are taken apart: these logs run to millions of lines.
-            if l.contains("Inventory") || l.contains("SendStandardItemBuyRequest") || l.contains("SShopBuyRequest") {
+            if l.contains("Inventory") || l.contains("<StoreItem>") || l.contains("SendStandardItemBuyRequest") || l.contains("SShopBuyRequest") {
                 if let Some(e) = gamelog::parse_line(l) {
                     self.note(&e);
                 }
@@ -319,6 +330,7 @@ pub fn start(dir: PathBuf, channels: Vec<PathBuf>) -> Arc<Mutex<Book>> {
             let last = b.looted.last().map_or(0, |g| g.at);
             b.looted.extend(std::mem::take(&mut live.looted).into_iter().filter(|g| g.at > last));
             b.on.extend(std::mem::take(&mut live.on));
+            b.on_id.extend(std::mem::take(&mut live.on_id));
             b.mine.append(&mut live.mine);
             b.opened.extend(std::mem::take(&mut live.opened));
             b.places.extend(places);
@@ -501,6 +513,8 @@ mod tests {
         let want = vec![("Fuse_subItem_standard".to_owned(), "medical crate"), ("ksar_smg_energy_01_mag".to_owned(), "body")];
         assert_eq!(got(&b), want);
         assert_eq!(b.on.get("backpack").map(String::as_str), Some("grin_utility_medium_backpack_02_02_10"));
+        b.read(&[on(12, "grin_utility_medium_backpack_02_02_10", "backpack"), "<2026-12-26T12:00:00.000Z> [Notice] <StoreItem> Request[16] store 'grin_utility_medium_backpack_02_02_10_12' [12] by 'Jade' [5] To Inventory[INVALID] Class[grin_utility_medium_backpack_02_02_10] Rank[a] ItemsCount[8] [Team_CoreGameplayFeatures][Inventory]".to_owned()].join("\n"));
+        assert!(!b.on.contains_key("backpack"), "put away");
         assert_eq!(loot_from("PersonalStorage_ANVL_C8R_5"), None);
     }
 

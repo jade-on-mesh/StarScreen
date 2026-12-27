@@ -635,4 +635,5 @@ const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT] = {
     {0x1B7D, "alert_past_3", 6},
     {0x1B7E, "alert_past_4", 6},
     {0x1B7F, "alert_quiet", 3},
+    {0x1B80, "portrait_rev", 3},
 };

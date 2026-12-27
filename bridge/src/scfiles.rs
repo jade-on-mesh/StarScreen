@@ -108,6 +108,11 @@ pub const CH_MESH: u32 = 0xB875_7777;
 const ST_INDEX: u32 = 0xEECD_C168;
 const ST_VERTS: u32 = 0xB3A7_0D5E;
 
+/// Where a chunk of a kind starts.
+pub fn chunk(b: &[u8], id: u32) -> Result<usize> {
+    ivo_chunks(b)?.get(&id).copied().ok_or_else(|| anyhow!("no chunk {id:08x}"))
+}
+
 fn ivo_chunks(b: &[u8]) -> Result<HashMap<u32, usize>> {
     if b.len() < 16 || &b[..4] != b"#ivo" {
         bail!("not an #ivo file");

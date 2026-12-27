@@ -15,6 +15,7 @@ mod orglogo;
 mod landing;
 mod demo;
 mod extras;
+mod face;
 mod fields_gen;
 mod gamelog;
 mod logbook;
@@ -49,6 +50,7 @@ mod overlay;
 mod cigstatus;
 mod panels;
 mod planet;
+mod portrait;
 mod passphrase;
 mod plan;
 mod paths;
@@ -918,6 +920,7 @@ async fn main() -> Result<()> {
     let mut session_closed = false;
     let mut body = body::Body::new();
     let mut body_sex = body::Sex::Male;
+    let mut body_saved: Vec<face::Saved> = Vec::new();
     let mut body_sex_at: Option<std::time::Instant> = None;
     // The last ship you sat in and its hold (SCU), for trade runs on foot.
     let mut last_hold: Option<(String, i32)> = std::fs::read(paths::data_dir().join("last_ship.json"))
@@ -1070,6 +1073,10 @@ async fn main() -> Result<()> {
     let data_dir = paths::data_dir();
     let mut stations = station::Service::start(&data_dir);
     let _ = radio::load(&data_dir);   // the panels' waveform style, the volume
+    if radio::take_note(&data_dir) {
+        tracing::info!("radio: back on where it was before StarScreen restarted");
+        radio::play(&data_dir);
+    }
     companion::load_settings(&data_dir).start_builtin(&data_dir);
     let mut companion = companion::load_settings(&data_dir).config().map(|c| companion::Companion::start(c, data_dir.clone()));
     if companion.is_some() && voice.is_none() {
@@ -2546,15 +2553,18 @@ async fn main() -> Result<()> {
         {
             if body_sex_at.is_none_or(|t: std::time::Instant| t.elapsed().as_secs() > 60) {
                 body_sex_at = Some(std::time::Instant::now());
+                body_saved = face::saved(&passphrase::channel_dirs(args.game_dir.as_deref()));
                 body_sex = match args.body.as_str() {
                     "female" => body::Sex::Female,
                     "male" => body::Sex::Male,
-                    _ => body::sex_from_files(&passphrase::channel_dirs(args.game_dir.as_deref())).unwrap_or(body_sex),
+                    _ => body::sex_of_newest(&body_saved).unwrap_or(body_sex),
                 };
             }
-            body.tick(body_sex, gamedata::p4k_path().as_deref());
+            body.tick(body_sex, gamedata::p4k_path().as_deref(), &body_saved);
             published.planet[5] = body.points.lock().expect("body").clone();
             snap.put(fields_gen::id::BODY_REV, published.planet[5].as_ref().map_or(wire::Value::Absent, |t| wire::Value::I32(t.rev)));
+            published.planet[16] = body.portrait.lock().expect("portrait").clone();
+            snap.put(fields_gen::id::PORTRAIT_REV, published.planet[16].as_ref().map_or(wire::Value::Absent, |t| wire::Value::I32(t.rev)));
             snap.put(fields_gen::id::BODY_SEX, wire::Value::Str(body_sex.word().into()));
             let worn: Vec<String> = ["Armor_Undersuit", "Armor_Torso", "Armor_Helmet"]
                 .iter()

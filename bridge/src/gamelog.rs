@@ -38,6 +38,8 @@ pub enum LogEvent {
     /// Something was put on a character: who, the item's class, and the port (Armor_Helmet...).
     /// Something put on you (worn, holstered, in your hand): its class, its own number, where.
     Attached { actor: String, class: String, id: u64, port: String },
+    /// Something of yours put away into an inventory (its own number): off you, if you had it on.
+    Stored { actor: String, id: u64 },
     /// You set a course: a quantum destination picked (the telemetry only names it once you jump).
     CourseSet { utc_ms: i64 },
     /// An inventory was opened: "Lootable_Container_Small_1030709519844", a backpack's, and its number.
@@ -244,6 +246,12 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
         let port = line.split("Port[").nth(1)?.split(']').next()?.to_owned();
         return Some(LogEvent::Attached { actor, class, id, port });
     }
+    if line.contains("<StoreItem>") {
+        // <StoreItem> Request[16] store 'x_80979' [80979] by 'Jade' [5953] To Inventory[...] Class[x] ...
+        let actor = quoted_after(line, " by")?.to_owned();
+        let id = line.split(" store '").nth(1)?.split("' [").nth(1)?.split(']').next()?.parse().ok()?;
+        return Some(LogEvent::Stored { actor, id });
+    }
     if line.contains("<Inventory Token Flow> Requesting") {
         let (name, id) = bracket(line, "Inventory")?.rsplit_once(',')?;
         return Some(LogEvent::InvOpen { utc_ms: utc_ms(), name: name.trim().to_owned(), id: id.trim().parse().ok()? });
@@ -438,7 +446,7 @@ pub fn utc_of(e: &LogEvent) -> Option<i64> {
         | LogEvent::CourseSet { utc_ms }
         | LogEvent::Crew { utc_ms, .. }
         | LogEvent::MissionComms { utc_ms, .. } => *utc_ms,
-        LogEvent::RefineryDone(_) | LogEvent::ContractKind { .. } | LogEvent::Attached { .. } => 0,
+        LogEvent::RefineryDone(_) | LogEvent::ContractKind { .. } | LogEvent::Attached { .. } | LogEvent::Stored { .. } => 0,
     };
     (t > 0).then_some(t)
 }

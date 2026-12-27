@@ -703,3 +703,4 @@
 0x1B7D  alert_past_3         str     See alert_past_0
 0x1B7E  alert_past_4         str     See alert_past_0
 0x1B7F  alert_quiet          i32     Seconds warnings stay quiet for (absent: they aren't)
+0x1B80  portrait_rev         i32     Your portrait's pictures (picture kind 16): changes with a new build

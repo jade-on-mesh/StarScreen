@@ -412,6 +412,7 @@ static void apply_model(const uint8_t *p, size_t len) {
 #define VMFD_PLACE_MAXPX (320 * 180)   // kind 2: the picture of where you are
 #define VMFD_PTS_MAX (1000 * 3)        // kind 3: the known places on the body (lat, lon, kind rows)
 #define VMFD_HOLO_MAX (40000 * 6)      // kind 4: the ship hologram's points (x, y, z, facing, light[, part] rows)
+#define VMFD_PORTRAIT_MAX 240000       // kind 16: your portrait, words (portrait.rs)
 #define VMFD_BODY_MAX (24000 * 6)      // kind 5: the on-foot body's points (the same rows, part = body part)
 #define VMFD_ART_MAXPX (200 * 200)     // kind 6: the radio's cover art; kind 7: an item's picture; kind 8: your theme's logo
 #define VMFD_LOGOS_MAXPX (96 * 96 * 16)  // kind 15: the radio stations' logos, square, one under the other
@@ -438,23 +439,26 @@ typedef struct {
     size_t ready_cap;  // the ready picture's buffer size (reused for the next one)
     int32_t refused;   // a picture with no room for it
 } planet_slot_t;
-static planet_slot_t s_planet[16];   // the globe, the close-up, the picture of where you are, the places, the hologram, the body
+static planet_slot_t s_planet[17];   // the globe, the close-up, the picture of where you are, the places, the hologram, the body
 static uint16_t planet_rev_field(int kind) {
-    return kind == 0 ? VF_PLANET_GLOBE_REV : kind == 1 ? VF_PLANET_CLOSE_REV : kind == 2 ? VF_PLACE_PIC_REV : kind == 3 ? VF_NAV_PTS_REV : kind == 4 ? VF_HOLO_REV : kind == 5 ? VF_BODY_REV : kind == 6 ? VF_RADIO_ART_REV : kind == 7 ? VF_ITEM_PIC_REV : kind == 9 ? VF_NAV_STATION_REV : kind == 11 ? VF_NAV_PTS_REV : VF_UTHEME_LOGO_REV;
+    return kind == 16 ? VF_PORTRAIT_REV : kind == 0 ? VF_PLANET_GLOBE_REV : kind == 1 ? VF_PLANET_CLOSE_REV : kind == 2 ? VF_PLACE_PIC_REV : kind == 3 ? VF_NAV_PTS_REV : kind == 4 ? VF_HOLO_REV : kind == 5 ? VF_BODY_REV : kind == 6 ? VF_RADIO_ART_REV : kind == 7 ? VF_ITEM_PIC_REV : kind == 9 ? VF_NAV_STATION_REV : kind == 11 ? VF_NAV_PTS_REV : VF_UTHEME_LOGO_REV;
 }
+
+// Kinds whose current picture the bridge names in a field.
+static bool planet_has_rev(int kind) { return (kind < 12 && kind != 10) || kind == 16; }
 
 static void apply_planet(const uint8_t *p, size_t len) {
 #ifdef VMFD_LV_BUILTIN_MEM
     (void)p; (void)len;  // no room for pictures: the panel draws the bodies itself
 #else
-    if (len < 11 || p[1] > 15) return;
+    if (len < 11 || p[1] > 16) return;
     planet_slot_t *s = &s_planet[p[1]];
     int32_t rev = (int32_t)(p[2] | (p[3] << 8) | (p[4] << 16) | ((uint32_t)p[5] << 24));
     uint16_t chunk = (uint16_t)(p[6] | (p[7] << 8)), chunks = (uint16_t)(p[8] | (p[9] << 8));
     const uint8_t *d = p + 10;
     size_t n = len - 10;
     int kind = p[1];
-    size_t maxpx = kind == 2 ? VMFD_PLACE_MAXPX : kind == 3 ? VMFD_PTS_MAX : kind == 4 ? VMFD_HOLO_MAX : kind == 5 ? VMFD_BODY_MAX : kind == 9 ? VMFD_STATION_MAX : kind == 11 || kind == 13 || kind == 14 ? VMFD_NAMES_MAX : kind == 12 ? VMFD_PLAN_MAX : kind == 15 ? VMFD_LOGOS_MAXPX : kind >= 6 ? VMFD_ART_MAXPX : VMFD_PLANET_MAXPX;
+    size_t maxpx = kind == 2 ? VMFD_PLACE_MAXPX : kind == 3 ? VMFD_PTS_MAX : kind == 4 ? VMFD_HOLO_MAX : kind == 5 ? VMFD_BODY_MAX : kind == 9 ? VMFD_STATION_MAX : kind == 11 || kind == 13 || kind == 14 ? VMFD_NAMES_MAX : kind == 12 ? VMFD_PLAN_MAX : kind == 15 ? VMFD_LOGOS_MAXPX : kind == 16 ? VMFD_PORTRAIT_MAX : kind >= 6 ? VMFD_ART_MAXPX : VMFD_PLANET_MAXPX;
     if (chunks == 0 || chunks > VMFD_PLANET_PARTS || chunk >= chunks || n > VMFD_PLANET_CHUNK) return;
     // Kind 8 (the boot logo) carries an opacity byte a pixel after its colours: RGB565A8.
     size_t bpp = kind == 8 ? 3 : 2;
@@ -515,16 +519,16 @@ static void apply_planet(const uint8_t *p, size_t len) {
 }
 
 bool vmfd_planet(int kind, vmfd_planet_t *out) {
-    if (kind < 0 || kind > 15 || !s_planet[kind].ready_buf) return false;
+    if (kind < 0 || kind > 16 || !s_planet[kind].ready_buf) return false;
     // Only the picture the bridge says is current (another body's must never show).
     int32_t want;
-    if (kind != 10 && kind < 12 && (!vmfd_get_i(planet_rev_field(kind), &want) || want != s_planet[kind].ready.rev)) return false;
+    if (planet_has_rev(kind) && (!vmfd_get_i(planet_rev_field(kind), &want) || want != s_planet[kind].ready.rev)) return false;
     if (out) *out = s_planet[kind].ready;
     return true;
 }
 
 void vmfd_planet_forget(void) {
-    for (int k = 0; k < 16; k++) {
+    for (int k = 0; k < 17; k++) {
         free(s_planet[k].ready_buf);
         s_planet[k].ready_buf = NULL;
         s_planet[k].ready.gen++;
@@ -804,8 +808,8 @@ void vmfd_models_check(void) {
     if (s_kind == 1) {
         if (vmfd_get_i(VF_TGT_REV, &want) && want != 0 && want != s_models[1].ready_rev) behind = true;
 #ifndef VMFD_LV_BUILTIN_MEM
-        for (int k = 0; k < 12; k++)
-            if (k != 10 && vmfd_get_i(planet_rev_field(k), &want) && want != 0 && want != s_planet[k].ready.rev &&
+        for (int k = 0; k < 17; k++)
+            if (planet_has_rev(k) && vmfd_get_i(planet_rev_field(k), &want) && want != 0 && want != s_planet[k].ready.rev &&
                 want != s_planet[k].refused)
                 behind = true;
 #endif
@@ -819,7 +823,7 @@ void vmfd_models_check(void) {
     vmfd_get_i(VF_SHAPE_REV, &a); vmfd_get_i(VF_TGT_REV, &b);
     key = a * 31 + b * 17;
 #ifndef VMFD_LV_BUILTIN_MEM
-    for (int k = 0; k < 12; k++) { int32_t r = 0; vmfd_get_i(planet_rev_field(k), &r); key = key * 7 + r; }
+    for (int k = 0; k < 17; k++) { int32_t r = 0; if (planet_has_rev(k)) vmfd_get_i(planet_rev_field(k), &r); key = key * 7 + r; }
 #endif
     if (key != s_tries_for) { s_tries_for = key; s_tries = 0; }
     if (s_tries >= 10) return;
@@ -837,8 +841,8 @@ void vmfd_models_check(void) {
         if (vmfd_get_i(VF_SHAPE_REV, &w) && w && w != s_shape_ready_rev) o += snprintf(t + o, sizeof t - o, " outline %ld/%ld", (long)s_shape_ready_rev, (long)w);
         if (s_kind == 1 && vmfd_get_i(VF_TGT_REV, &w) && w && w != s_models[1].ready_rev) o += snprintf(t + o, sizeof t - o, " model1 %ld/%ld", (long)s_models[1].ready_rev, (long)w);
 #ifndef VMFD_LV_BUILTIN_MEM
-        for (int k = 0; k < 12 && s_kind == 1; k++)
-            if (k != 10 && vmfd_get_i(planet_rev_field(k), &w) && w && w != s_planet[k].ready.rev && w != s_planet[k].refused)
+        for (int k = 0; k < 17 && s_kind == 1; k++)
+            if (planet_has_rev(k) && vmfd_get_i(planet_rev_field(k), &w) && w && w != s_planet[k].ready.rev && w != s_planet[k].refused)
                 o += snprintf(t + o, sizeof t - o, " pic%d %ld/%ld", k, (long)s_planet[k].ready.rev, (long)w);
 #endif
         snprintf(t + o, sizeof t - o, "; frames ok %lu, bad crc %lu, too long %lu",

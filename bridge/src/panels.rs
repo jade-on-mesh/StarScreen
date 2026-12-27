@@ -11,8 +11,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 /// Picture kinds: 0 globe, 1 close-up, 2 where you are, 3 places, 4 hologram, 5 body, 6 cover,
-/// 7 an item, 8 your theme's boot logo, 15 the radio stations' logos.
-pub const PICS: usize = 16;
+/// 7 an item, 8 your theme's boot logo, 15 the radio stations' logos,
+/// 16 your portrait.
+pub const PICS: usize = 17;
 
 use tokio::sync::{mpsc, watch};
 

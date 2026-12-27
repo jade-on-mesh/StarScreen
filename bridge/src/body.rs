@@ -10,8 +10,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use crate::face::{Face, Mix};
 use crate::gamelog::LogEvent;
 use crate::planet::PlanetTex;
+use crate::portrait::{self, Kind};
 
 /// The character's sex as the game files have it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,33 +35,14 @@ impl Sex {
 const FEMALE: [u8; 16] = [0xad, 0x4c, 0xb0, 0xef, 0x94, 0x4a, 0x79, 0xd0, 0x53, 0xc2, 0xd3, 0xb4, 0x58, 0x25, 0x38, 0xad];
 const MALE: [u8; 16] = [0x61, 0x4a, 0x6b, 0x14, 0xd5, 0x39, 0xf4, 0x25, 0x49, 0x8a, 0xb6, 0xdf, 0x86, 0xa4, 0x99, 0xa9];
 
-/// From the newest character file (.chf: 16 bytes, then zstd) in the channels' customcharacters.
-pub fn sex_from_files(channel_dirs: &[PathBuf]) -> Option<Sex> {
-    let mut newest: Option<(std::time::SystemTime, PathBuf)> = None;
-    for d in channel_dirs {
-        let dir = d.join("user").join("client").join("0").join("customcharacters");
-        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-            let p = e.path();
-            if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("chf")) {
-                if let Ok(t) = e.metadata().and_then(|m| m.modified()) {
-                    if newest.as_ref().is_none_or(|(n, _)| t > *n) {
-                        newest = Some((t, p));
-                    }
-                }
-            }
-        }
-    }
-    sex_of_chf(&std::fs::read(newest?.1).ok()?)
+/// Of the character saved last.
+pub fn sex_of_newest(saved: &[crate::face::Saved]) -> Option<Sex> {
+    sex_in(&saved.iter().max_by_key(|s| s.at)?.data)
 }
 
-pub fn sex_of_chf(b: &[u8]) -> Option<Sex> {
-    use std::io::Read;
-    let mut out = Vec::new();
-    let mut dec = ruzstd::decoding::StreamingDecoder::new(b.get(16..)?).ok()?;
-    let mut buf = [0u8; 64];
-    let n = dec.read(&mut buf).ok()?;
-    out.extend_from_slice(&buf[..n]);
-    let g: [u8; 16] = out.get(8..24)?.try_into().ok()?;
+/// The body an unpacked character file is built on.
+fn sex_in(d: &[u8]) -> Option<Sex> {
+    let g = d.get(8..24)?;
     if g == FEMALE {
         Some(Sex::Female)
     } else if g == MALE {
@@ -73,16 +56,28 @@ pub fn sex_of_chf(b: &[u8]) -> Option<Sex> {
 #[derive(Default)]
 pub struct Worn {
     pub ports: BTreeMap<String, String>,
+    /// Port -> that thing's own number: which one of them was put away or moved.
+    ids: BTreeMap<String, u64>,
     pub rev: u32,
     /// Seen before it was known who you are (the log so far, when StarScreen starts mid-game).
     waiting: Vec<LogEvent>,
+}
+
+/// Where the game puts what shows on the body: armour, clothes (shirt, jacket, trousers, shoes,
+/// gloves, hat), glasses, hair, brows and beard, and the backpack. Not a helmet clipped to the hip
+/// (helmethook) or held in a hand.
+fn is_worn_port(port: &str) -> bool {
+    matches!(port, "Body_ItemPort" | "Head_ItemPort" | "Hat_ItemPort" | "Hair_ItemPort" | "Beard_ItemPort" | "Eyebrow_ItemPort" | "Eye_Accessories_ItemPort")
+        || port.eq_ignore_ascii_case("backpack")
+        || port.starts_with("Armor_")
+        || port.starts_with("Clothing_")
 }
 
 impl Worn {
     /// Something from the log, in order. Kept until your handle is known: the game writes what
     /// you're wearing only when you put it on or join, so it must not be missed.
     pub fn hear(&mut self, e: &LogEvent) {
-        if matches!(e, LogEvent::Attached { .. } | LogEvent::JoinPu { .. }) {
+        if matches!(e, LogEvent::Attached { .. } | LogEvent::Stored { .. } | LogEvent::JoinPu { .. }) {
             self.waiting.push(e.clone());
         }
     }
@@ -97,39 +92,60 @@ impl Worn {
         }
     }
 
+    fn bare(&mut self) {
+        self.ids.clear();
+        if !self.ports.is_empty() {
+            self.ports.clear();
+            self.rev += 1;
+        }
+    }
+
+    /// That very thing is no longer where it was worn, unless it's on `but`.
+    fn off(&mut self, id: u64, but: &str) {
+        if id == 0 {
+            return;
+        }
+        let gone: Vec<String> = self.ids.iter().filter(|(p, i)| **i == id && p.as_str() != but).map(|(p, _)| p.clone()).collect();
+        for p in gone {
+            self.ids.remove(&p);
+            if self.ports.remove(&p).is_some() {
+                self.rev += 1;
+            }
+        }
+    }
+
     pub fn note_log(&mut self, e: &LogEvent, handle: &str) {
         match e {
-            LogEvent::Attached { actor, class, port, .. } if !handle.is_empty() && actor.eq_ignore_ascii_case(handle) => {
-                // On the body: armour, clothes (shirt, jacket, trousers, shoes, gloves, hat) and
-                // the backpack. Not a helmet clipped to the hip (helmethook) or held in a hand.
-                let worn = port == "Body_ItemPort"
-                    || port == "Head_ItemPort"
-                    || port == "Hat_ItemPort"
-                    || port == "Hair_ItemPort"
-                    || port == "Beard_ItemPort"
-                    || port.eq_ignore_ascii_case("backpack")
-                    || port.starts_with("Armor_")
-                    || port.starts_with("Clothing_");
-                if !worn {
+            LogEvent::Attached { actor, class, id, port } if !handle.is_empty() && actor.eq_ignore_ascii_case(handle) => {
+                // A new body (you woke up in a bed, or came back from the menu): it starts bare, and
+                // the log then lists what's on it. What the old one wore stays with it.
+                if port == "Body_ItemPort" && self.ids.get(port) != Some(id) {
+                    self.bare();
+                }
+                // Taken off into a hand, or clipped to the hip: the same thing, somewhere else.
+                self.off(*id, port);
+                if !is_worn_port(port) {
                     return;
                 }
                 // "Default" is the game emptying the slot (taking it off).
                 let class = class.to_lowercase();
                 if class == "default" {
+                    self.ids.remove(port);
                     if self.ports.remove(port).is_some() {
                         self.rev += 1;
                     }
-                } else if self.ports.get(port) != Some(&class) {
-                    self.ports.insert(port.clone(), class);
-                    self.rev += 1;
+                } else {
+                    self.ids.insert(port.clone(), *id);
+                    if self.ports.get(port) != Some(&class) {
+                        self.ports.insert(port.clone(), class);
+                        self.rev += 1;
+                    }
                 }
             }
-            LogEvent::JoinPu { .. } => {
-                if !self.ports.is_empty() {
-                    self.ports.clear();
-                    self.rev += 1;
-                }
-            }
+            // Armour, an undersuit or a backpack taken off doesn't empty its slot in the log: it's
+            // only said to be put away.
+            LogEvent::Stored { actor, id } if actor.eq_ignore_ascii_case(handle) => self.off(*id, ""),
+            LogEvent::JoinPu { .. } => self.bare(),
             _ => {}
         }
     }
@@ -250,21 +266,68 @@ fn mark_pack(parts: &mut [u16]) {
     }
 }
 
-/// Hair or a beard, by where the game keeps their models.
-fn is_hair(path: &str) -> bool {
-    let p = path.to_lowercase();
-    let name = p.rsplit('/').next().unwrap_or("").to_owned();
-    p.contains("/hair") || p.contains("/facialhair/") || name.contains("hair")
+/// What a model is of you: how it's read, shaped and drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Body,
+    Head,
+    Hair,
+    Brow,
+    Eyes,
+    Glasses,
+    Worn,
 }
 
-/// Builds the body's points from the worn models (`paths`: .skin paths as the game writes them).
-pub fn build(files: &crate::rig::Files, paths: &[String], rev: i32) -> anyhow::Result<PlanetTex> {
-    let mut pos: Vec<[f32; 3]> = Vec::new();
-    let mut tri: Vec<[u32; 3]> = Vec::new();
+impl Role {
+    fn kind(self) -> Kind {
+        match self {
+            Role::Body => Kind::Under,
+            Role::Head => Kind::Skin,
+            Role::Hair => Kind::Hair,
+            Role::Brow => Kind::Brow,
+            Role::Eyes => Kind::Eye,
+            Role::Glasses => Kind::Glass,
+            Role::Worn => Kind::Cloth,
+        }
+    }
+}
+
+/// Your face, kept from one outfit to the next: the head's files are big (some 60 MB).
+static FACE: Mutex<Option<(String, Mix, Arc<Face>)>> = Mutex::new(None);
+
+fn face_of(files: &crate::rig::Files, skin: &str, base: &[[f32; 3]], mix: &Mix) -> Option<Arc<Face>> {
+    let mut kept = FACE.lock().expect("face");
+    if let Some((p, m, f)) = kept.as_ref() {
+        if p == skin && m == mix {
+            return Some(Arc::clone(f));
+        }
+    }
+    let made = files
+        .get(&crate::face::dna_path(skin))
+        .zip(files.get(skin))
+        .ok_or_else(|| anyhow::anyhow!("no DNA beside {skin}"))
+        .and_then(|(dna, sk)| Face::new(&dna, &sk, base, mix));
+    match made {
+        Ok(f) => {
+            let f = Arc::new(f);
+            *kept = Some((skin.to_owned(), *mix, Arc::clone(&f)));
+            Some(f)
+        }
+        Err(e) => {
+            tracing::warn!("your face: {e:#}");
+            None
+        }
+    }
+}
+
+/// Builds the body's points and the portrait from the worn models (`models`: .skin paths as the
+/// game writes them), with the face `mix` makes.
+pub fn build(files: &crate::rig::Files, models: &[(String, Role)], mix: Option<&Mix>, rev: i32) -> anyhow::Result<(PlanetTex, Option<PlanetTex>)> {
+    let mut read: Vec<(Role, Vec<[f32; 3]>, Vec<[u32; 3]>)> = Vec::new();
     // Rigid pieces (a backpack: .cga), hung on a bone in the game; placed on the back below.
-    let mut rigid: Vec<(Vec<[f32; 3]>, Vec<[u32; 3]>)> = Vec::new();
-    let mut hair: Vec<[u32; 3]> = Vec::new();
-    for p in paths {
+    let mut rigid: Vec<Rigid> = Vec::new();
+    let mut face = None;
+    for (p, role) in models {
         let file = format!("{p}m");
         let lp = p.to_lowercase();
         if lp.ends_with(".cga") || lp.ends_with(".cgf") {
@@ -282,25 +345,100 @@ pub fn build(files: &crate::rig::Files, paths: &[String], rev: i32) -> anyhow::R
         };
         match crate::scfiles::skin_mesh(&b) {
             Ok((v, t)) => {
-                let base = pos.len() as u32;
-                pos.extend(v);
-                let to = if is_hair(p) { &mut hair } else { &mut tri };
-                to.extend(t.into_iter().map(|t| t.map(|i| i + base)));
+                if *role == Role::Head && face.is_none() {
+                    face = mix.and_then(|m| face_of(files, p, &v, m));
+                }
+                read.push((*role, v, t));
             }
             Err(e) => tracing::debug!("body: {file}: {e:#}"),
+        }
+    }
+    put_together(read, rigid, face.as_deref(), rev)
+}
+
+/// Brows are strands over a band that covers the whole brow, which only its texture makes look like
+/// one: just the strands (nothing joined together that's longer than a strand).
+fn strands(v: &[[f32; 3]], t: Vec<[u32; 3]>) -> Vec<[u32; 3]> {
+    fn root(up: &mut [u32], mut i: u32) -> u32 {
+        while up[i as usize] != i {
+            up[i as usize] = up[up[i as usize] as usize];
+            i = up[i as usize];
+        }
+        i
+    }
+    let mut up: Vec<u32> = (0..v.len() as u32).collect();
+    for [a, b, c] in &t {
+        for x in [b, c] {
+            let (p, q) = (root(&mut up, *a), root(&mut up, *x));
+            up[p as usize] = q;
+        }
+    }
+    let mut size: BTreeMap<u32, ([f32; 3], [f32; 3])> = BTreeMap::new();
+    for i in t.iter().flatten() {
+        let (lo, hi) = size.entry(root(&mut up, *i)).or_insert(([f32::MAX; 3], [f32::MIN; 3]));
+        for k in 0..3 {
+            lo[k] = lo[k].min(v[*i as usize][k]);
+            hi[k] = hi[k].max(v[*i as usize][k]);
+        }
+    }
+    t.into_iter()
+        .filter(|t| {
+            let (lo, hi) = size[&root(&mut up, t[0])];
+            (0..3).all(|k| hi[k] - lo[k] < 0.025)
+        })
+        .collect()
+}
+
+/// The pieces, each as modelled, made into the points and the portrait.
+fn put_together(read: Vec<(Role, Vec<[f32; 3]>, Vec<[u32; 3]>)>, rigid: Vec<Rigid>, face: Option<&Face>, rev: i32) -> anyhow::Result<(PlanetTex, Option<PlanetTex>)> {
+    let mut pos: Vec<[f32; 3]> = Vec::new();
+    // For the points (the brows and eyes are too small for those), and all of it for the portrait.
+    let (mut tri, mut hair, mut all) = (Vec::new(), Vec::new(), Vec::new());
+    for (role, mut v, t) in read {
+        if let Some(f) = face {
+            match role {
+                Role::Head => f.shape(&mut v),
+                Role::Hair | Role::Brow | Role::Eyes | Role::Glasses => f.carry(&mut v),
+                Role::Body | Role::Worn => {}
+            }
+        }
+        let t = if role == Role::Brow { strands(&v, t) } else { t };
+        let base = pos.len() as u32;
+        pos.extend(v);
+        for t in t {
+            let t = t.map(|i| i + base);
+            all.push((t, role.kind()));
+            match role {
+                Role::Brow | Role::Eyes => {}
+                Role::Hair => hair.push(t),
+                _ => tri.push(t),
+            }
         }
     }
     if tri.is_empty() {
         anyhow::bail!("none of the body's models could be read");
     }
-    let (px, n) = points(pos, tri, rigid, hair, rev);
-    Ok(PlanetTex { kind: 5, rev, w: n as u16, h: 6, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: Arc::new(px) })
+    let p = points(pos, tri, rigid, hair, rev);
+    all.extend(p.pack.into_iter().map(|t| (t, Kind::Cloth)));
+    let portrait = portrait::frames(&portrait::Scene { pos: p.pos, tri: all }, p.tall).and_then(|f| portrait::pack(&f, rev));
+    Ok((PlanetTex { kind: 5, rev, w: p.n as u16, h: 6, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: Arc::new(p.px) }, portrait))
 }
 
 type Rigid = (Vec<[f32; 3]>, Vec<[u32; 3]>);
 
-/// The points of the pieces put together: (rows of x, y, z, facing, light, part; how many).
-fn points(mut pos: Vec<[f32; 3]>, mut tri: Vec<[u32; 3]>, mut rigid: Vec<Rigid>, hair: Vec<[u32; 3]>, rev: i32) -> (Vec<u16>, usize) {
+/// The pieces put together.
+struct Points {
+    /// Rows of x, y, z, facing, light, part; how many.
+    px: Vec<u16>,
+    n: usize,
+    /// Every corner as it's shown (facing −y, arms down, the backpack on), metres.
+    pos: Vec<[f32; 3]>,
+    /// The backpack's triangles, among those corners.
+    pack: Vec<[u32; 3]>,
+    tall: f32,
+}
+
+fn points(mut pos: Vec<[f32; 3]>, mut tri: Vec<[u32; 3]>, mut rigid: Vec<Rigid>, hair: Vec<[u32; 3]>, rev: i32) -> Points {
     // The game's characters face +y, their right hand towards +x. The panels look from −y: turned
     // round, they face you, their left on your right.
     for v in &mut pos {
@@ -362,11 +500,12 @@ fn points(mut pos: Vec<[f32; 3]>, mut tri: Vec<[u32; 3]>, mut rigid: Vec<Rigid>,
     // The models are in the pose they're made in, arms out: lower the arms to the sides (parts were
     // tagged above, in that pose).
     lower_arms(&mut pos, centre[0], lo[2], h);
+    let pack = tri[worn..].to_vec();
     let upos: Vec<[f32; 3]> = pos.iter().map(|v| [0, 1, 2].map(|i| (v[i] - centre[i]) * k)).collect();
     if hair.is_empty() {
         let (mut px, n, _) = crate::holo::points_in(upos, &[], tagged, rev, BODY_SURFACE, BODY_FOLDS, true, 0);
         mark_pack(&mut px[5 * n..]);
-        return (px, n);
+        return Points { px, n, pos, pack, tall: h };
     }
     let strands = hair.into_iter().map(|t| (t, 1u8)).collect();
     let (mut a, na, _) = crate::holo::points_in(upos.clone(), &[], tagged, rev, BODY_SURFACE - HAIR_SURFACE, BODY_FOLDS, true, 0);
@@ -385,77 +524,119 @@ fn points(mut pos: Vec<[f32; 3]>, mut tri: Vec<[u32; 3]>, mut rigid: Vec<Rigid>,
         px.extend_from_slice(&a[row * na..(row + 1) * na]);
         px.extend_from_slice(&b[row * nb..(row + 1) * nb]);
     }
-    (px, na + nb)
+    Points { px, n: na + nb, pos, pack, tall: h }
 }
 
-/// The bridge's body: what's worn, the character's sex, and the points once built (on a thread of
-/// its own: reading the models takes a few seconds).
+/// The bridge's body: what's worn, the character's sex, and the points and portrait once built (on
+/// a thread of its own: reading the models takes a few seconds).
 pub struct Body {
     pub worn: Worn,
-    built_for: Option<(Sex, u32)>,
+    built_for: Option<Wanted>,
+    /// What's worn as last seen, and since when: an outfit goes on piece by piece.
+    settled: (u32, std::time::Instant),
     pub points: Arc<Mutex<Option<Arc<PlanetTex>>>>,
+    pub portrait: Arc<Mutex<Option<Arc<PlanetTex>>>>,
     busy: Arc<Mutex<bool>>,
     rev: i32,
 }
 
+/// What a build is of: the sex, what's worn, and when a character was last saved.
+type Wanted = (Sex, u32, Option<std::time::SystemTime>);
+
+/// An outfit is built once nothing has changed for this long.
+const SETTLE: std::time::Duration = std::time::Duration::from_millis(1500);
+
 impl Body {
     pub fn new() -> Self {
-        Body { worn: Worn::default(), built_for: None, points: Arc::new(Mutex::new(None)), busy: Arc::new(Mutex::new(false)), rev: 0x5000 }
+        Body {
+            worn: Worn::default(),
+            built_for: None,
+            settled: (0, std::time::Instant::now()),
+            points: Arc::default(),
+            portrait: Arc::default(),
+            busy: Arc::new(Mutex::new(false)),
+            rev: 0x5000,
+        }
     }
 
-    /// Rebuilds when what's worn or the sex changed (and the game's data is at hand).
-    pub fn tick(&mut self, sex: Sex, p4k: Option<&Path>) {
-        if self.built_for == Some((sex, self.worn.rev)) || *self.busy.lock().expect("body") {
+    /// The models of what's worn, the body and head first.
+    fn models(&self, sex: Sex, gd: &crate::gamedata::GameData) -> Vec<(String, Role)> {
+        const ORDER: [(&str, Role); 19] = [
+            ("Body_ItemPort", Role::Body),
+            ("Head_ItemPort", Role::Head),
+            ("Armor_Undersuit", Role::Worn),
+            ("Clothing_Legs", Role::Worn),
+            ("Clothing_Feet", Role::Worn),
+            ("Clothing_Torso_0", Role::Worn),
+            ("Clothing_Torso_1", Role::Worn),
+            ("Clothing_Torso_2", Role::Worn),
+            ("Clothing_Hands", Role::Worn),
+            ("Armor_Legs", Role::Worn),
+            ("Armor_Torso", Role::Worn),
+            ("Armor_Arms", Role::Worn),
+            ("Armor_Helmet", Role::Worn),
+            ("Hat_ItemPort", Role::Worn),
+            ("Armor_Backpack", Role::Worn),
+            ("backpack", Role::Worn),
+            ("Eye_Accessories_ItemPort", Role::Glasses),
+            ("Beard_ItemPort", Role::Hair),
+            ("Hair_ItemPort", Role::Hair),
+        ];
+        let of = |class: &str| gd.wearables.get(class).map(|(_, f, m)| if sex == Sex::Female { f.clone() } else { m.clone() }).filter(|p| !p.is_empty());
+        // A helmet covers the head and all that's on it, as it does in the game.
+        let helmet = self.worn.ports.contains_key("Armor_Helmet");
+        let mut out: Vec<(String, Role)> = Vec::new();
+        for (port, role) in ORDER {
+            if helmet && matches!(role, Role::Hair | Role::Glasses) {
+                continue;
+            }
+            if let Some(p) = self.worn.ports.get(port).and_then(|c| of(c)) {
+                out.push((p, role));
+            }
+        }
+        if !out.iter().any(|m| m.1 == Role::Body && m.0.contains("/body/")) {
+            out.insert(0, (of("body_01_nomagicpocket").unwrap_or_else(|| default_body(sex).to_owned()), Role::Body));
+        }
+        if !helmet {
+            // Game.log doesn't always list the head the character customiser gives you: the game's
+            // own head for this sex. Its eyes are beside it.
+            if !out.iter().any(|m| m.1 == Role::Head) {
+                out.extend(of("pu_protos_head").map(|p| (p, Role::Head)));
+            }
+            if let Some(eyes) = out.iter().find(|m| m.1 == Role::Head).and_then(|m| m.0.strip_suffix("_head.skin").map(|b| format!("{b}_eyes.skin"))) {
+                out.push((eyes, Role::Eyes));
+            }
+            out.extend(self.worn.ports.get("Eyebrow_ItemPort").and_then(|c| of(c)).map(|p| (p, Role::Brow)));
+        }
+        out
+    }
+
+    /// Rebuilds when what's worn, the sex or a saved character changed (and the game's data is at hand).
+    pub fn tick(&mut self, sex: Sex, p4k: Option<&Path>, saved: &[crate::face::Saved]) {
+        if self.settled.0 != self.worn.rev {
+            self.settled = (self.worn.rev, std::time::Instant::now());
+        }
+        let want: Wanted = (sex, self.worn.rev, saved.iter().map(|s| s.at).max());
+        if self.built_for == Some(want) || *self.busy.lock().expect("body") || (self.built_for.is_some() && self.settled.1.elapsed() < SETTLE) {
             return;
         }
         let (Some(p4k), Some(gd)) = (p4k, crate::gamedata::current()) else { return };
-        self.built_for = Some((sex, self.worn.rev));
+        self.built_for = Some(want);
         self.rev += 1;
-        // The worn models, the body and head first; without a Game.log list yet, the bare body.
-        let order = [
-            "Body_ItemPort", "Head_ItemPort", "Armor_Undersuit", "Clothing_Legs", "Clothing_Feet", "Clothing_Torso_0",
-            "Clothing_Torso_1", "Clothing_Hands", "Armor_Legs", "Armor_Torso", "Armor_Arms", "Armor_Helmet", "Hat_ItemPort",
-            "Armor_Backpack", "backpack", "Beard_ItemPort", "Hair_ItemPort",
-        ];
-        // A helmet covers the hair and beard, as it does in the game.
-        let helmet = self.worn.ports.contains_key("Armor_Helmet");
-        let mut paths: Vec<String> = Vec::new();
-        for port in order {
-            if helmet && matches!(port, "Hair_ItemPort" | "Beard_ItemPort") {
-                continue;
-            }
-            if let Some(class) = self.worn.ports.get(port) {
-                if let Some((_, f, m)) = gd.wearables.get(class) {
-                    let p = if sex == Sex::Female { f } else { m };
-                    if !p.is_empty() {
-                        paths.push(p.clone());
-                    }
-                }
-            }
-        }
-        // Game.log doesn't list the head the character customiser gives you: the game's own head
-        // for this sex, unless a helmet hides it.
-        let has_head = paths.iter().any(|p| !is_hair(p) && (p.to_lowercase().contains("/heads/") || p.to_lowercase().contains("_head")));
-        if !has_head && !self.worn.ports.contains_key("Armor_Helmet") {
-            if let Some((_, f, m)) = gd.wearables.get("pu_protos_head") {
-                let p = if sex == Sex::Female { f } else { m };
-                if !p.is_empty() {
-                    paths.push(p.clone());
-                }
-            }
-        }
-        if !paths.iter().any(|p| p.contains("/body/")) {
-            let bare = gd.wearables.get("body_01_nomagicpocket").map(|(_, f, m)| if sex == Sex::Female { f.clone() } else { m.clone() });
-            paths.insert(0, bare.filter(|p| !p.is_empty()).unwrap_or_else(|| default_body(sex).to_owned()));
-        }
-        let (out, busy, rev, p4k) = (Arc::clone(&self.points), Arc::clone(&self.busy), self.rev, p4k.to_path_buf());
+        let models = self.models(sex, &gd);
+        let ids: Vec<[u8; 16]> = ["Hair_ItemPort", "Eyebrow_ItemPort", "Beard_ItemPort"].iter().filter_map(|p| gd.head_ids.get(self.worn.ports.get(*p)?)).filter_map(|i| crate::face::id_bytes(i)).collect();
+        let you = crate::face::pick(saved.iter().filter(|s| sex_in(&s.data) == Some(sex)), &ids);
+        let mix = you.and_then(|s| crate::face::mix(&s.data));
+        let face = you.map_or_else(|| "no saved character".to_owned(), |s| s.path.file_stem().unwrap_or_default().to_string_lossy().into_owned());
+        let (out, out2, busy, rev, p4k) = (Arc::clone(&self.points), Arc::clone(&self.portrait), Arc::clone(&self.busy), self.rev, p4k.to_path_buf());
         *busy.lock().expect("body") = true;
         std::thread::spawn(move || {
             let t = std::time::Instant::now();
-            match crate::rig::Files::open(&p4k).and_then(|f| build(&f, &paths, rev)) {
-                Ok(pt) => {
-                    tracing::info!("body hologram ready in {:.1} s ({} models, {} points)", t.elapsed().as_secs_f32(), paths.len(), pt.w);
+            match crate::rig::Files::open(&p4k).and_then(|f| build(&f, &models, mix.as_ref(), rev)) {
+                Ok((pt, portrait)) => {
+                    tracing::info!("body hologram ready in {:.1} s ({} models, {} points, face: {face}{})", t.elapsed().as_secs_f32(), models.len(), pt.w, if portrait.is_some() { "" } else { ", no portrait" });
                     *out.lock().expect("body") = Some(Arc::new(pt));
+                    *out2.lock().expect("portrait") = portrait.map(Arc::new);
                 }
                 Err(e) => tracing::warn!("body hologram: {e:#}"),
             }
@@ -481,12 +662,9 @@ mod tests {
         let mut w = Worn::default();
         let at = |port: &str, class: &str| LogEvent::Attached { actor: "Jade".into(), class: class.into(), id: 0, port: port.into() };
         w.note_log(&at("Hair_ItemPort", "hair_65"), "Jade");
-        w.note_log(&at("Eyebrow_ItemPort", "brows_003"), "Jade");
+        w.note_log(&at("Eyelashes_ItemPort", "head_eyelashes"), "Jade");
         assert_eq!(w.ports.get("Hair_ItemPort").map(String::as_str), Some("hair_65"));
         assert_eq!(w.ports.len(), 1);
-        assert!(is_hair("Objects/Characters/Human/heads/shared/hair_v2/sc/female/f_hair_65.skin"));
-        assert!(is_hair("Objects/Characters/Human/heads/shared/facialhair/sc/male/m_facial_hair_019.skin"));
-        assert!(!is_hair("Objects/Characters/Human/heads/female/pu/protos_human_female_face_t1_pu/protos_human_female_face_t1_pu_head.skin"));
     }
 
     /// The hair's points come out of the same total, and the clothes keep nearly all of theirs.
@@ -511,11 +689,66 @@ mod tests {
             pos.extend([[x, y, 1.75], [x * 1.05, y * 1.05, 1.6], [x, y + 0.01, 1.6]]);
             hair.push([b, b + 1, b + 2]);
         }
-        let (px, n) = points(pos.clone(), tri.clone(), Vec::new(), hair, 1);
-        let (_, bare) = points(pos, tri, Vec::new(), Vec::new(), 1);
+        let Points { px, n, .. } = points(pos.clone(), tri.clone(), Vec::new(), hair, 1);
+        let bare = points(pos, tri, Vec::new(), Vec::new(), 1).n;
         assert_eq!(px.len(), n * 6);
         assert!(n <= BODY_SURFACE + BODY_FOLDS && bare <= BODY_SURFACE + BODY_FOLDS);
         assert_eq!(px[5 * n..].iter().filter(|p| **p == 1 | HAIR).count(), HAIR_SURFACE);
+    }
+
+    /// Your face and portrait from real files: FACE_DIR=<folder: head.dna, head.skin, c*.chf and
+    /// .bin meshes> cargo test -- --ignored portrait_from. Writes PNGs and what the panels get.
+    #[test]
+    #[ignore]
+    fn portrait_from_real_files() {
+        let dir = std::env::var("FACE_DIR").unwrap();
+        let read = |k: &str| {
+            let b = std::fs::read(format!("{dir}/{k}.bin")).unwrap();
+            let u = |o: usize| u32::from_le_bytes(b[o..o + 4].try_into().unwrap());
+            let (nv, nt) = (u(0) as usize, u(4) as usize);
+            let v: Vec<[f32; 3]> = (0..nv).map(|i| [0, 1, 2].map(|k| f32::from_bits(u(8 + i * 12 + k * 4)))).collect();
+            let t: Vec<[u32; 3]> = (0..nt).map(|i| [0, 1, 2].map(|k| u(8 + nv * 12 + i * 12 + k * 4))).collect();
+            (v, t)
+        };
+        let (dna, skin) = (std::fs::read(format!("{dir}/head.dna")).unwrap(), std::fs::read(format!("{dir}/head.skin")).unwrap());
+        let base = read("pu_protos_head").0;
+        let suits: [(&str, &[(&str, Role)]); 3] = [
+            ("bare", &[]),
+            ("suit", &[("qrt_mantis_undersuit_01_01_iae2024", Role::Worn), ("outlaw_legacy_medium_armor_core_02_01_01", Role::Worn), ("fio_glasses_02_01_01", Role::Glasses)]),
+            ("helmet", &[("qrt_mantis_undersuit_01_01_iae2024", Role::Worn), ("outlaw_legacy_medium_armor_core_02_01_01", Role::Worn), ("rsi_odyssey_undersuit_helmet_01_01_01", Role::Worn)]),
+        ];
+        // No face tears: no edge of the head grows far beyond its length, whichever head it's of.
+        let tris = read("pu_protos_head").1;
+        for h in 0..49 {
+            let mut mix: Mix = [[(0, 0.0); 4]; crate::face::REGIONS];
+            mix.iter_mut().for_each(|r| r[0] = (h, 1.0));
+            let mut v = base.clone();
+            Face::new(&dna, &skin, &base, &mix).unwrap().shape(&mut v);
+            let len = |p: &[[f32; 3]], a: u32, b: u32| (0..3).map(|k| (p[a as usize][k] - p[b as usize][k]).powi(2)).sum::<f32>().sqrt();
+            let worst = tris.iter().flat_map(|t| [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])]).map(|(a, b)| (len(&v, a, b) - len(&base, a, b), a, b)).max_by(|x, y| x.0.total_cmp(&y.0)).unwrap();
+            if worst.0 > 0.004 { println!("head {h}: an edge {:.1} mm longer at {:?}", worst.0 * 1000.0, base[worst.1 as usize]); }
+        }
+        for c in 0..5 {
+            let d = crate::face::unpack(&std::fs::read(format!("{dir}/c{c}.chf")).unwrap()).unwrap();
+            let mix = crate::face::mix(&d).unwrap();
+            let t = std::time::Instant::now();
+            let face = Face::new(&dna, &skin, &base, &mix).unwrap();
+            println!("c{c}: {:?}, face in {:.2} s", sex_in(&d), t.elapsed().as_secs_f32());
+            for (name, extra) in suits.iter().take(if c == 4 { 3 } else { 1 }) {
+                let mut m = vec![("body_01_nomagicpocket", Role::Body)];
+                if *name != "helmet" {
+                    m.extend([("pu_protos_head", Role::Head), ("hair_65", Role::Hair), ("brows_003", Role::Brow), ("head_eyes_brown_03", Role::Eyes)]);
+                }
+                m.extend(extra.iter());
+                let t = std::time::Instant::now();
+                let pieces = m.iter().map(|(k, r)| { let (v, t) = read(k); (*r, v, t) }).collect();
+                let (pts, por) = put_together(pieces, Vec::new(), Some(&face), 1).unwrap();
+                let por = por.unwrap();
+                println!("  {name}: {} points, portrait {} KB, {:.1} s", pts.w, por.px.len() / 512, t.elapsed().as_secs_f32());
+                std::fs::write(format!("{dir}/{name}{c}.pts"), pts.px.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
+                std::fs::write(format!("{dir}/{name}{c}.pic"), crate::planet::payloads(&por).iter().flat_map(|p| p[10..].to_vec()).collect::<Vec<u8>>()).unwrap();
+            }
+        }
     }
 
     /// Pictures from real models: HAIR_DIR=<folder of .bin meshes> cargo test -- --ignored hair_from
@@ -549,7 +782,7 @@ mod tests {
             }
             let t0 = std::time::Instant::now();
             let rigid = if h == "pack" { pack.clone().into_iter().collect() } else { Vec::new() };
-            let (px, n) = points(pos, tri, rigid, hair, 1);
+            let Points { px, n, .. } = points(pos, tri, rigid, hair, 1);
             println!("{h:8} {n} points in {:.1} s", t0.elapsed().as_secs_f32());
             std::fs::write(format!("{dir}/out_{h}.pts"), px.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
         }
@@ -566,7 +799,7 @@ mod tests {
             pos.extend(tetra(c, s));
             tri.extend([[b, b + 1, b + 2], [b, b + 1, b + 3], [b + 1, b + 2, b + 3], [b, b + 2, b + 3]]);
         }
-        let (px, n) = points(pos, tri, Vec::new(), Vec::new(), 1);
+        let Points { px, n, .. } = points(pos, tri, Vec::new(), Vec::new(), 1);
         let at = |row: usize, i: usize| px[row * n + i] as i16;
         let some = |part: u16| (0..n).filter(|&i| px[5 * n + i] == part).collect::<Vec<_>>();
         assert!(some(1).iter().any(|&i| at(1, i) < -1000) && !some(1).iter().any(|&i| at(1, i) > 1000), "the nose is towards you (-y)");
@@ -588,7 +821,7 @@ mod tests {
     /// StarScreen started again mid-game: the armour put on before is still on the hologram.
     #[test]
     fn what_was_put_on_before_starscreen_started_counts() {
-        let line = |class: &str, port: &str| crate::gamelog::parse_line(&format!("<2026-12-27T02:04:42.242Z> [Notice] <AttachmentReceived> Player[JadeStarwatcher] Attachment[{class}_9, {class}, 9] Status[persistent] Port[{port}] Elapsed[0.1] [Team_CoreGameplayFeatures][Inventory]")).unwrap();
+        let line = |class: &str, port: &str| crate::gamelog::parse_line(&format!("<2026-12-27T02:04:42.242Z> [Notice] <AttachmentReceived> Player[JadeStarwatcher] Attachment[{class}_9, {class}, {}] Status[persistent] Port[{port}] Elapsed[0.1] [Team_CoreGameplayFeatures][Inventory]", class.len() * 100 + port.len())).unwrap();
         let join = crate::gamelog::parse_line("<2026-12-27T02:04:04.688Z> [Notice] <Join PU> address[1.2.3.4] port[64351] shard[pub_euw1b_1_160] locationId[1] [Team_GameServices][GIM][Matchmaking]").unwrap();
         let mut w = Worn::default();
         for e in [line("rsi_odyssey_undersuit_01_01_01", "Armor_Undersuit"), line("menu_helmet", "Armor_Helmet"), join, line("outlaw_legacy_medium_armor_core_02_01_01", "Armor_Torso")] {
@@ -601,6 +834,37 @@ mod tests {
         w.hear(&line("rsi_deckcrew_armor_light_helmet_01_01_10", "Armor_Helmet"));
         w.settle("JadeStarwatcher");
         assert_eq!(w.ports.len(), 2);
+    }
+
+    /// Lines as the game writes them when you change: armour taken off is only said to be put away,
+    /// a helmet goes to your hand or your hip, and a new body wears only what's listed after it.
+    #[test]
+    fn taking_things_off_reaches_the_hologram() {
+        let read = |l: &str| crate::gamelog::parse_line(l).unwrap();
+        let on = |id: u64, class: &str, port: &str| read(&format!("<2026-12-27T07:52:42.242Z> [Notice] <AttachmentReceived> Player[JadeStarwatcher] Attachment[{class}_{id}, {class}, {id}] Status[persistent] Port[{port}] Elapsed[0.1] [Team_CoreGameplayFeatures][Inventory]"));
+        let away = |id: u64, class: &str, who: &str| read(&format!("<2026-12-27T07:52:49.000Z> [Notice] <StoreItem> Request[16] store '{class}_{id}' [{id}] by '{who}' [595395807326] To Inventory[INVALID] Class[{class}] Rank[amnuzjlyylwizn] ItemsCount[838] [Team_CoreGameplayFeatures][Inventory]"));
+        let me = "JadeStarwatcher";
+        let mut w = Worn::default();
+        for e in [on(1, "body_01_noMagicPocket", "Body_ItemPort"), on(2, "suit", "Armor_Undersuit"), on(3, "core", "Armor_Torso"), on(4, "pack", "backpack"), on(5, "helmet", "Armor_Helmet"), on(6, "fio_glasses", "Eye_Accessories_ItemPort")] {
+            w.note_log(&e, me);
+        }
+        assert_eq!(w.ports.len(), 6);
+        let rev = w.rev;
+        w.note_log(&away(3, "core", "SomeoneElse"), me);
+        w.note_log(&away(99, "core", me), me);
+        assert_eq!(w.rev, rev, "not yours, or not on you");
+        w.note_log(&away(3, "core", me), me);
+        w.note_log(&away(4, "pack", me), me);
+        assert!(!w.ports.contains_key("Armor_Torso") && !w.ports.contains_key("backpack"));
+        assert_eq!(w.rev, rev + 2);
+        // Swapped in one go: the new one is on before the old one is put away.
+        w.note_log(&on(7, "suit_b", "Armor_Undersuit"), me);
+        w.note_log(&away(2, "suit", me), me);
+        assert_eq!(w.ports["Armor_Undersuit"], "suit_b");
+        w.note_log(&on(5, "helmet", "helmethook_attach"), me);
+        assert!(!w.ports.contains_key("Armor_Helmet"));
+        w.note_log(&on(8, "body_01_noMagicPocket", "Body_ItemPort"), me);
+        assert_eq!(w.ports.keys().collect::<Vec<_>>(), ["Body_ItemPort"]);
     }
 
     #[test]

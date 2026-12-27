@@ -571,6 +571,28 @@ pub fn play_station(data_dir: &Path, key: &str) {
     });
 }
 
+/// StarScreen is about to start itself again (an update, new settings): the radio, if it's
+/// playing, comes back on by itself.
+pub fn leave_note(data_dir: &Path) {
+    note_if(data_dir, PLAYING.load(Ordering::Relaxed));
+}
+
+fn note_if(data_dir: &Path, playing: bool) {
+    if playing {
+        let _ = std::fs::write(data_dir.join(NOTE), "");
+    }
+}
+
+/// Just started: was the radio playing when StarScreen went to start itself again? Told once, and
+/// only if that wasn't long ago (an update that never came back up isn't a wish for music tomorrow).
+pub fn take_note(data_dir: &Path) -> bool {
+    let f = data_dir.join(NOTE);
+    let fresh = std::fs::metadata(&f).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().map_or(true, |d| d < Duration::from_secs(600)));
+    let _ = std::fs::remove_file(&f);
+    fresh
+}
+const NOTE: &str = "radio-was-on";
+
 pub fn stop() {
     RUN.fetch_add(1, Ordering::Relaxed);
     PLAYING.store(false, Ordering::Relaxed);
@@ -1184,6 +1206,19 @@ mod tests {
         assert_eq!(super::host_check_cookie("Request queued: Zardonic"), None);
     }
     use super::*;
+
+    #[test]
+    fn the_radio_comes_back_after_an_update_once() {
+        let d = std::env::temp_dir().join(format!("ss-radio-note-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        assert!(!take_note(&d));
+        note_if(&d, false);
+        assert!(!take_note(&d), "it wasn't playing");
+        note_if(&d, true);
+        assert!(take_note(&d));
+        assert!(!take_note(&d), "only once");
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     /// Plays the station (to the panel stream, no speakers) for 20 s and prints the waveform the
     /// panels would get, twice over with a stop between. STARSCREEN_RADIO_TEST=1 to run.

@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use crate::datacore::{ref_id, DataCore};
 
-const VERSION: u32 = 21;
+const VERSION: u32 = 22;
 const CONTRACT_TYPES: [&str; 3] = ["CareerContract", "Contract", "ContractLegacy"];
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -87,6 +87,9 @@ pub struct GameData {
     /// for the on-foot body.
     #[serde(default)]
     pub wearables: HashMap<String, (String, String, String)>,
+    /// Hair, brows and beards (lowercase class) -> the record's id: a saved character names its own by it.
+    #[serde(default)]
+    pub head_ids: HashMap<String, String>,
     /// Contract id (32 hex digits, lowercase) -> what the game's data says about it.
     #[serde(default)]
     pub contract_info: HashMap<String, ContractInfo>,
@@ -1520,6 +1523,9 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
         }
         if slot.starts_with("Char_") && (!f.is_empty() || !m.is_empty()) {
             let class = rd.dc.record_name(i).trim_start_matches("EntityClassDefinition.").to_lowercase();
+            if matches!(slot.as_str(), "Char_Head_Hair" | "Char_Head_Eyebrow" | "Char_Head_Beard") {
+                gd.head_ids.insert(class.clone(), rd.dc.record_id(i));
+            }
             gd.wearables.insert(class, (slot, f, m));
         }
     }

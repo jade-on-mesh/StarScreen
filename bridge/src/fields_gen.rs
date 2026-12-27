@@ -1271,6 +1271,8 @@ pub mod id {
     pub const ALERT_PAST_4: u16 = 0x1B7E;
     /// Seconds warnings stay quiet for (absent: they aren't)
     pub const ALERT_QUIET: u16 = 0x1B7F;
+    /// Your portrait's pictures (picture kind 16): changes with a new build
+    pub const PORTRAIT_REV: u16 = 0x1B80;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -1907,4 +1909,5 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1B7D, "alert_past_3", Ty::Str),
     (0x1B7E, "alert_past_4", Ty::Str),
     (0x1B7F, "alert_quiet", Ty::I32),
+    (0x1B80, "portrait_rev", Ty::I32),
 ];

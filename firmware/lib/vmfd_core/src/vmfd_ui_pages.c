@@ -2036,6 +2036,110 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
     injury_scan(layer, x0, y0, w, h, sev, pm);
     return true;
 }
+
+// ---- Your portrait: head and shoulders in light, turning (picture kind 16, portrait.rs) ----------
+static bool s_portrait;   // shown instead of the whole body: a tap on the figure swaps them
+
+static bool body_portrait(lv_layer_t *layer, const lv_area_t *box) {
+    enum { PW = 144, PH = 200 };
+    vmfd_planet_t pt;
+    if (!vmfd_planet(16, &pt) || pt.px[0] != PW || pt.px[1] != PH || pt.px[2] < 2 || pt.px[2] > 64) return false;
+    const uint8_t *b = (const uint8_t *)pt.px;
+    uint32_t end = (uint32_t)pt.w * pt.h * 2;
+    int n = pt.px[2];
+    // Where each picture's rows start (once per portrait): they're as long as what's lit in them.
+    static uint32_t *row;
+    static uint32_t row_gen = UINT32_MAX;
+    static int row_n;
+    if (!row || row_gen != pt.gen || row_n != n) {
+        free(row);
+        row = malloc((size_t)n * PH * sizeof *row);
+        if (!row) return false;
+        uint32_t at = 8;
+        for (int i = 0; i < n * PH; i++) {
+            if (at + 2 > end || b[at] + b[at + 1] > PW || at + 2 + b[at + 1] > end) { free(row); row = NULL; return false; }
+            row[i] = at;
+            at += 2u + b[at + 1];
+        }
+        row_gen = pt.gen;
+        row_n = n;
+    }
+    int bw = lv_area_get_width(box), h = lv_area_get_height(box), w = h * PW / PH;
+    if (w > bw) { w = bw; h = w * PH / PW; }
+    if (w < 30) return false;
+    static uint8_t *img;
+    static int iw, ih;
+    static uint8_t *cur;   // the picture for this moment, at its own size
+    if (!cur) cur = malloc(PW * PH);
+    if (iw != w || ih != h) { free(img); img = malloc((size_t)w * h * 4); iw = w; ih = h; }
+    if (!img || !cur) { iw = ih = 0; return false; }
+    // Between two of the pictures, some of each: it turns smoothly.
+    float f = (sinf(vmfd_millis() * 0.0004f) + 1) * 0.5f * (n - 1);
+    int k = (int)f;
+    if (k > n - 2) k = n - 2;
+    uint32_t mix = (uint32_t)((f - k) * 256);
+    for (int y = 0; y < PH; y++) {
+        uint8_t *o = cur + y * PW;
+        memset(o, 0, PW);
+        const uint8_t *p = b + row[k * PH + y], *q = b + row[(k + 1) * PH + y];
+        for (int x = 0; x < p[1]; x++) o[p[0] + x] = (uint8_t)(p[2 + x] * (256 - mix) >> 8);
+        for (int x = 0; x < q[1]; x++) o[q[0] + x] = (uint8_t)(o[q[0] + x] + (q[2 + x] * mix >> 8));
+    }
+    int sv = vmfd_i(VF_INJ_HEAD, 0) & 3;
+    bool pulse = (vmfd_millis() / 300) & 1;
+    uint32_t cols[4] = {T->accent2, T->accent, T->caution, pulse ? T->warning : 0xFFFFFF}, c = cols[sv];
+    // Its light in the theme's colour, up to near white where it's brightest.
+    uint32_t lut[256];
+    for (int i = 0; i < 256; i++) {
+        uint32_t up = i > 150 ? (uint32_t)(i - 150) * 170 / 105 : 0;
+        uint32_t r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, bl = c & 0xFF;
+        r += (255 - r) * up / 255; g += (255 - g) * up / 255; bl += (255 - bl) * up / 255;
+        uint32_t al = i < 4 ? 0 : (uint32_t)(sqrtf(i / 255.0f) * (i < 70 ? i * 110 / 70 : 110) + i * 0.85f);   // the shaded side stays readable
+        lut[i] = (al > 255 ? 255 : al) << 24 | r << 16 | g << 8 | bl;
+    }
+    // Lines of the hologram, on panels with the pixels for them.
+    int lines = h >= 260 ? 3 : 0;
+    for (int y = 0; y < h; y++) {
+        int32_t v = h > 1 ? (int32_t)((int64_t)y * ((PH - 1) << 8) / (h - 1)) : 0;
+        int y0 = v >> 8, fy = v & 255;
+        if (y0 > PH - 2) { y0 = PH - 2; fy = 255; }
+        const uint8_t *a = cur + y0 * PW, *d = a + PW;
+        uint8_t *o = img + (size_t)y * w * 4;
+        bool dim = lines && y % lines == 0;
+        for (int x = 0; x < w; x++, o += 4) {
+            int32_t u = w > 1 ? (int32_t)((int64_t)x * ((PW - 1) << 8) / (w - 1)) : 0;
+            int x0 = u >> 8, fx = u & 255;
+            if (x0 > PW - 2) { x0 = PW - 2; fx = 255; }
+            uint32_t t = (uint32_t)((a[x0] * (256 - fx) + a[x0 + 1] * fx) * (256 - fy) + (d[x0] * (256 - fx) + d[x0 + 1] * fx) * fy) >> 16;
+            uint32_t p = lut[t > 255 ? 255 : t], al = p >> 24;
+            if (dim) al = al * 215 / 256;
+            o[0] = p & 0xFF; o[1] = (p >> 8) & 0xFF; o[2] = (p >> 16) & 0xFF; o[3] = (uint8_t)al;
+        }
+    }
+    static lv_image_dsc_t dsc;
+    memset(&dsc, 0, sizeof dsc);
+    dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
+    dsc.header.cf = LV_COLOR_FORMAT_ARGB8888;
+    dsc.header.w = (uint32_t)w;
+    dsc.header.h = (uint32_t)h;
+    dsc.header.stride = (uint32_t)w * 4;
+    dsc.data = img;
+    dsc.data_size = (uint32_t)w * h * 4;
+    lv_image_cache_drop(&dsc);
+    lv_draw_image_dsc_t di;
+    lv_draw_image_dsc_init(&di);
+    di.src = &dsc;
+    int x0 = box->x1 + (bw - w) / 2, y0 = box->y1 + (lv_area_get_height(box) - h) / 2;
+    lv_area_t area = {x0, y0, x0 + w - 1, y0 + h - 1};
+    lv_draw_image(layer, &di, &area);
+    return true;
+}
+
+static void body_tap_cb(lv_event_t *e) {
+    if (!vmfd_planet(16, NULL)) return;   // nothing to swap to
+    s_portrait = !s_portrait;
+    lv_obj_invalidate(lv_event_get_target(e));
+}
 #endif
 
 // A figure with each body part coloured by its injury: none, minor (tier 3), moderate (tier 2),
@@ -2052,7 +2156,18 @@ static void body_draw_cb(lv_event_t *e) {
     {
         // Your own body from the game when the bridge has sent it; else the drawn figure.
         lv_area_t hb = {a.x1, a.y1, a.x2, a.y2 - capt};
-        if (body_hologram(layer, &hb)) {
+        if ((s_portrait && body_portrait(layer, &hb)) || body_hologram(layer, &hb)) {
+            if (vmfd_planet(16, NULL)) {
+                // There's more to see: a tap swaps the whole body and the face.
+                lv_draw_label_dsc_t i;
+                lv_draw_label_dsc_init(&i);
+                i.font = F.small;
+                i.color = C(T->dim);
+                i.align = LV_TEXT_ALIGN_RIGHT;
+                i.text = s_portrait ? LV_SYMBOL_REFRESH : LV_SYMBOL_EYE_OPEN;
+                lv_area_t ia = {a.x1, a.y1, a.x2, a.y1 + lv_font_get_line_height(F.small)};
+                lv_draw_label(layer, &i, &ia);
+            }
             int worst = 0;
             for (int i = 0; i < 6; i++) { int s2 = vmfd_i((uint16_t)(VF_INJ_HEAD + i), 0); if (s2 > worst) worst = s2; }
             lv_draw_label_dsc_t t;
@@ -2454,6 +2569,10 @@ static void build_self(void) {
         W.v_body = ui_box(inj);
         lv_obj_set_size(W.v_body, LV_PCT(100), LV_PCT(100));
         lv_obj_add_event_cb(W.v_body, body_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+#ifndef VMFD_LV_BUILTIN_MEM
+        lv_obj_add_flag(W.v_body, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(W.v_body, body_tap_cb, LV_EVENT_CLICKED, NULL);
+#endif
     }
 
     ui_action_btn(s_rail, "Helmet", "toggleEquipHelmet", NULL, BTN_TAP);

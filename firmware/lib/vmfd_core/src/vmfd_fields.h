@@ -639,6 +639,7 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_ALERT_PAST_3           0x1B7D  /* str: See alert_past_0 */
 #define VF_ALERT_PAST_4           0x1B7E  /* str: See alert_past_0 */
 #define VF_ALERT_QUIET            0x1B7F  /* i32: Seconds warnings stay quiet for (absent: they aren't) */
+#define VF_PORTRAIT_REV           0x1B80  /* i32: Your portrait's pictures (picture kind 16): changes with a new build */
 
-#define VMFD_FIELD_COUNT 633
+#define VMFD_FIELD_COUNT 634
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

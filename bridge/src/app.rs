@@ -2058,6 +2058,7 @@ fn restart() {
     std::thread::sleep(Duration::from_millis(300));
     if let Ok(exe) = std::env::current_exe() {
         // The new copy waits for this one's port; this one leaves at once.
+        crate::radio::leave_note(&data_dir());
         let _ = std::process::Command::new(exe).arg("--app-restart").spawn();
     }
     crate::localllm::stop();
