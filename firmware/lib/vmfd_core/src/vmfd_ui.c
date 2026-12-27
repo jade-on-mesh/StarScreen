@@ -4598,6 +4598,7 @@ static void build_page(void) {
         if (sum > W && each >= (g_compact ? 44 : 72))
             for (int i = 0; i < n; i++) lv_obj_set_width(lv_obj_get_child(s_actions, i), each);
     }
+    ui_nav_symbols(s_actions);
     ui_fit_all(s_root);
     fit_hdg_spd();
 }

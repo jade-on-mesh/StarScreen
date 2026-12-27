@@ -93,8 +93,9 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
-## Coming next (on main, not in a release yet)
+## New in 2.0.12
 
+- **Locate and Destination stand out** on the Navigation page: filled in the theme's colour, with a crosshair and a map pin.
 - **Locate, made sure.** It pastes `/showlocation` instead of typing it, so nothing reaches the ship's controls when the chat isn't open; opens a hidden chat window for a second try; and says when no position came back, where it used to say nothing. Pressing it twice from the same spot counts as a new position, and an old position still on the clipboard when StarScreen starts is no longer taken for where you are now.
 - **The Base joins the radio**, at the station's own request: Star Citizen's community radio since 2013, with soundtracks, talk and live shows ([thebase.sc](https://thebase.sc)). Touch its logo, or say *play The Base*. It plays its 192 kbps stream and shows the covers from its own player. It's at 2001.0 in the 'verse for now.
 

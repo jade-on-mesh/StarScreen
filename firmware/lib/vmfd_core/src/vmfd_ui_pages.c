@@ -36,7 +36,7 @@ static struct {
     lv_obj_t *v_bars[4], *v_hr, *v_temp, *v_intox, *v_ext, *v_rad, *v_press, *v_grav, *v_breath, *v_arm, *v_cs;
     lv_obj_t *n_sys, *n_body, *n_place, *n_juris, *n_arm, *n_cs, *n_uec, *c_title, *c_giver, *c_obj, *c_prog, *c_time, *c_none;
     lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_steer, *g_st_title, *g_planet, *g_surf, *g_lat, *g_lon, *g_alt, *g_ltime, *g_sun,
-        *g_route, *g_src, *g_cs, *g_compass, *g_pic, *g_credit, *g_card, *g_zone, *g_here, *g_layer, *g_pois, *g_rd;
+        *g_route, *g_src, *g_cs, *g_compass, *g_pic, *g_loc, *g_dst, *g_credit, *g_card, *g_zone, *g_here, *g_layer, *g_pois, *g_rd;
     lv_obj_t *pk, *g_stat, *g_stat_p, *pk_list, *pk_title, *pk_cats[12], *pk_rows[8], *pk_name[8], *pk_dist[8], *pk_fav, *pk_layer, *pk_pois;
     lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off, *p_region, *p_up, *p_cig;
     lv_obj_t *v_body, *v_inj, *qt_spare;
@@ -3095,6 +3095,80 @@ static void glass_draw_cb(lv_event_t *e) {
     lv_draw_line(lv_event_get_layer(e), &l);
 }
 
+// kind 0: a crosshair (where you are); 1: a map pin (where you're going).
+static void sym_draw_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    int kind = (int)(intptr_t)lv_event_get_user_data(e);
+    lv_color_t c = lv_obj_get_style_text_color(o, 0);
+    lv_area_t a; lv_obj_get_coords(o, &a);
+    lv_layer_t *ly = lv_event_get_layer(e);
+    int h = lv_area_get_height(&a), cx = (a.x1 + a.x2) / 2, cy = (a.y1 + a.y2) / 2;
+    lv_draw_arc_dsc_t d; lv_draw_arc_dsc_init(&d);
+    d.start_angle = 0; d.end_angle = 360; d.color = c;
+    if (kind == 0) {
+        d.center.x = cx; d.center.y = cy; d.radius = (uint16_t)(h * 36 / 100); d.width = 2;
+        lv_draw_arc(ly, &d);
+        d.radius = (uint16_t)(h * 13 / 100 + 1); d.width = d.radius;
+        lv_draw_arc(ly, &d);
+        lv_draw_line_dsc_t l; lv_draw_line_dsc_init(&l); l.color = c; l.width = 2;
+        int o1 = h / 2, i1 = h * 26 / 100;
+        for (int k = 0; k < 4; k++) {
+            int dx = k == 0 ? 1 : k == 1 ? -1 : 0, dy = k == 2 ? 1 : k == 3 ? -1 : 0;
+            l.p1.x = cx + dx * i1; l.p1.y = cy + dy * i1; l.p2.x = cx + dx * o1; l.p2.y = cy + dy * o1;
+            lv_draw_line(ly, &l);
+        }
+    } else {
+        int r = h * 34 / 100, y = a.y1 + r;
+        lv_draw_triangle_dsc_t t; lv_draw_triangle_dsc_init(&t);
+        t.bg_color = c; t.bg_opa = LV_OPA_COVER;
+        t.p[0].x = cx - r * 88 / 100; t.p[0].y = y + r * 45 / 100; t.p[1].x = cx + r * 88 / 100; t.p[1].y = y + r * 45 / 100; t.p[2].x = cx; t.p[2].y = a.y2;
+        lv_draw_triangle(ly, &t);
+        d.center.x = cx; d.center.y = y; d.radius = (uint16_t)r; d.width = r * 60 / 100;
+        lv_draw_arc(ly, &d);
+    }
+}
+
+// Locate and Destination stand out: filled, each with its symbol at the same place, and the words
+// starting on one line. (Again once the page's buttons have their widths: a layout sets its own padding.)
+void ui_nav_symbols(lv_obj_t *rail) {
+    if (!W.g_loc || !W.g_dst) return;
+    lv_obj_t *bs[2] = {W.g_loc, W.g_dst};
+    int sz = g_compact ? 13 : 17, x = g_compact ? 4 : 8, gap = g_compact ? 4 : 5;
+    int thick = (int)lv_obj_get_style_border_width(bs[0], 0) - 1;   // a thick frame takes from the room for the word
+    if (thick > 0) { x = x - 2 * thick < 2 ? 2 : x - 2 * thick; gap -= thick > 1; }
+    lv_obj_update_layout(rail);
+    // In a row of equal buttons the longer word gets some of the others' room, most of it ATC's
+    // (the last and the shortest). Where they're all narrow already, it's cut short instead.
+    int n = (int)lv_obj_get_child_count(rail), y = lv_obj_get_y(bs[0]);
+    if (n > 3 && lv_obj_get_y(bs[1]) == y && lv_obj_get_width(bs[0]) == lv_obj_get_width(bs[1]) && lv_obj_get_width(bs[1]) < 150) {
+        bool scrolls = lv_obj_get_scroll_right(rail) > 1, tight = !scrolls && lv_obj_get_width(bs[1]) < 66;
+        if (tight) lv_label_set_text(lv_obj_get_child(bs[1], 0), ui_up("Dest"));
+        int a = tight ? 10 : g_compact ? 4 : 5, c = tight ? 0 : scrolls ? 34 : g_compact ? 26 : 38, z = tight ? 10 : (a + c) * 8 / 10;
+        for (int i = 0; i < n; i++) {
+            lv_obj_t *b = lv_obj_get_child(rail, i);
+            int d = b == bs[0] ? a : b == bs[1] ? c : scrolls ? 0 : i == n - 1 ? -z : -(a + c - z) / (n - 3);
+            lv_obj_set_width(b, lv_obj_get_width(b) + d);
+        }
+    }
+    for (int i = 0; i < 2; i++) {
+        lv_obj_t *l = lv_obj_get_child(bs[i], 0), *s = lv_obj_get_child(bs[i], 1);
+        if (!s) {
+            lv_obj_set_style_bg_color(bs[i], C(T->accent), 0);
+            lv_obj_set_style_bg_opa(bs[i], LV_OPA_COVER, 0);
+            lv_obj_set_style_text_color(l, C(T->on_accent), 0);
+            s = ui_box(bs[i]);
+            lv_obj_set_size(s, sz, sz);
+            lv_obj_remove_flag(s, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_set_style_text_color(s, C(T->on_accent), 0);
+            lv_obj_add_event_cb(s, sym_draw_cb, LV_EVENT_DRAW_MAIN, (void *)(intptr_t)i);
+        }
+        lv_obj_set_style_pad_left(bs[i], x + sz + gap, 0);
+        lv_obj_set_style_pad_right(bs[i], thick > 0 ? 0 : 3, 0);
+        lv_obj_align(s, LV_ALIGN_LEFT_MID, -(sz + gap), 0);
+        lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
+    }
+}
+
 static void build_picker(void) {
     int gap = g_compact ? 2 : 4;
     lv_obj_t *pk = ui_box(s_content);
@@ -3522,8 +3596,8 @@ static void build_nav(void) {
     lv_obj_add_flag(W.g_pic, LV_OBJ_FLAG_HIDDEN);
     (void)cw;
 
-    ui_nav_btn(s_rail, "Locate", locate_cb, NULL, false);
-    ui_nav_btn(s_rail, "Destination", pick_open_cb, NULL, false);
+    W.g_loc = ui_nav_btn(s_rail, "Locate", locate_cb, NULL, false);
+    W.g_dst = ui_nav_btn(s_rail, "Destination", pick_open_cb, NULL, false);
     ui_action_btn(s_rail, "QT mode", "v_set_quantum_mode", NULL, BTN_TAP);
     ui_action_btn(s_rail, "NAV/SCM", "v_master_mode_cycle", st_scm, BTN_TAP);
     ui_action_btn(s_rail, "Star map", "v_starmap", NULL, BTN_TAP);
