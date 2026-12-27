@@ -93,7 +93,7 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
-## Coming next (on main, not in a release yet)
+## New in 2.0.7
 
 - **NAV search says when your PC is behind.** With an updated panel or tablet but StarScreen 2.0.5 or older on the PC, search never answered; now it tells you to update StarScreen there.
 - **"Where can I buy a Nox?"** Your companion now knows where ships, bikes and ground vehicles are sold in the game and for how much, from [UEX](https://uexcorp.space). It only knew what shops sell off the shelf. Names are matched by how they sound, so "Knox" finds the Nox too.
