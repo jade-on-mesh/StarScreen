@@ -137,6 +137,60 @@ pub fn out_of_bed(s: &mut Snapshot) {
     }
 }
 
+/// The game sends some dials only to the pilot, and to nobody while the engines are off: it doesn't
+/// leave them out, it sends exactly 0. Taken at its word, a full tank is "Hydrogen fuel low" for a
+/// passenger, all flight long. This tells such a 0 from a real one, and leaves the dial out instead.
+#[derive(Default)]
+pub struct Dials {
+    ship: String,
+    /// The last hydrogen reading that was one.
+    h2: Option<f32>,
+    /// The pilot's own reading has been 0 with the engines running since then.
+    empty_since: Option<std::time::Instant>,
+}
+
+/// A 0 the pilot sees with the engines running for this long is an empty tank.
+const EMPTY_FOR: std::time::Duration = std::time::Duration::from_secs(8);
+
+impl Dials {
+    pub fn settle(&mut self, s: &mut Snapshot, now: std::time::Instant) {
+        if !matches!(s.get(id::VEH_PRESENT), Value::Bool(true)) {
+            *self = Dials::default();
+            return;
+        }
+        if let Value::Str(c) = s.get(id::VEH_CLASS) {
+            if *c != self.ship {
+                *self = Dials { ship: c.clone(), ..Dials::default() };
+            }
+        }
+        let zero = |s: &Snapshot, f: u16| matches!(s.get(f), Value::F32(v) if *v == 0.0);
+        let pilot = matches!(s.get(id::CREW_ROLE), Value::U8(1));
+        if zero(s, id::H2_FUEL) {
+            let running = pilot && matches!(s.get(id::PWR_ENGINES), Value::Bool(true));
+            let empty = running && now.duration_since(*self.empty_since.get_or_insert(now)) >= EMPTY_FOR;
+            if !running {
+                self.empty_since = None;
+            }
+            // Burnt down to the last drops before it read 0: that's empty too.
+            if !empty && !self.h2.is_some_and(|v| v <= 0.05) {
+                s.put(id::H2_FUEL, Value::Absent);
+            }
+        } else {
+            self.empty_since = None;
+            if let Value::F32(v) = s.get(id::H2_FUEL) {
+                self.h2 = Some(*v);
+            }
+        }
+        if !pilot {
+            for f in [id::HEADING, id::VSI] {
+                if zero(s, f) {
+                    s.put(f, Value::Absent);
+                }
+            }
+        }
+    }
+}
+
 /// The game's own record names (the same in every language) of where you are, innermost first, and
 /// of where a jump goes. The panels get the names; these find a place in the game's files.
 pub static PLACE_IDS: std::sync::Mutex<(Vec<String>, String)> = std::sync::Mutex::new((Vec::new(), String::new()));
@@ -418,6 +472,45 @@ pub fn plain_text(v: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// As recorded on 27 December: in the Dragonfly's back seat and the Zeus's co-pilot's the tank,
+    /// compass and climb read 0 all flight, engines running; the pilot's tank reads 0 with them off.
+    #[test]
+    fn a_dial_the_game_does_not_send_is_not_a_zero() {
+        use std::time::{Duration, Instant};
+        let t = Instant::now();
+        let at = |d: &mut Dials, sec: u64, role: u8, engines: bool, h2: f32| {
+            let mut s = Snapshot::empty();
+            s.put(id::VEH_PRESENT, Value::Bool(true));
+            s.put(id::VEH_CLASS, Value::Str("RSI_Zeus_CL".into()));
+            s.put(id::CREW_ROLE, Value::U8(role));
+            s.put(id::PWR_ENGINES, Value::Bool(engines));
+            for (f, v) in [(id::H2_FUEL, h2), (id::HEADING, 0.0), (id::VSI, 0.0)] {
+                s.put(f, Value::F32(v));
+            }
+            d.settle(&mut s, t + Duration::from_secs(sec));
+            s
+        };
+        let gone = |s: &Snapshot, f: u16| matches!(s.get(f), Value::Absent);
+        // A passenger, engines on for minutes.
+        let mut d = Dials::default();
+        for k in 0..300 {
+            let s = at(&mut d, k, 3, true, 0.0);
+            assert!(gone(&s, id::H2_FUEL) && gone(&s, id::HEADING) && gone(&s, id::VSI));
+        }
+        // The pilot: a level ship heading north is just that; the tank reads 0 only while engines are off.
+        let mut d = Dials::default();
+        let s = at(&mut d, 0, 1, false, 0.0);
+        assert!(gone(&s, id::H2_FUEL) && !gone(&s, id::HEADING) && !gone(&s, id::VSI));
+        assert!(!gone(&at(&mut d, 5, 1, true, 0.92), id::H2_FUEL));
+        assert!(gone(&at(&mut d, 6, 1, true, 0.0), id::H2_FUEL), "one odd reading as they shut down");
+        // Really run dry.
+        assert!(!gone(&at(&mut d, 20, 1, true, 0.04), id::H2_FUEL));
+        assert!(!gone(&at(&mut d, 21, 1, true, 0.0), id::H2_FUEL));
+        let mut d = Dials::default();
+        at(&mut d, 0, 1, true, 0.0);
+        assert!(!gone(&at(&mut d, 9, 1, true, 0.0), id::H2_FUEL), "taken over with an empty tank");
+    }
 
     #[test]
     fn a_bunk_is_not_a_pilots_seat() {

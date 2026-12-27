@@ -914,6 +914,9 @@ pub fn answer(q: Question, s: &Snapshot) -> String {
                 }
                 out.push(t);
             }
+            if out.is_empty() && matches!(s.get(id::VEH_PRESENT), Value::Bool(true)) && matches!(s.get(id::CREW_ROLE), Value::U8(2 | 3)) {
+                return "Only the pilot's seat gets fuel readings from the game.".into();
+            }
             if out.is_empty() { "No fuel readings yet.".into() } else { out.join(". ") + "." }
         }
         Question::Arrival => {

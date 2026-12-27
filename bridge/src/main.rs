@@ -920,6 +920,7 @@ async fn main() -> Result<()> {
     let mut session_closed = false;
     let mut body = body::Body::new();
     let mut body_sex = body::Sex::Male;
+    let mut dials = snapshot::Dials::default();
     let mut body_saved: Vec<face::Saved> = Vec::new();
     let mut body_sex_at: Option<std::time::Instant> = None;
     // The last ship you sat in and its hold (SCU), for trade runs on foot.
@@ -1288,6 +1289,7 @@ async fn main() -> Result<()> {
                 let mut snap = snapshot::build(f, contract.current());
                 ride_from_seat(&mut snap);
                 snapshot::out_of_bed(&mut snap);
+                dials.settle(&mut snap, now);
                 if life.update(&codes, &snap) {
                     tracing::info!("back alive without a respawn event from the game: clearing KIA");
                     published.event_seq += 1;
