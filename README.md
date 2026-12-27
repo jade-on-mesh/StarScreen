@@ -93,6 +93,10 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## Coming next (on main, not in a release yet)
+
+- **NAV search says when your PC is behind.** With an updated panel or tablet but StarScreen 2.0.5 or older on the PC, search never answered; now it tells you to update StarScreen there.
+
 ## New in 2.0.6
 
 - **Search on NAV.** The magnifying glass beside *Close* in the destination list searches every place in every system as you type: tap one to go there, or *Done* to keep what it found as the list. Names straight from the game's files (*location_org_a_meteorite…*) are no longer in the lists, and all eight rows fit.

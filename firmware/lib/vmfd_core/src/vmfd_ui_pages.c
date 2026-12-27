@@ -2770,15 +2770,24 @@ static void find_deleted_cb(lv_event_t *e) {
 
 static void pick_row_text(int i, char *name, size_t nn, char *dist, size_t dn);
 
+// StarScreen on the PC from before it could search (2.0.6): it never answers, so say why.
+static bool find_pc_old(char *note, size_t n) {
+    const char *v = vmfd_get_s(VF_UPD_BRIDGE);
+    int a, b, c;
+    if (!v || sscanf(v, "%d.%d.%d", &a, &b, &c) != 3 || a * 10000 + b * 100 + c >= 20006) return false;
+    snprintf(note, n, "Update StarScreen on your PC to search (it's %s)", v);
+    return true;
+}
+
 static void find_show(void) {
-    char b[48];
+    char b[48], old[80];
     snprintf(b, sizeof b, "%s_", FD.typed);
     ui_set_text(FD.text, b);
     // The list is the search's once the PC has it.
     bool ours = vmfd_i(VF_NAV_LIST_CAT, 0) == 12 && FD.typed[0] && !strcmp(FD.typed, FD.sent);
     int n = ours ? vmfd_i(VF_NAV_LIST_N, 0) : 0;
     const char *t = vmfd_get_s(VF_NAV_LIST_TITLE);
-    ui_set_text(FD.note, !FD.typed[0] ? "Type part of a name" : ours && t ? t : "...");
+    ui_set_text(FD.note, find_pc_old(old, sizeof old) ? old : !FD.typed[0] ? "Type part of a name" : ours && t ? t : "...");
     for (int i = 0; i < FD.rows; i++) {
         char nm[64] = "", ds[64] = "";
         if (i < n) pick_row_text(i, nm, sizeof nm, ds, sizeof ds);
