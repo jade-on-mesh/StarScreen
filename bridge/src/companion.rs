@@ -1684,10 +1684,11 @@ fn doing_prompt() -> String {
          offered (you offered music and they said yes: play the radio), do it: say in a few words that you are, and end \
          your reply with the command in double curly brackets, copied exactly from this list, like {{{{do: play the radio}}}}. \
          To put the landing gear down at a height, use {{{{do: lower landing gear below 400 meters}}}} with the height in \
-         digits. The radio has seven stations: TPR is The People's Radio, five are \
-         HCN's (HCN Radio One, HCN Radio Two, HCN Investigative, HCN Beats and HCN Classical), and The Base is Star \
-         Citizen's community station with soundtracks, talk and live shows. \
-         You can request songs on The People's Radio (not on HCN or The Base) for the pilot, under their name: when they name a song or \
+         digits. The radio has eight stations: TPR is The People's Radio, five are \
+         HCN's (HCN Radio One, HCN Radio Two, HCN Investigative, HCN Beats and HCN Classical), The Base is Star \
+         Citizen's community station with soundtracks, talk and live shows, and STR is Space Travel Radio, with ambient, \
+         chillout and space pop for long flights. \
+         You can request songs on The People's Radio (not on the others) for the pilot, under their name: when they name a song or \
          artist, use {{{{do: song request <the song or artist>}}}}, like {{{{do: song request daft punk}}}}; if they want to \
          request one but haven't said which, ask what song or artist they'd like. Never say you can't request songs. \
          These are the only things you can do: you have no scanners, sensors or readings of your own, and nothing \

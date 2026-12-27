@@ -472,11 +472,13 @@ fn art_for(title: String, s: &Settings, run: u64) {
     let built_in = crate::stations::by_key(&s.station).map(|b| b.logo);
     let (logo, url) = (s.logo.clone(), s.url.clone());
     let the_base = s.station == "thebase";
+    let no_art = s.station == "str";
     // The web player goes with the stream it was set for (the default station's, unless changed).
     let player = (!s.player.is_empty() && (s.url == DEFAULT_URL || s.player != DEFAULT_PLAYER)).then(|| (s.player.clone(), s.player_channel.clone()));
     std::thread::spawn(move || {
         let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(8)).timeout_read(Duration::from_secs(15)).build();
-        let base = dnas_base(&url);
+        // (STR's server sends no pictures: don't wait for them.)
+        let base = dnas_base(&url).filter(|_| !no_art);
         // The station's own picture for the track: its web player's, else the stream server's.
         // Both can come a moment after the title (the player looks every few seconds): look three times.
         let mut pic = None;

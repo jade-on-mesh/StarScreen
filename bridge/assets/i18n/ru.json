@@ -962,7 +962,7 @@
   "rm.k.vaultcard": "Принтер карты хранилища {n}",
   "rm.k.cardany": "Принтер карт",
   "rm.key_vnoway": "Пеший путь от принтера её карты не найден",
-  "rd.hcn_html": "Станции HCN добавлены с разрешения HCN: <a href=\"https://www.hcnradio.com/\" target=\"_blank\" rel=\"noopener\">hcnradio.com</a>. The Base добавлена по её просьбе: <a href=\"https://thebase.sc\" target=\"_blank\" rel=\"noopener\">thebase.sc</a>.",
+  "rd.hcn_html": "Станции HCN добавлены с разрешения HCN: <a href=\"https://www.hcnradio.com/\" target=\"_blank\" rel=\"noopener\">hcnradio.com</a>. The Base добавлена по её просьбе: <a href=\"https://thebase.sc\" target=\"_blank\" rel=\"noopener\">thebase.sc</a>. STR - Space Travel Radio: <a href=\"https://www.spacetravelradio.de/\" target=\"_blank\" rel=\"noopener\">spacetravelradio.de</a>.",
   "rd.own": "Своя",
   "opt.ship_look": "Как рисуются корабли",
   "opt.ship_look.note": "Сразу на всех панелях. То же есть в настройках каждой панели.",

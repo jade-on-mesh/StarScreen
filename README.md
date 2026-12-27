@@ -93,6 +93,10 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## Coming next (not in a release yet)
+
+- **STR - Space Travel Radio joins the radio**: ambient, chillout and space pop for Star Citizens since 2013, from the FaL-Clan in Germany ([spacetravelradio.de](https://www.spacetravelradio.de/)). Touch its logo, or say *play STR* or *play Space Travel Radio*. It's at 1701.0 in the 'verse for now.
+
 ## New in 2.0.12
 
 - **Locate and Destination stand out** on the Navigation page: filled in the theme's colour, with a crosshair and a map pin.
@@ -825,7 +829,7 @@ parts follow the game's own animations at the game's speed.
 ## Radio
 
 The **RADIO** page and **Options › Radio** play internet radio through your PC's sound output or the
-speaker of a panel that has one (CrowPanel 3.5", CYD 2.8" and 4"). Seven stations are in:
+speaker of a panel that has one (CrowPanel 3.5", CYD 2.8" and 4"). Eight stations are in:
 
 | Station | In the 'verse | Say |
 |---|---|---|
@@ -836,6 +840,7 @@ speaker of a panel that has one (CrowPanel 3.5", CYD 2.8" and 4"). Seven station
 | HCN Beats | 320.0 | *play HCN Beats* |
 | HCN Classical | 317.9 | *play HCN Classical* |
 | [The Base](https://thebase.sc) | 2001.0 (for now) | *play The Base* |
+| [STR - Space Travel Radio](https://www.spacetravelradio.de/) | 1701.0 (for now) | *play STR*, *play Space Travel Radio* |
 
 HCN's stations and logos are here with HCN's permission: [hcnradio.com](https://www.hcnradio.com/).
 The Base joined at its own request.

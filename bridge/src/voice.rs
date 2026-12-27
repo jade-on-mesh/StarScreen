@@ -1349,7 +1349,7 @@ mod tests {
         assert!(matches!(command_by_text("prepare to jump", "computer").map(|c| c.1), Some(Cmd::Action { action: "v_set_quantum_mode", .. })));
         assert!(matches!(command_by_text("exit seat", "computer").map(|c| c.1), Some(Cmd::Hold { action: "pl_exit", .. })));
         assert_eq!(command_by_text("abort jump", "computer").map(|c| c.1), Some(Cmd::AbortJump));
-        for (t, i) in [("Play TPR.", 0), ("Play T.P.R.", 0), ("Play The People's Radio", 0), ("Play HCN 1", 1), ("Could you play H.C.N. One please?", 1), ("Computer, play HCN Radio Two", 2), ("Tune to 319.7", 3), ("play HCN Beats", 4), ("Play HCN Classical.", 5), ("Play The Base.", 6), ("Computer, play the base radio", 6)] {
+        for (t, i) in [("Play TPR.", 0), ("Play T.P.R.", 0), ("Play The People's Radio", 0), ("Play HCN 1", 1), ("Could you play H.C.N. One please?", 1), ("Computer, play HCN Radio Two", 2), ("Tune to 319.7", 3), ("play HCN Beats", 4), ("Play HCN Classical.", 5), ("Play The Base.", 6), ("Computer, play the base radio", 6), ("Play S.T.R.", 7), ("Play Space Travel Radio", 7)] {
             assert_eq!(command_by_text(t, "computer").map(|c| c.1), Some(Cmd::Station(i)), "{t}");
         }
         assert!(matches!(command_by_text("play daft punk on the radio", "computer").map(|c| c.1), Some(Cmd::RadioRequest(_))));

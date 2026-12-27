@@ -1,5 +1,5 @@
 //! The radio's stations: The People's Radio (the default), HCN's five, carried with HCN's
-//! permission (hcnradio.com), and The Base, at its own request (thebase.sc). Picked by their logo on a panel or in the app, or by asking: "play TPR",
+//! permission (hcnradio.com), The Base, at its own request (thebase.sc), and STR - Space Travel Radio (spacetravelradio.de). Picked by their logo on a panel or in the app, or by asking: "play TPR",
 //! "play HCN 1". A station of your own (an address set in Options) joins the list.
 
 /// A station StarScreen knows, with its logo (square, 192 pixels or more).
@@ -59,6 +59,13 @@ pub const STATIONS: &[Station] = &[
         url: "https://listen.thebase.sc/",
         logo: include_bytes!("../assets/stations/thebase.jpg"),
         said: &["the base", "the base radio", "base radio"],
+    },
+    Station {
+        // (1701 until STR picks its own: it's the port their streams have.)
+        key: "str", short: "STR", name: "Space Travel Radio", freq: "1701.0",
+        url: "https://spacetravelradio.de:2893/stream/3/",
+        logo: include_bytes!("../assets/stations/str.jpg"),
+        said: &["str", "space travel radio", "s t r"],
     },
 ];
 
@@ -139,7 +146,7 @@ fn even(t: &str) -> String {
         };
     }
     let mut s = format!(" {} ", w.join(" "));
-    for (a, b) in [(" h c n ", " hcn "), (" h c and ", " hcn "), (" hc and ", " hcn "), (" hc n ", " hcn "), (" t p r ", " tpr "), (" tp r ", " tpr "), (" hcn1 ", " hcn 1 "), (" hcn2 ", " hcn 2 "), (" hcn radio ", " hcn "), (" tpr radio ", " tpr ")] {
+    for (a, b) in [(" h c n ", " hcn "), (" h c and ", " hcn "), (" hc and ", " hcn "), (" hc n ", " hcn "), (" t p r ", " tpr "), (" s t r ", " str "), (" str radio ", " str "), (" tp r ", " tpr "), (" hcn1 ", " hcn 1 "), (" hcn2 ", " hcn 2 "), (" hcn radio ", " hcn "), (" tpr radio ", " tpr ")] {
         s = s.replace(a, b);
     }
     s.trim().to_owned()
@@ -176,7 +183,7 @@ pub static ANNOUNCE: std::sync::LazyLock<Vec<Vec<&'static str>>> = std::sync::La
 /// HCN sends "Artist - Title - Album", now and then with the artist twice or "(Official Music
 /// Video)": without those and the album, as a song is looked up.
 pub fn tidy_title(key: &str, title: &str) -> String {
-    if key == "tpr" || key == "thebase" || key == OWN {
+    if matches!(key, "tpr" | "thebase" | "str" | OWN) {
         return title.to_owned();
     }
     let mut t = title.to_owned();
@@ -219,10 +226,11 @@ mod tests {
             ("play hcn investigative", "investigative"), ("play hcn beats", "beats"), ("put on beats", "beats"), ("play hcn classical", "classical"), ("play classical on the radio", "classical"),
             ("tune to 305 5", "hcn1"), ("tune to 320", "beats"), ("tune the radio to 317 point 9", "classical"), ("tune to 1337", "tpr"),
             ("play the base", "thebase"), ("play the base radio", "thebase"), ("play the bass", "thebase"), ("tune in to the base", "thebase"), ("tune to 2001", "thebase"), ("go to the base radio", "thebase"),
+            ("play str", "str"), ("play s t r", "str"), ("play space travel radio", "str"), ("tune in to space travel radio", "str"), ("tune to 1701", "str"),
         ] {
             assert_eq!(asked(t).map(|i| STATIONS[i as usize].key), Some(k), "{t}");
         }
-        for t in ["play the radio", "play daft punk on the radio", "play one", "hcn 1", "playing tpr", "switch to one", "play beats by dre on the radio", "tell me about hcn", "go to the base", "go to base", "play bass guitar"] {
+        for t in ["play the radio", "play daft punk on the radio", "play one", "hcn 1", "playing tpr", "switch to one", "play beats by dre on the radio", "tell me about hcn", "go to the base", "go to base", "play bass guitar", "start space travel"] {
             assert_eq!(asked(t), None, "{t}");
         }
     }
