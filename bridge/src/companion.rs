@@ -56,6 +56,8 @@ pub struct Config {
     pub strict_lore: bool,
     /// No quiet-time remarks while the radio plays.
     pub quiet_radio: bool,
+    /// Talking over her stops her, and she listens.
+    pub talk_over: bool,
     /// How the voice sounds: "" as it is, "radio" or "helmet".
     pub effect: String,
     /// The voice and ears on this PC instead of ElevenLabs (voice_id is then "piper:<voice>").
@@ -293,6 +295,9 @@ impl Companion {
     pub fn poll_ptt(&mut self) {
         let Some(vk) = self.cfg.ptt else { return };
         let down = voiceaudio::key_down(vk);
+        if down && !self.ptt_was && STATUS.lock().expect("companion").state == 4 {
+            INTERRUPT.store(true, Ordering::Relaxed);
+        }
         if down && !self.ptt_was && STATUS.lock().expect("companion").state == 1 {
             let _ = self.tx.send(Req::Listen { ptt: true });
         }
@@ -478,6 +483,9 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
                 r
             }
         };
+        // Interrupted in something she doesn't usually wait for an answer to: she listens all the same.
+        let r = r.and_then(|_| if CUT.lock().expect("cut").is_some() { follow_up(&cfg, &data_dir, "", false, &mut mem, &out, &stop) } else { Ok(()) });
+        *CUT.lock().expect("cut") = None;
         match r {
             Ok(()) => set_error(""),
             Err(e) => set_error(&format!("{e:#}")),
@@ -655,13 +663,29 @@ fn follow_up(cfg: &Config, data_dir: &std::path::Path, said: &str, mut open: boo
     let mut last = said.to_owned();
     CLOSED.store(false, Ordering::Relaxed);
     for _ in 0..40 {
-        if (!open && !asks(&last)) || CLOSED.load(Ordering::Relaxed) || WARNING.load(Ordering::Relaxed) || crate::voice::PAUSED.load(Ordering::Relaxed) {
+        let cut = CUT.lock().expect("cut").take();
+        if WARNING.load(Ordering::Relaxed) || crate::voice::PAUSED.load(Ordering::Relaxed) || (cut.is_none() && ((!open && !asks(&last)) || CLOSED.load(Ordering::Relaxed))) {
             break;
         }
-        std::thread::sleep(Duration::from_millis(250));
-        match converse(cfg, data_dir, false, Duration::ZERO, GO_ON, mem, out, stop)? {
+        // Interrupted: from your first words, which came before she stopped.
+        let (back, wait) = match &cut {
+            Some(c) if !c.called => (Duration::from_millis(1100), Duration::from_secs(5)),
+            Some(_) => (Duration::ZERO, GO_ON),
+            None => {
+                std::thread::sleep(Duration::from_millis(250));
+                (Duration::ZERO, GO_ON)
+            }
+        };
+        match converse(cfg, data_dir, false, back, wait, mem, out, stop)? {
             Some(t) => (last, open) = (t, true),
-            None => break,
+            // It was only a cough or a noise: she picks up where she was.
+            None => match cut {
+                Some(c) if !c.called && UNHEARD.load(Ordering::Relaxed) => {
+                    play_over(cfg, &c.rest, c.rate, stop)?;
+                    open = true;
+                }
+                _ => break,
+            },
         }
     }
     Ok(())
@@ -669,7 +693,7 @@ fn follow_up(cfg: &Config, data_dir: &std::path::Path, said: &str, mut open: boo
 
 /// The same after a turn of the conversation: not when that turn closed it.
 fn after(cfg: &Config, data_dir: &std::path::Path, said: &str, mem: &mut crate::crew::Memory, out: &mpsc::Sender<Out>, stop: &Arc<AtomicBool>) -> Result<()> {
-    if CLOSED.load(Ordering::Relaxed) && !asks(said) {
+    if CLOSED.load(Ordering::Relaxed) && !asks(said) && CUT.lock().expect("cut").is_none() {
         return Ok(());
     }
     follow_up(cfg, data_dir, said, true, mem, out, stop)
@@ -776,7 +800,9 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, back: Duration,
     set_state(2);
     let vk = cfg.ptt;
     let mut heard = false;
+    let mut first = !back.is_zero() && wait > ANSWER;
     let mut quiet_since: Option<Duration> = None;
+    UNHEARD.store(false, Ordering::Relaxed);
     let audio = voiceaudio::listen(back, &mut |s, t| {
         if ptt {
             // Until the key is let go (at least half a second, at most 30 s).
@@ -790,14 +816,20 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, back: Duration,
         } else if heard && quiet_since.is_none() {
             quiet_since = Some(t);
         }
+        // She was talked over: that's already in what she heard, and may have been all of it ("stop").
+        if std::mem::take(&mut first) && !heard {
+            (heard, quiet_since) = (true, Some(t));
+        }
         t > wait + Duration::from_secs(11) || (!heard && (t > wait || WARNING.load(Ordering::Relaxed))) || quiet_since.is_some_and(|q| t - q > Duration::from_millis(1200))
     })?;
     // Kept listening in case you'd go on, and you didn't: nothing is sent anywhere.
     if !ptt && !heard && wait > ANSWER {
+        UNHEARD.store(true, Ordering::Relaxed);
         return Ok(None);
     }
     if audio.len() < (RATE / 3) as usize || voiceaudio::level(&audio, audio.len()) < 0.003 {
         tracing::info!("companion: nothing said to her in {:.1} s", audio.len() as f32 / RATE as f32);
+        UNHEARD.store(true, Ordering::Relaxed);
         return Ok(None);
     }
     set_state(3);
@@ -807,12 +839,23 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, back: Duration,
         // Something was said, but no words came of it: she says so rather than nothing.
         tracing::info!("companion: no words in the {:.1} s she heard", audio.len() as f32 / RATE as f32);
         if wait > ANSWER {
+            UNHEARD.store(true, Ordering::Relaxed);
             return Ok(None); // a noise while she waited, not something said to her
         }
         return cached(cfg, data_dir, "Sorry, I didn't catch that.", stop).map(|_| None);
     }
     log_line("you", &text);
     CLOSED.store(closing(&text), Ordering::Relaxed);
+    if wait > ANSWER {
+        if told_to_stop(&text, &cfg.name) {
+            CLOSED.store(true, Ordering::Relaxed);
+            return Ok(None);
+        }
+        // Called, and nothing more yet: she goes on listening.
+        if only_name(&text, &cfg.name) {
+            return Ok(Some(String::new()));
+        }
+    }
     // "Are you sure?" was the question: a plain yes does it, anything else drops it.
     if crate::sure::SURE.lock().expect("sure").waiting(Instant::now()) {
         let held = crate::sure::SURE.lock().expect("sure").take(Instant::now());
@@ -1159,12 +1202,74 @@ fn speak(cfg: &Config, text: &str, stop: &AtomicBool) -> Result<()> {
     play_voice(cfg, &pcm, RATE, stop)
 }
 
-/// Through the comms effect, with the waveform on the panels.
+/// She was called by name, or the talk key was pressed, while she was speaking.
+pub static INTERRUPT: AtomicBool = AtomicBool::new(false);
+/// An answer cut short: what was left of it, and whether you called her or only spoke over her.
+struct Cut {
+    rest: Vec<i16>,
+    rate: u32,
+    called: bool,
+}
+static CUT: Mutex<Option<Cut>> = Mutex::new(None);
+/// Nothing was made of what she last listened to: silence, or a noise with no words in it.
+static UNHEARD: AtomicBool = AtomicBool::new(false);
+
+/// Through the comms effect, with the waveform on the panels. You can talk over it.
 fn play_voice(cfg: &Config, pcm: &[i16], rate: u32, stop: &AtomicBool) -> Result<()> {
+    let pcm = crate::crew::comms(&cfg.effect, pcm, rate);
+    play_over(cfg, &pcm, rate, stop)
+}
+
+fn play_over(cfg: &Config, pcm: &[i16], rate: u32, stop: &AtomicBool) -> Result<()> {
     set_state(4);
     stop.store(false, Ordering::Relaxed);
-    let pcm = crate::crew::comms(&cfg.effect, pcm, rate);
-    voiceaudio::play_shown(&pcm, rate, stop)
+    INTERRUPT.store(false, Ordering::Relaxed);
+    *CUT.lock().expect("cut") = None;
+    let done = AtomicBool::new(false);
+    // How loud each 50 ms of it is.
+    let step = (rate * voiceaudio::TALK_MS / 1000).max(1) as usize;
+    let volume = f32::from(voiceaudio::VOLUME.load(Ordering::Relaxed).min(100)) / 100.0;
+    let out: Vec<f32> = pcm.chunks(step).map(|c| voiceaudio::level(c, c.len()) * volume).collect();
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            let t0 = Instant::now();
+            let mut over = voiceaudio::TalkOver::default();
+            // (A few words are over before anyone could cut in.)
+            let hears = cfg.talk_over && out.len() >= 40;
+            while !done.load(Ordering::Relaxed) {
+                std::thread::sleep(Duration::from_millis(u64::from(voiceaudio::TALK_MS)));
+                let at = (t0.elapsed().as_millis() / u128::from(voiceaudio::TALK_MS)) as usize;
+                // Sound takes a moment to get out and back in.
+                let played = out[at.saturating_sub(9).min(out.len())..(at + 1).min(out.len())].iter().copied().fold(0.0, f32::max);
+                let called = INTERRUPT.swap(false, Ordering::Relaxed);
+                if called || (hears && voiceaudio::mic_level(voiceaudio::TALK_MS).is_some_and(|m| over.feed(m, played))) {
+                    // From about a second before, should she go on after all.
+                    let from = (at.saturating_sub(24) * step).min(pcm.len());
+                    *CUT.lock().expect("cut") = Some(Cut { rest: pcm[from..].to_vec(), rate, called });
+                    stop.store(true, Ordering::Relaxed);
+                    tracing::info!("companion: interrupted {:.1} s into a {:.0} s answer ({})", t0.elapsed().as_secs_f32(), pcm.len() as f32 / rate as f32, if called { "called" } else { "talked over" });
+                    break;
+                }
+            }
+        });
+        let r = voiceaudio::play_shown(pcm, rate, stop);
+        done.store(true, Ordering::Relaxed);
+        r
+    })
+}
+
+/// "Stop", "that's enough": said to her, and to nothing else.
+fn told_to_stop(text: &str, name: &str) -> bool {
+    let name = name.to_lowercase();
+    let t = norm(text);
+    let w: Vec<&str> = t.split_whitespace().filter(|w| *w != name && !["okay", "ok", "hey", "please", "just", "now", "alright"].contains(w)).collect();
+    matches!(w.join(" ").as_str(), "stop" | "stop it" | "stop talking" | "stop stop" | "enough" | "that's enough" | "thats enough" | "quiet" | "be quiet" | "shut up" | "shush" | "hush" | "never mind" | "nevermind" | "cancel" | "i got it" | "got it")
+}
+/// Only her name.
+fn only_name(text: &str, name: &str) -> bool {
+    let name = name.to_lowercase();
+    let t = norm(text);
+    t.contains(&format!(" {name} ")) && t.split_whitespace().all(|w| w == name || ["hey", "okay", "ok", "wait"].contains(&w))
 }
 
 /// A fixed warning, made once per voice and kept in StarScreen's data folder.
@@ -1194,7 +1299,10 @@ fn cached(cfg: &Config, data_dir: &std::path::Path, text: &str, stop: &AtomicBoo
             p
         }
     };
-    play_voice(cfg, &pcm, RATE, stop)
+    // (Warnings and short lines are always said to the end.)
+    set_state(4);
+    stop.store(false, Ordering::Relaxed);
+    voiceaudio::play_shown(&crate::crew::comms(&cfg.effect, &pcm, RATE), RATE, stop)
 }
 
 /// Plays a voice before it's saved: a short line through the comms effect picked, made once per
@@ -1871,6 +1979,9 @@ pub struct Settings {
     /// Quiet while the radio plays (absent: off).
     #[serde(default)]
     pub quiet_radio: bool,
+    /// Talking over her stops her (on unless turned off).
+    #[serde(default)]
+    pub talk_over: Option<bool>,
     /// A cloud brain hears about the pilot's flying too (absent: off; the pilot turns it on).
     #[serde(default)]
     pub share_flying: Option<bool>,
@@ -1961,6 +2072,7 @@ impl Settings {
             chatter: self.chatter.unwrap_or(true),
             strict_lore: self.strict_lore,
             quiet_radio: self.quiet_radio,
+            talk_over: self.talk_over.unwrap_or(true),
             share_flying: self.share_flying.unwrap_or(false),
             effect: self.effect.trim().to_owned(),
             offline,
@@ -2004,6 +2116,17 @@ mod tests {
         let rec = "[Star chart: Sol] Its star is Sol.\n[Galactapedia: Zeus Mk II ES] The Mk II is new and it is wide.\n[Galactapedia: Zeus] manufacturer: RSI; type: explorer\nThe Zeus was a short-range spacecraft. It was the first sold with a quantum drive.\n[Zeus Trophy] A trophy it is, made of gold.\n";
         assert_eq!(from_records(rec, "Tell me the history of the RSI Zeus").as_deref(), Some("The Zeus was a short-range spacecraft. It was the first sold with a quantum drive."));
         assert_eq!(from_records(rec, "Tell me about pizza"), None);
+    }
+
+    #[test]
+    fn stopped_in_words() {
+        for t in ["Stop.", "Nova, stop", "Okay, that's enough", "Never mind", "Nova, be quiet please"] {
+            assert!(told_to_stop(t, "Nova"), "{t}");
+        }
+        for t in ["Stop the radio", "Why did they stop building it?", "Quiet systems near here"] {
+            assert!(!told_to_stop(t, "Nova"), "{t}");
+        }
+        assert!(only_name("Hey Nova!", "Nova") && !only_name("Nova, what about the Idris?", "Nova") && !only_name("Okay.", "Nova"));
     }
 
     #[test]
@@ -2057,7 +2180,7 @@ mod tests {
         let cfg = super::Config {
             eleven_key: String::new(), voice_id: String::new(), brain: super::Brain::Agent { agent_id: String::new() },
             ptt: None, name: "Nova".into(), warnings: true, reactions: true, chatter: true, strict_lore: false,
-            quiet_radio: false, effect: String::new(), offline: None, share_flying: false,
+            quiet_radio: false, talk_over: true, effect: String::new(), offline: None, share_flying: false,
         };
         let ok = crate::radio::Outcome { queued: true, asked: "prodigy".into(), song: "The Prodigy - Voodoo People".into(), reply: "Request submitted.".into() };
         let mut said: Vec<String> = Vec::new();

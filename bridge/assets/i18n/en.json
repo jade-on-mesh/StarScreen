@@ -975,5 +975,7 @@
   "opt.alerts.centre": "Center panel",
   "opt.alerts.now": "That's {name}.",
   "opt.alerts.nocentre": "No panel is set to Centre on the Panel wall yet, so for now it's {name}.",
-  "opt.alerts.none": "No panel connected."
+  "opt.alerts.none": "No panel connected.",
+  "cp.over": "Interrupt by talking",
+  "cp.over.note": "Talk over a long answer and it stops to listen. Its name or your push-to-talk key always does that. If open speakers keep setting it off, turn this off."
 }

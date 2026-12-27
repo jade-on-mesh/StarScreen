@@ -1690,7 +1690,12 @@ async fn main() -> Result<()> {
                             continue;
                         }
                         // Talking with the companion: what you say is for it, not commands.
-                        if companion::STATUS.lock().expect("companion").state >= 2 {
+                        let state = companion::STATUS.lock().expect("companion").state;
+                        if state >= 2 {
+                            // Called while she's speaking: she stops and listens.
+                            if state == 4 && voice::is_call(&text) {
+                                companion::INTERRUPT.store(true, std::sync::atomic::Ordering::Relaxed);
+                            }
                             continue;
                         }
                         // "Stop listening" or "voice control off": no answer, no chime, nothing on the panels, until "voice control on".

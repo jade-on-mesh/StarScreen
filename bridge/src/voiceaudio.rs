@@ -583,6 +583,51 @@ pub fn talking(ms: u32) -> bool {
     let v: Vec<i16> = t.ring.iter().skip(t.ring.len().saturating_sub(n)).copied().collect();
     v.chunks(TAP_RATE as usize / 20).any(|c| level(c, c.len()) > SPEECH)
 }
+/// How loud the microphone has been over the last `ms`; None when nothing is listening all the time.
+pub fn mic_level(ms: u32) -> Option<f32> {
+    let t = TAP.lock().expect("tap");
+    t.at.filter(|a| a.elapsed() < Duration::from_millis(600))?;
+    let n = (TAP_RATE * ms / 1000) as usize;
+    let v: Vec<i16> = t.ring.iter().skip(t.ring.len().saturating_sub(n)).copied().collect();
+    Some(level(&v, v.len()))
+}
+
+/// Someone talking over what's playing. Through speakers the microphone hears that too, so the
+/// first moments teach it how loudly, and after that only something clearly louder counts, for
+/// most of half a second: not a cough, a key or a click. Fed every `TALK_MS`.
+#[derive(Default)]
+pub struct TalkOver {
+    fed: u32,
+    echo: f32,
+    recent: std::collections::VecDeque<f32>,
+    loud: std::collections::VecDeque<bool>,
+}
+pub const TALK_MS: u32 = 50;
+impl TalkOver {
+    /// `mic`: how loud the microphone is; `out`: the loudest just played.
+    pub fn feed(&mut self, mic: f32, out: f32) -> bool {
+        self.fed += 1;
+        self.recent.push_back(mic);
+        if self.recent.len() > 30 {
+            self.recent.pop_front();
+        }
+        if self.fed <= 16 {
+            if out > 0.01 {
+                self.echo = self.echo.max(mic / out);
+            }
+            return false;
+        }
+        // The room's own noise: the quietest it has been lately.
+        let room = self.recent.iter().copied().fold(f32::MAX, f32::min);
+        let over = mic > (SPEECH * 1.4).max(self.echo * out * 1.8).max(room * 2.0);
+        self.loud.push_back(over);
+        if self.loud.len() > 11 {
+            self.loud.pop_front();
+        }
+        self.loud.iter().filter(|x| **x).count() >= 8
+    }
+}
+
 /// Speech is louder than this (as `level` has it).
 pub const SPEECH: f32 = 0.015;
 
@@ -692,6 +737,29 @@ pub fn level(samples: &[i16], n: usize) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn talking_over_her_is_told_from_her_own_voice() {
+        // Her voice comes and goes; `echo` is how much of it the microphone picks up.
+        let her = |k: u32| if k % 9 < 6 { 0.12 } else { 0.02 };
+        let run = |echo: f32, room: f32, you: &dyn Fn(u32) -> f32| {
+            let mut t = TalkOver::default();
+            (0..200u32).find(|&k| t.feed((her(k) * echo + room).max(you(k)), her(k).max(her(k.saturating_sub(1)))))
+        };
+        let nobody = |_: u32| 0.0;
+        for echo in [0.0, 0.3, 0.8] {
+            assert_eq!(run(echo, 0.004, &nobody), None, "alone, echo {echo}");
+        }
+        assert_eq!(run(0.0, 0.03, &nobody), None, "a noisy room");
+        // A headset: someone starts at 3 s and is heard within half a second.
+        let you = |k: u32| if k >= 60 && k % 5 != 0 { 0.06 } else { 0.0 };
+        assert!(run(0.0, 0.004, &you).is_some_and(|k| (60..=71).contains(&k)));
+        // Through speakers, speaking up over her.
+        let loud = |k: u32| if k >= 60 { 0.2 } else { 0.0 };
+        assert!(run(0.3, 0.004, &loud).is_some_and(|k| (60..=71).contains(&k)));
+        // A cough.
+        assert_eq!(run(0.0, 0.004, &|k| if (60..65).contains(&k) { 0.3 } else { 0.0 }), None);
+    }
 
     #[test]
     fn what_is_said_is_heard_from_the_first_word() {
