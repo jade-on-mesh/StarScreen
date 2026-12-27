@@ -120,7 +120,7 @@ impl Threat {
                 add("missile", true, "Missile lock".into(), "Countermeasures, now");
             }
             if matches!(ann(id::ANN_RADR), 3..=6) {
-                add("radar", false, "Radar lock".into(), "Someone has you on their radar");
+                add("radar", false, "Radar warning".into(), "The ship's radar light is on");
             }
             let hits = matches!(s_i(snap, id::THR_HITS), Some(n) if n > 0) && f(snap, id::THR_RATE).is_some_and(|r| r > 0.1);
             if hits {
@@ -243,7 +243,7 @@ mod tests {
         s.put(id::HULL, Value::F32(0.55));
         t.apply(&mut s, t0 + Duration::from_secs(2));
         assert_eq!(s.get(id::THREAT_LEVEL), &Value::U8(2));
-        assert_eq!(s.get(id::THREAT_WHY), &Value::Str("Missile lock · Radar lock · Hull 55%".into()));
+        assert_eq!(s.get(id::THREAT_WHY), &Value::Str("Missile lock · Radar warning · Hull 55%".into()));
         // The lock breaks: danger holds 4 s, then alert (radar, hull) remains.
         s.put(id::ANN_MISL, Value::U8(1));
         t.apply(&mut s, t0 + Duration::from_secs(3));

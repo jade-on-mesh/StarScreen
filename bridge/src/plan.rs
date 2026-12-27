@@ -170,6 +170,23 @@ fn f_of(snap: &Snapshot, i: u16) -> Option<f64> {
     }
 }
 
+/// The ship you're in, or were in last (kept over a restart), for what's asked about it on foot.
+static LAST_SHIP: Mutex<Option<String>> = Mutex::new(None);
+
+fn note_ship(dir: &Path, ship: &str) {
+    let mut g = LAST_SHIP.lock().expect("last ship");
+    let f = dir.join("last_ship.txt");
+    let last = g.get_or_insert_with(|| std::fs::read_to_string(&f).unwrap_or_default());
+    if !ship.is_empty() && last != ship {
+        ship.clone_into(last);
+        let _ = std::fs::write(f, ship);
+    }
+}
+
+pub fn last_ship() -> String {
+    LAST_SHIP.lock().expect("last ship").clone().unwrap_or_default()
+}
+
 /// Every tick: learns from jumps, keeps what the app shows up to date, and moves a running route
 /// on when Navigation says you've arrived. `arrived_at` is the destination you're at, if any.
 /// Returns a destination for Navigation when the route moves on.
@@ -186,6 +203,7 @@ pub fn tick(dir: &Path, live: &Snapshot, snap: &Snapshot, arrived_at: Option<&st
         _ => None,
     };
     let routes: Vec<String> = (0..6u16).map(|k| str_of(snap, id::ROUTE0 + k)).filter(|r| !r.is_empty()).collect();
+    note_ship(dir, &ship);
     *LIVE.lock().expect("plan live") = Some(Live {
         ship: ship.clone(),
         qt_fuel,

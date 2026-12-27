@@ -1248,7 +1248,9 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             let Some(v) = gd.vehicles.get(&class) else { return json_ok(&stream, &json!({"slots": []})) };
             let mut slots = Vec::new();
             let mut wanted: std::collections::BTreeSet<(String, u8)> = Default::default();
-            for (port, part) in &v.slots {
+            // As it's fitted: the factory's, with what you've changed in the game since.
+            let (fitted, changed) = crate::upgrade::fitted_now(&data_dir(), &gd, v);
+            for (port, part) in &fitted {
                 let Some(p) = gd.parts.get(part) else { continue };
                 wanted.insert((p.kind.clone(), p.size));
                 slots.push(json!({"port": port, "part": part}));
@@ -1264,12 +1266,12 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                     parts.insert(c.clone(), json!(p));
                 }
             }
-            for (_, part) in &v.slots {
+            for (_, part) in &fitted {
                 if let Some(p) = gd.parts.get(part) {
                     parts.insert(part.clone(), json!(p));
                 }
             }
-            json_ok(&stream, &json!({"name": v.name, "class": class, "slots": slots, "parts": parts, "options": options}))
+            json_ok(&stream, &json!({"name": v.name, "class": class, "slots": slots, "parts": parts, "options": options, "changed": changed}))
         }
         ("GET", "/api/loadout/ship") => match crate::rig::for_app(&data_dir(), &url_decode(&req.param("ship").unwrap_or_default())) {
             Ok(v) => json_ok(&stream, &v),

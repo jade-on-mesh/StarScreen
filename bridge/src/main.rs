@@ -76,6 +76,7 @@ mod instructor;
 mod inventory;
 mod itemfinder;
 mod uexask;
+mod upgrade;
 mod localllm;
 mod localvoice;
 mod lore;
@@ -103,6 +104,7 @@ mod hololines;
 mod objectives;
 mod takeoff;
 mod mining;
+mod missile;
 mod mining_table;
 mod weapons;
 mod flasher;
@@ -747,7 +749,8 @@ async fn main() -> Result<()> {
                         // Not one the game takes over telemetry: press its key instead (your
                         // binding, else the game's default).
                         let action = req.action.clone();
-                        let hold_ms = u32::from(req.hold_ms.min(10_000));
+                        // (A countermeasure's key a little longer than a tap: a slow frame could miss that.)
+                        let hold_ms = u32::from(req.hold_ms.min(10_000)).max(if action.contains("_countermeasure_") { u32::from(missile::PRESS_MS) } else { 0 });
                         let pressed = tokio::task::spawn_blocking(move || keybinds::press_action(&action, hold_ms)).await;
                         match pressed {
                             Ok(Ok(input)) => {
@@ -1116,6 +1119,7 @@ async fn main() -> Result<()> {
     let mut later: std::collections::VecDeque<(std::time::Instant, &'static str, u16)> = std::collections::VecDeque::new();
     // Automatic voice commands ("gear up above fifty meters", "shields up if we're hit").
     let mut watches = watches::Watches::new();
+    let mut missiles = missile::Missiles::default();
     let mut demo_logged: f32 = -1.0;
 
     // Publish loop.
@@ -1533,7 +1537,7 @@ async fn main() -> Result<()> {
                         tracing::info!("alerts: \"{what}\", shown for two minutes");
                     }
                 }
-                if let Some(a) = announcer.check(&snap, now).or(warn).filter(|a| alerts::may_say(a, now)).or_else(|| comms_say.take()) {
+                if let Some(a) = announcer.check(&snap, now).or(warn).filter(|a| alerts::may_say(a, now) && a != "Warning. Incoming missile.").or_else(|| comms_say.take()) {
                     match &companion {
                         Some(c) if c.takes_warning(&a) => {
                             let _ = c.tx.send(companion::Req::Fixed(a));
@@ -1702,6 +1706,26 @@ async fn main() -> Result<()> {
                         if conf < if voice::is_call(&text) { voice::CALL_MIN_CONF } else { 0.45 } {
                             tracing::info!("voice: heard \"{text}\" but not clearly enough ({conf:.2})");
                             continue;
+                        }
+                        // The yes to a missile: at once, whoever hears it first, and "flares!" is one too.
+                        if sure::SURE.lock().expect("sure").evading(now) {
+                            // (While she's still saying it, only a plain yes or no: the rest are her own words.)
+                            let talking = companion::STATUS.lock().expect("companion").state == 4;
+                            let go = match &cmd {
+                                voice::Cmd::Sure(y) => Some(*y),
+                                _ if talking => None,
+                                voice::Cmd::Panic | voice::Cmd::Evade => Some(true),
+                                voice::Cmd::Action { action, .. } if *action == missile::DECOY || *action == missile::NOISE => Some(true),
+                                _ => None,
+                            };
+                            if let Some(go) = go {
+                                let _ = sure::SURE.lock().expect("sure").take(now);
+                                tracing::info!("voice: missile: {}", if go { "yes" } else { "no" });
+                                if go {
+                                    missiles.go(&live, now);
+                                }
+                                continue;
+                            }
                         }
                         // Talking with the companion: what you say is for it, not commands.
                         let state = companion::STATUS.lock().expect("companion").state;
@@ -1980,10 +2004,11 @@ async fn main() -> Result<()> {
                         // Decoy, noise, decoy, noise…: a quarter second apart, so each is its own press.
                         later.clear();
                         for k in 0..6u64 {
-                            let action = if k % 2 == 0 { "v_weapon_countermeasure_decoy_launch" } else { "v_weapon_countermeasure_noise_launch" };
-                            later.push_back((now + Duration::from_millis(250 * k), action, 0));
+                            let action = if k % 2 == 0 { missile::DECOY } else { missile::NOISE };
+                            later.push_back((now + Duration::from_millis(250 * k), action, missile::PRESS_MS));
                         }
                     }
+                    voice::Cmd::Evade => missiles.go(&live, now),
                     voice::Cmd::LaunchMissile => {
                         let req = ActionRequest { panel: "voice".into(), action: "v_set_missile_mode".into(), hold_ms: 0, reply: Box::new(|_| {}) };
                         let _ = act_tx.try_send(req);
@@ -2045,6 +2070,16 @@ async fn main() -> Result<()> {
                         }
                     }
                     voice::Cmd::Ask(q) => answer_with(&companion, voice::answer(q, &live), |t| v.say(t)),
+                    // The game keeps them switched off in nav mode: the key would do nothing, so say why.
+                    voice::Cmd::Action { action, .. } if (action == missile::DECOY || action == missile::NOISE) && matches!(live.get(fields_gen::id::MASTER_MODE), wire::Value::U8(1)) => {
+                        let line = "Countermeasures are off in nav mode. Say combat mode first.";
+                        match &companion {
+                            Some(c) => {
+                                let _ = c.tx.send(companion::Req::Line(line));
+                            }
+                            None => v.say(line),
+                        }
+                    }
                     voice::Cmd::Action { action, field, want } => {
                         // Said one way ("gear down"): the action that sets it, whatever it is now.
                         // Only where the game can't, it's flipped, if it isn't that way already.
@@ -2089,6 +2124,38 @@ async fn main() -> Result<()> {
         if let Some(line) = voice::SAY_LATER.lock().expect("say later").take() {
             if let Some(v) = &mut voice {
                 v.say(&line);
+            }
+        }
+        // A missile: called out at once, and the countermeasures timed to it.
+        for x in missiles.tick(&data_dir, &live, watches.on(watches::Watch::CountermeasuresOnLock), now) {
+            match x {
+                missile::Do::Call(line, asks) => {
+                    tracing::info!("missile: {line}");
+                    if asks {
+                        sure::SURE.lock().expect("sure").hold("missile", voice::Cmd::Evade, now);
+                        voice_state = 3;
+                        voice_text = "Missile! Flares and noise? Say yes".to_owned();
+                        voice_seq = voice_seq.wrapping_add(1);
+                    }
+                    let said = companion.as_ref().is_some_and(|c| c.shout(&line, asks));
+                    if let (false, Some(v)) = (said, &mut voice) {
+                        v.say(&line);
+                    }
+                }
+                missile::Do::Press(action, hold_ms) => {
+                    tracing::info!("missile: {action}");
+                    let _ = act_tx.try_send(ActionRequest { panel: "voice".into(), action: action.into(), hold_ms, reply: Box::new(|_| {}) });
+                }
+                missile::Do::Say(line) => match &companion {
+                    Some(c) => {
+                        let _ = c.tx.send(companion::Req::Say(line));
+                    }
+                    None => {
+                        if let Some(v) = &mut voice {
+                            v.say(&line);
+                        }
+                    }
+                },
             }
         }
         // The automatic commands: what they press, say or switch.

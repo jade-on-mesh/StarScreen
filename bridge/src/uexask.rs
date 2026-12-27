@@ -25,16 +25,16 @@ struct Data {
 static DATA: Mutex<Option<Data>> = Mutex::new(None);
 static MARKET: Mutex<Option<(Instant, Vec<J>)>> = Mutex::new(None);
 
-fn get(path: &str) -> Result<Vec<J>> {
+pub fn get(path: &str) -> Result<Vec<J>> {
     let a = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(10)).timeout_read(Duration::from_secs(40)).build();
     let r: J = a.get(&format!("{UEX}/{path}")).set("User-Agent", "StarScreen (github.com/jade-on-mesh/StarScreen)").call()?.into_json()?;
     r["data"].as_array().cloned().ok_or_else(|| anyhow!("UEX gave no data for {path}"))
 }
 
-fn num(v: &J, k: &str) -> f64 {
+pub fn num(v: &J, k: &str) -> f64 {
     v[k].as_f64().or_else(|| v[k].as_str().and_then(|s| s.parse().ok())).unwrap_or(0.0)
 }
-fn text<'a>(v: &'a J, k: &str) -> &'a str {
+pub fn text<'a>(v: &'a J, k: &str) -> &'a str {
     v[k].as_str().unwrap_or("")
 }
 
@@ -168,7 +168,7 @@ pub fn ask(text: &str) -> Option<Ask> {
     ask_with(&d.commodities, text)
 }
 
-fn money(n: f64) -> String {
+pub fn money(n: f64) -> String {
     let n = n.round() as i64;
     let s = n.abs().to_string();
     let mut out = String::new();

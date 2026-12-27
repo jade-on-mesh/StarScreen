@@ -73,6 +73,11 @@ impl Sure {
         self.0.as_ref().is_some_and(|p| now.duration_since(p.at) < WAIT)
     }
 
+    /// Whether what waits is the answer to a missile (missile.rs): more words mean yes to that.
+    pub fn evading(&self, now: Instant) -> bool {
+        self.waiting(now) && self.0.as_ref().is_some_and(|p| p.cmd == Cmd::Evade)
+    }
+
     /// The command, if it's still waiting; either way nothing waits after this.
     pub fn take(&mut self, now: Instant) -> Option<(&'static str, Cmd)> {
         self.0.take().filter(|p| now.duration_since(p.at) < WAIT).map(|p| (p.phrase, p.cmd))

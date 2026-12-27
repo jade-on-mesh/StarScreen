@@ -336,11 +336,11 @@ main:has(#loadout:not(.hide)){overflow:visible}
 
   <section id="loadout" class="hide">
     <h1>Loadout lab</h1>
-    <p class="lead">Try other components in a ship and see what changes: power, cooling, signatures, shields, quantum speed. Everything comes from the game's own files on this PC (each ship's default loadout and each component's figures). Nothing is changed in the game.</p>
+    <p class="lead">Try other components in a ship and see what changes: power, cooling, signatures, shields, quantum speed. Everything comes from the game's own files on this PC (each ship's factory loadout and each component's figures), with the parts you've changed in the game's own loadout manager, as Game.log lists them. Nothing is changed in the game.</p>
     <div class="card"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
       <label>Ship <select id="lo-ship" style="min-width:260px"></select></label>
       <input type="text" id="lo-find" placeholder="Find a ship" style="max-width:220px" autocomplete="off">
-      <button class="btn ghost" id="lo-reset">Back to the default loadout</button>
+      <button class="btn ghost" id="lo-reset">Back to what's fitted</button>
       <input type="text" id="lo-name" placeholder="Name this loadout" data-i18n-placeholder="lc.name_ph" maxlength="30" style="max-width:190px"><button class="btn" id="lo-keep" data-i18n="lc.keep">Save to compare</button>
       <span id="lo-msg" class="dim"></span></div></div>
     <div class="plan-wrap">

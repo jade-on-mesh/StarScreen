@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use crate::datacore::{ref_id, DataCore};
 
-const VERSION: u32 = 22;
+const VERSION: u32 = 23;
 const CONTRACT_TYPES: [&str; 3] = ["CareerContract", "Contract", "ContractLegacy"];
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -815,11 +815,61 @@ pub struct PartStats {
     pub qd_spool: f64,
     #[serde(default)]
     pub qd_fuel: f64,
+    /// Guns: damage a second while firing (heat and reloads aside), what kind of damage it mostly
+    /// is ("energy", "physical", "distortion"), the shot's speed in m/s and its reach in metres.
+    #[serde(default)]
+    pub dps: f64,
+    #[serde(default)]
+    pub damage: String,
+    #[serde(default)]
+    pub shot_speed: f64,
+    #[serde(default)]
+    pub reach: f64,
+    /// Missiles: the damage of one.
+    #[serde(default)]
+    pub hit: f64,
+}
+
+/// A DamageInfo's parts: ("energy", 803.3) ...
+fn damages(d: &Value) -> Vec<(String, f64)> {
+    d.as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(k, v)| Some((k.strip_prefix("Damage")?.to_lowercase(), v.as_f64().filter(|x| *x > 0.0)?)))
+        .collect()
+}
+
+/// How many projectiles a firing mode puts out a second.
+fn shots_a_second(a: &Value) -> f64 {
+    let each = |w: &Value| w["launchParams"]["pelletCount"].as_f64().unwrap_or(1.0) * w["launchParams"]["damageMultiplier"].as_f64().unwrap_or(1.0);
+    let kind = a["_type"].as_str().unwrap_or("");
+    if kind.contains("Charged") {
+        let s = a["chargeTime"].as_f64().unwrap_or(0.0) + a["cooldownTime"].as_f64().unwrap_or(0.0);
+        return if s > 0.0 { each(&a["weaponAction"]) / s } else { 0.0 };
+    }
+    if kind.contains("Sequence") {
+        // Several barrels in turn: all their shots over the time once round takes.
+        let (mut n, mut s) = (0.0, 0.0);
+        for e in a["sequenceEntries"].as_array().into_iter().flatten() {
+            let (w, r) = (&e["weaponAction"], e["repetitions"].as_f64().unwrap_or(1.0).max(1.0));
+            let delay = e["delay"].as_f64().unwrap_or(0.0);
+            n += each(w) * r;
+            s += r * if e["unit"] != "RPM" {
+                delay
+            } else {
+                60.0 / if delay > 0.0 { delay } else { w["fireRate"].as_f64().unwrap_or(60.0).max(1.0) }
+            };
+        }
+        return if s > 0.0 { n / s } else { 0.0 };
+    }
+    a["fireRate"].as_f64().unwrap_or(0.0) / 60.0 * each(a)
 }
 
 /// A component's stats from its record (depth enough for its components' values).
 fn part_stats(rd: &mut Reader, rec: &Value) -> Option<PartStats> {
     let mut p = PartStats::default();
+    let mut ammo = Value::Null;
+    let mut fire: Vec<Value> = Vec::new();
     for c in rec["Components"].as_array().into_iter().flatten() {
         match c["_type"].as_str() {
             Some("SAttachableComponentParams") => {
@@ -868,7 +918,35 @@ fn part_stats(rd: &mut Reader, rec: &Value) -> Option<PartStats> {
                 p.qd_speed = c["params"]["driveSpeed"].as_f64().unwrap_or(0.0);
                 p.qd_spool = c["params"]["spoolUpTime"].as_f64().unwrap_or(0.0);
             }
+            Some("SAmmoContainerComponentParams") if ammo.is_null() => {
+                ammo = rd.dc.find(&c["ammoParamsRecord"], 6).unwrap_or(Value::Null);
+            }
+            Some("SCItemWeaponComponentParams") => fire.extend(c["fireActions"].as_array().into_iter().flatten().cloned()),
+            Some("SCItemMissileParams") => {
+                p.hit = damages(&c["explosionParams"]["damage"]).iter().map(|d| d.1).sum();
+                p.shot_speed = c["GCSParams"]["linearSpeed"].as_f64().unwrap_or(0.0);
+            }
             _ => {}
+        }
+    }
+    if !fire.is_empty() {
+        let one = damages(&ammo["projectileParams"]["damage"]);
+        p.shot_speed = ammo["speed"].as_f64().unwrap_or(0.0);
+        p.reach = p.shot_speed * ammo["lifetime"].as_f64().unwrap_or(0.0);
+        // Its best firing mode.
+        for a in &fire {
+            let beam = a["_type"].as_str().is_some_and(|t| t.contains("Beam"));
+            let d: Vec<(String, f64)> = if beam {
+                damages(&a["damagePerSecond"])
+            } else {
+                let n = shots_a_second(a);
+                one.iter().map(|(k, v)| (k.clone(), v * n)).collect()
+            };
+            let sum: f64 = d.iter().map(|x| x.1).sum();
+            if sum > p.dps {
+                p.dps = sum;
+                p.damage = d.iter().max_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0.clone()).unwrap_or_default();
+            }
         }
     }
     (PART_KINDS.contains(&p.kind.as_str()) && !p.name.is_empty() && p.size > 0).then_some(p)

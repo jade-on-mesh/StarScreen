@@ -145,7 +145,7 @@ fn over(l: &Live) -> String {
     let t = span(l.last.duration_since(l.since));
     match l.item.key {
         "missile" => format!("Missile lock, {t}"),
-        "radar" => format!("Radar lock, {t}"),
+        "radar" => format!("Radar warning, {t}"),
         "fire" => format!("Under fire, {t}"),
         "shields" => "Shields back up".into(),
         "shields_off" => "Shields back on".into(),

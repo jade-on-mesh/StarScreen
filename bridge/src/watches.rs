@@ -191,6 +191,11 @@ impl Watches {
         Self::default()
     }
 
+    /// Whether one is armed.
+    pub fn on(&self, w: Watch) -> bool {
+        self.active().iter().any(|(x, _)| *x == w)
+    }
+
     pub fn active(&self) -> Vec<(Watch, u32)> {
         self.list.iter().map(|a| (a.watch, a.value)).collect()
     }
@@ -312,20 +317,18 @@ impl Watches {
                     }
                 }
                 ShieldsIfHit => {
-                    if in_veh && hits.is_some() && p.hits.is_some() && hits > p.hits && b(s, id::PWR_SHIELD_GEN) == Some(false) {
+                    // Not in nav mode, where the game keeps them off. And its switch is a toggle: once,
+                    // then time for it to show, or a burst of hits would flick them on and off.
+                    let nav = u8v(s, id::MASTER_MODE) == Some(1);
+                    let ready = a.since.is_none_or(|t| now.duration_since(t) > Duration::from_secs(6));
+                    if in_veh && !nav && ready && hits.is_some() && p.hits.is_some() && hits > p.hits && b(s, id::PWR_SHIELD_GEN) == Some(false) {
+                        a.since = Some(now);
                         out.push(Fx::Press("v_power_toggle_shields", 0));
                         out.push(Fx::Say("Shields up.".into()));
                     }
                 }
-                CountermeasuresOnLock => {
-                    let incoming = matches!(u8v(s, id::ANN_MISL), Some(3..=6));
-                    let ready = a.since.is_none_or(|t| now.duration_since(t) > Duration::from_secs(4));
-                    if in_veh && incoming && ready {
-                        a.since = Some(now);
-                        out.push(Fx::Press("v_weapon_countermeasure_decoy_launch", 0));
-                        out.push(Fx::Press("v_weapon_countermeasure_noise_launch", 0));
-                    }
-                }
+                // missile.rs does it, timed to the missile.
+                CountermeasuresOnLock => {}
                 WeaponsHotOutside => {
                     if in_veh && p.armistice == Some(true) && armistice == Some(false) && b(s, id::PWR_WEAPONS) == Some(false) {
                         out.push(Fx::Press("v_power_toggle_weapons", 0));
@@ -506,6 +509,12 @@ mod tests {
         let b2 = snap(&[(id::VEH_PRESENT, Value::Bool(true)), (id::HIT_SEQ, Value::I32(4)), (id::PWR_SHIELD_GEN, Value::Bool(false))]);
         assert!(w.tick(&b2, t, 0).contains(&Fx::Press("v_power_toggle_shields", 0)));
         assert_eq!(w.active().len(), 1, "standing");
+        // Its switch is a toggle: more hits at once don't flick it on and off.
+        let hit = |n: i32, more: &[(u16, Value)]| snap(&[&[(id::VEH_PRESENT, Value::Bool(true)), (id::HIT_SEQ, Value::I32(n)), (id::PWR_SHIELD_GEN, Value::Bool(false))], more].concat());
+        assert!(w.tick(&hit(5, &[]), t + Duration::from_millis(200), 0).is_empty());
+        assert!(!w.tick(&hit(6, &[]), t + Duration::from_secs(7), 0).is_empty());
+        // Nav mode keeps the shields off whatever is pressed.
+        assert!(w.tick(&hit(7, &[(id::MASTER_MODE, Value::U8(1))]), t + Duration::from_secs(20), 0).is_empty());
     }
 
     #[test]

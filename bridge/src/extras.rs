@@ -155,7 +155,9 @@ impl Extras {
             self.quiet_until = Some(now + std::time::Duration::from_secs(4));
         }
         self.prev_state = if vehicle { Some(state) } else { None };
-        let quiet = self.quiet_until.is_some_and(|t| now < t);
+        // In nav mode, or with the generators off, the shields drain by themselves for many seconds.
+        let draining = state.0 == 1 || !state.3;
+        let quiet = draining || self.quiet_until.is_some_and(|t| now < t);
         if faces.len() == self.prev_faces.len() && !faces.is_empty() && !quiet {
             let drops: Vec<f32> = faces.iter().zip(&self.prev_faces).map(|(n, w)| (w - n).max(0.0)).collect();
             // Every face falling together is the shield being drained or re-powered, not fire from
@@ -345,6 +347,21 @@ mod tests {
         }
         let Value::F32x4(h) = s.get(id::HIT_FACES).clone() else { panic!() };
         assert!(h[2] < 0.1, "{h:?}");
+    }
+
+    /// Seen in a real flight: one bubble, nav mode, and the shield draining to nothing over seven
+    /// seconds, which counted as nine hits.
+    #[test]
+    fn shields_draining_in_nav_mode_are_not_hits() {
+        let mut x = Extras::default();
+        let t0 = Instant::now();
+        for k in 0..140u64 {
+            let mut s = ship(vec![(1.0 - k as f32 * 0.0072).max(0.0)], 1.0, true);
+            s.put(id::MASTER_MODE, Value::U8(1));
+            s.put(id::PWR_SHIELD_GEN, Value::Bool(k < 10));
+            x.apply(&mut s, t0 + Duration::from_millis(50 * k));
+            assert!(matches!(s.get(id::HIT_SEQ), Value::I32(0)), "at {k}");
+        }
     }
 
     #[test]

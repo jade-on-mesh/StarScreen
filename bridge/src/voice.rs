@@ -54,6 +54,8 @@ pub enum Cmd {
     StayAlive(bool),
     /// Under attack: three decoys and three noise, one after the other.
     Panic,
+    /// The yes to "Missile! Flares and noise?" (missile.rs times them).
+    Evade,
     /// Hold a game action's key (engaging the quantum drive takes a held press).
     Hold { action: &'static str, ms: u16 },
     /// Abort a jump: engines and ship off, a second, then flight ready.

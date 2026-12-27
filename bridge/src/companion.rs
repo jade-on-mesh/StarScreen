@@ -235,6 +235,10 @@ pub enum Req {
     AskSong,
     /// Before something that can't be taken back: ask whether you're sure, and take the answer.
     AskSure(&'static crate::sure::Ask),
+    /// Make this line's sound ahead of time (the next missile call).
+    Prepare(String),
+    /// A missile call was just made (`shout`): listen for the yes.
+    HearGo,
     /// How a song request went: she tells the pilot in a line of her own.
     SongDone(crate::radio::Outcome),
     /// "What is this place?": the lore of where you are (place, body, system), asked for out loud.
@@ -272,6 +276,9 @@ pub struct Companion {
     pub rx: mpsc::Receiver<Out>,
     pub cfg: Config,
     ptt_was: bool,
+    /// Stops what she's saying.
+    stop: Arc<AtomicBool>,
+    data_dir: PathBuf,
 }
 
 impl Companion {
@@ -280,7 +287,12 @@ impl Companion {
         let (out_tx, rx) = mpsc::channel::<Out>();
         let c = cfg.clone();
         crate::lore::start(&data_dir);
-        std::thread::spawn(move || worker(c, data_dir, req_rx, out_tx));
+        let (stop, dir) = (Arc::new(AtomicBool::new(false)), data_dir.clone());
+        let s = Arc::clone(&stop);
+        std::thread::spawn(move || worker(c, dir, req_rx, out_tx, s));
+        if cfg.warnings {
+            let _ = tx.send(Req::Prepare(crate::missile::ready(&data_dir)));
+        }
         set_state(1);
         tracing::info!("voice companion ready ({})", match &cfg.brain {
             Brain::Agent { .. } => "ElevenLabs Agent",
@@ -288,7 +300,32 @@ impl Companion {
             Brain::OpenAi { base, .. } if base.contains("localhost") || base.contains("127.0.0.1") => "a model on this PC",
             Brain::OpenAi { .. } => "an OpenAI-compatible service",
         });
-        Companion { tx: Tx(tx), rx, cfg, ptt_was: false }
+        Companion { tx: Tx(tx), rx, cfg, ptt_was: false, stop, data_dir }
+    }
+
+    /// Says this now, over whatever she's saying (a missile won't wait), then listens for a yes if
+    /// it asks for one. False when its sound isn't on this PC yet: the Windows voice is quicker.
+    pub fn shout(&self, text: &str, asks: bool) -> bool {
+        let Some(pcm) = self.cfg.warnings.then(|| kept_sound(&self.cfg, &self.data_dir, text)).flatten() else { return false };
+        let (tx, cfg, dir, stop, text) = (self.tx.0.clone(), self.cfg.clone(), self.data_dir.clone(), Arc::clone(&self.stop), text.to_owned());
+        std::thread::spawn(move || {
+            WARNING.store(true, Ordering::Relaxed);
+            stop.store(true, Ordering::Relaxed);
+            let was = STATUS.lock().expect("companion").state;
+            if was == 4 {
+                std::thread::sleep(Duration::from_millis(120));
+            }
+            set_state(4);
+            log_line("ai", &text);
+            let _ = voiceaudio::play_shown(&crate::crew::comms(&cfg.effect, &pcm, RATE), RATE, &AtomicBool::new(false));
+            set_state(1);
+            crate::sure::SURE.lock().expect("sure").asked(Instant::now());
+            if asks {
+                let _ = tx.send(Req::HearGo);
+            }
+            let _ = tx.send(Req::Prepare(crate::missile::ready(&dir)));
+        });
+        true
     }
 
     /// Call often: starts listening when the push-to-talk key goes down.
@@ -316,9 +353,8 @@ fn still_wanted(rx: &mpsc::Receiver<Req>) -> Vec<Req> {
     rx.try_iter().filter(|r| !matches!(r, Req::Listen { .. } | Req::React(_))).collect()
 }
 
-fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Sender<Out>) {
+fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Sender<Out>, stop: Arc<AtomicBool>) {
     use crate::crew;
-    let stop = Arc::new(AtomicBool::new(false));
     let mut mem = crew::Memory::load(&data_dir);
     let (mut last_activity, mut gap, mut remarks) = (Instant::now(), crew::quiet_gap(), 0u32);
     // What came in while she was talking and still wants doing.
@@ -421,6 +457,16 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
             Some(Req::Test) => {
                 let hello = format!("Hello. I'm {}. Ask me anything about the 'verse.", cfg.name);
                 speak(&cfg, &hello, &stop).map(|_| log_line("ai", &hello))
+            }
+            Some(Req::Prepare(text)) => sound(&cfg, &data_dir, &text).map(|_| ()),
+            Some(Req::HearGo) => {
+                last_activity = Instant::now();
+                // Already answered, by the quicker voice commands: nothing to wait for.
+                if crate::sure::SURE.lock().expect("sure").evading(Instant::now()) {
+                    converse(&cfg, &data_dir, false, Duration::ZERO, ANSWER, &mut mem, &out, &stop).map(|_| ())
+                } else {
+                    Ok(())
+                }
             }
             Some(Req::AskSong) => {
                 SONG_ASKED.store(true, Ordering::Relaxed);
@@ -858,8 +904,16 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, back: Duration,
     }
     // "Are you sure?" was the question: a plain yes does it, anything else drops it.
     if crate::sure::SURE.lock().expect("sure").waiting(Instant::now()) {
+        let missile = crate::sure::SURE.lock().expect("sure").evading(Instant::now());
         let held = crate::sure::SURE.lock().expect("sure").take(Instant::now());
-        let line = match (crate::sure::answer(&text), held) {
+        let yes = crate::sure::answer(&text).or_else(|| (missile && !crate::missile::echo(&text) && crate::missile::go_words(&text)).then_some(true));
+        let line = match (yes, held) {
+            // No words now: they'd only be in the way. The flares are the answer.
+            (Some(true), Some((phrase, cmd))) if missile => {
+                let _ = out.send(Out::Sure(phrase, cmd));
+                return Ok(None);
+            }
+            (Some(false), _) if missile => Some("Holding them."),
             (Some(true), Some((phrase, cmd))) => {
                 let done = crate::sure::about(&cmd).map_or("Done.", |a| a.done);
                 let _ = out.send(Out::Sure(phrase, cmd));
@@ -964,6 +1018,38 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, back: Duration,
         log_line("ai", &line);
         speak(cfg, &line, stop)?;
         mem.push(text, line.clone());
+        return Ok(Some(line));
+    }
+    // "What should I upgrade?": your ship's parts against what shops and players sell.
+    if let Some(want) = crate::upgrade::ask_on(&text) {
+        let sys = crate::navigator::VIEW.lock().expect("nav view").system.clone();
+        let ship = crate::plan::last_ship();
+        let dir = data_dir.to_path_buf();
+        let job = std::thread::spawn(move || crate::upgrade::answer(&dir, &want, &ship, &sys));
+        let t0 = Instant::now();
+        while !job.is_finished() && t0.elapsed() < Duration::from_millis(1300) {
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        if !job.is_finished() {
+            let _ = cached(cfg, data_dir, crew::pick(data_dir, "filler", crew::FILLERS), stop);
+            set_state(3);
+        }
+        let line = match job.join().map_err(|_| anyhow!("the lookup was lost"))? {
+            Ok((say, card)) => {
+                if let Some((title, sub, rows, src)) = card {
+                    crate::itemfinder::show_card(title, sub, rows, src);
+                }
+                say
+            }
+            Err(e) => {
+                tracing::warn!("upgrades: {e:#}");
+                "I can't reach the market data right now.".to_owned()
+            }
+        };
+        log_line("ai", &line);
+        speak(cfg, &line, stop)?;
+        mem.push(text, line.clone());
+        mem.save(data_dir);
         return Ok(Some(line));
     }
     // Market questions (prices, the best runs, profit per SCU and return, the marketplace): UEX.
@@ -1283,26 +1369,41 @@ fn fixed(cfg: &Config, data_dir: &std::path::Path, text: &str, stop: &AtomicBool
 /// Fixed text (a warning, a reaction, a filler, a greeting) in the voice, made once and kept on
 /// this PC: said at once from then on, and never anything from the game.
 fn cached(cfg: &Config, data_dir: &std::path::Path, text: &str, stop: &AtomicBool) -> Result<()> {
-    let mut h: u64 = 0xcbf29ce484222325;
-    for b in text.bytes() {
-        h = (h ^ b as u64).wrapping_mul(0x100000001b3);
-    }
-    let dir = data_dir.join("voice_cache").join(cfg.voice_id.replace(|c: char| !c.is_ascii_alphanumeric(), "_"));
-    let file = dir.join(format!("{h:016x}.pcm"));
-    let pcm: Vec<i16> = match std::fs::read(&file) {
-        Ok(b) => b.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect(),
-        Err(_) => {
-            let p = tts(cfg, text)?;
-            let _ = std::fs::create_dir_all(&dir);
-            let bytes: Vec<u8> = p.iter().flat_map(|s| s.to_le_bytes()).collect();
-            let _ = std::fs::write(&file, bytes);
-            p
-        }
-    };
+    let pcm = sound(cfg, data_dir, text)?;
     // (Warnings and short lines are always said to the end.)
     set_state(4);
     stop.store(false, Ordering::Relaxed);
     voiceaudio::play_shown(&crate::crew::comms(&cfg.effect, &pcm, RATE), RATE, stop)
+}
+
+/// Where a fixed text's sound is kept.
+fn sound_file(cfg: &Config, data_dir: &std::path::Path, text: &str) -> PathBuf {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in text.bytes() {
+        h = (h ^ b as u64).wrapping_mul(0x100000001b3);
+    }
+    data_dir.join("voice_cache").join(cfg.voice_id.replace(|c: char| !c.is_ascii_alphanumeric(), "_")).join(format!("{h:016x}.pcm"))
+}
+
+/// Its sound, when it has been made before.
+fn kept_sound(cfg: &Config, data_dir: &std::path::Path, text: &str) -> Option<Vec<i16>> {
+    let b = std::fs::read(sound_file(cfg, data_dir, text)).ok()?;
+    Some(b.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect())
+}
+
+/// Its sound, made and kept if it hasn't been.
+fn sound(cfg: &Config, data_dir: &std::path::Path, text: &str) -> Result<Vec<i16>> {
+    if let Some(p) = kept_sound(cfg, data_dir, text) {
+        return Ok(p);
+    }
+    let p = tts(cfg, text)?;
+    let file = sound_file(cfg, data_dir, text);
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let bytes: Vec<u8> = p.iter().flat_map(|s| s.to_le_bytes()).collect();
+    let _ = std::fs::write(&file, bytes);
+    Ok(p)
 }
 
 /// Plays a voice before it's saved: a short line through the comms effect picked, made once per
