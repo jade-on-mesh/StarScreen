@@ -290,6 +290,9 @@ static bool msn_fresh(void) {
     return now - since >= 0 && now - since < 60000;
 }
 
+static lv_area_t s_rings;   // where they were drawn, on the screen: only that is drawn again
+static bool s_rings_on;
+
 static void draw_markers(lv_layer_t *layer, const chart_t *c, body_pos_fn pos, void *ctx, const lv_font_t *f) {
     if (!c) return;
     const char *mp = vmfd_get_s(VF_MSN_PLACE);
@@ -299,7 +302,9 @@ static void draw_markers(lv_layer_t *layer, const chart_t *c, body_pos_fn pos, v
         if (msn_fresh()) {
             // Just accepted: rings spreading out from the place, and its name on the marker.
             uint32_t t = lv_tick_get();
-            int base = g_compact ? 8 : 12, grow = g_compact ? 14 : 22;
+            int base = g_compact ? 8 : 12, grow = g_compact ? 14 : 22, reach = base + grow + 2;
+            s_rings = (lv_area_t){x - reach, y - reach, x + reach, y + reach};
+            s_rings_on = true;
             for (int k = 0; k < 2; k++) {
                 uint32_t ph = (t + k * 600) % 1200;
                 lv_draw_arc_dsc_t a;
@@ -1041,7 +1046,10 @@ void shipmap_update_map(void) {
     if (st) ui_station_update(s_station);
     uint32_t key = map_key();
     uintptr_t old = (uintptr_t)lv_obj_get_user_data(s_map);
-    if (msn_fresh()) lv_obj_invalidate(s_map);   // the rings spread
+    bool fresh = msn_fresh();
+    static uint32_t moved;
+    if (s_rings_on && fresh && ui_may_move(&moved, 50)) lv_obj_invalidate_area(s_map, &s_rings);   // the rings spread
+    if (s_rings_on && !fresh) { s_rings_on = false; lv_obj_invalidate(s_map); }   // and go
     if (old != key) {
         lv_obj_set_user_data(s_map, (void *)(uintptr_t)key);
         lv_obj_invalidate(s_map);

@@ -93,6 +93,8 @@ lv_obj_t *ui_radio(lv_obj_t *parent, int size);     // group selector circle
 void ui_radio_set(lv_obj_t *r, bool on);
 lv_obj_t *ui_holo(lv_obj_t *parent, int w, int h, bool shields);  // ship outline with shield arcs
 void ui_holo_update(lv_obj_t *o);
+uint32_t ui_frame(void);   // which redraw of the screen this is: what's costly is worked out once in each
+bool ui_may_move(uint32_t *last, uint32_t every);   // paces what moves: no faster than the panel can draw it
 lv_obj_t *ui_holo_target(lv_obj_t *parent, int w, int h);  // the target, turned to its aspect
 bool ui_qfx_active(void);           // quantum spooling, travelling or just jumped
 lv_obj_t *ui_warp(lv_obj_t *parent, int size);   // the QT page's warp: rings and streaks behind its gauges

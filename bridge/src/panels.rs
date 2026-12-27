@@ -302,6 +302,7 @@ fn run_session_inner(
     let mut wants_models = true;
     // Planet pictures go out a few chunks per pass, so state messages keep flowing meanwhile.
     let mut planet_sent: [i32; PICS] = [0; PICS];
+    let mut missing: Option<Missing> = None;
     let mut planet_queue: [std::collections::VecDeque<Vec<u8>>; PICS] = Default::default();
     let (plan_tx, plan_rx) = std::sync::mpsc::channel::<(u32, crate::planet::PlanetTex)>();
     let mut plan_seq = 0u32;
@@ -404,14 +405,23 @@ fn run_session_inner(
                     tracing::debug!(port, panel = panel_name, "panel asked for models still being sent");
                 }
                 Some(FromPanel::Cmd(wire::PanelCmd::ResendModels)) => {
-                    tracing::info!(port, panel = panel_name, "panel missed part of a model: sending them again");
-                    shape_sent = 0;
-                    faces_sent = 0;
-                    maps_sent = 0;
-                    parts_sent = None;
-                    target_sent = 0;
-                    planet_sent = [0; PICS];
-                    planet_queue.iter_mut().for_each(|q| q.clear());
+                    // Only what it said it hasn't got: everything is megabytes, and the panel draws
+                    // slowly while it all comes in again. (Nothing said: everything, as before.)
+                    let m = missing.take().unwrap_or_else(Missing::all);
+                    tracing::info!(port, panel = panel_name, "panel missed part of a model: sending {} again", m.words());
+                    if m.ship {
+                        shape_sent = 0;
+                        faces_sent = 0;
+                        maps_sent = 0;
+                        parts_sent = None;
+                    }
+                    if m.target {
+                        target_sent = 0;
+                    }
+                    for k in (0..PICS).filter(|&k| m.pics[k]) {
+                        planet_sent[k] = 0;
+                        planet_queue[k].clear();
+                    }
                 }
                 // Its globe flown down to somewhere: that ground, for this panel alone.
                 Some(FromPanel::Cmd(wire::PanelCmd::View { lat, lon, span_km })) => {
@@ -477,7 +487,12 @@ fn run_session_inner(
                     tracing::info!(port, panel = panel_name, "panel command {c:?}");
                     let _ = shared.cmds.send(c);
                 }
-                Some(FromPanel::Log(text)) => tracing::info!(port, panel = panel_name, "panel log: {text}"),
+                Some(FromPanel::Log(text)) => {
+                    if let Some(m) = Missing::said(&text) {
+                        missing = Some(m);
+                    }
+                    tracing::info!(port, panel = panel_name, "panel log: {text}");
+                }
                 None => {}
             }
         }
@@ -690,6 +705,54 @@ fn run_session_inner(
     }
 }
 
+/// What a panel hasn't got of the models and pictures, from the line it logs just before it asks for
+/// them again: "missing: outline 3/4 model1 0/2 pic5 1/2; frames ok ..." (held/wanted).
+struct Missing {
+    ship: bool,
+    target: bool,
+    pics: [bool; PICS],
+}
+
+impl Missing {
+    fn all() -> Self {
+        Self { ship: true, target: true, pics: [true; PICS] }
+    }
+
+    fn said(line: &str) -> Option<Self> {
+        let list = line.trim().strip_prefix("missing:")?.split(';').next()?;
+        let mut m = Self { ship: false, target: false, pics: [false; PICS] };
+        let mut any = false;
+        for w in list.split_whitespace() {
+            if w == "outline" {
+                m.ship = true;
+            } else if w == "model1" {
+                m.target = true;
+            } else if let Some(k) = w.strip_prefix("pic").and_then(|n| n.parse::<usize>().ok()).filter(|k| *k < PICS) {
+                m.pics[k] = true;
+            } else {
+                continue;
+            }
+            any = true;
+        }
+        any.then_some(m)
+    }
+
+    fn words(&self) -> String {
+        let mut v: Vec<String> = Vec::new();
+        if self.ship {
+            v.push("the ship".into());
+        }
+        if self.target {
+            v.push("the target".into());
+        }
+        let p: Vec<String> = (0..PICS).filter(|&k| self.pics[k]).map(|k| k.to_string()).collect();
+        if !p.is_empty() {
+            v.push(format!("pictures {}", p.join(", ")));
+        }
+        v.join(", ")
+    }
+}
+
 /// USB vendor ids of the serial chips on the supported boards: Espressif native USB, WCH CH340/CH343,
 /// Silicon Labs CP210x.
 const PANEL_VIDS: &[u16] = &[0x303A, 0x1A86, 0x10C4];
@@ -829,5 +892,24 @@ pub fn list_ports() {
         }
         Ok(_) => println!("No serial ports found."),
         Err(e) => println!("Couldn't list serial ports: {e}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_what_a_panel_says_it_misses() {
+        let m = Missing::said("missing: pic5 12/13 pic16 0/4; frames ok 81234, bad crc 3, too long 0").expect("some");
+        assert!(!m.ship && !m.target);
+        assert_eq!((0..PICS).filter(|&k| m.pics[k]).collect::<Vec<_>>(), [5, 16]);
+        assert_eq!(m.words(), "pictures 5, 16");
+        let m = Missing::said("missing: outline 3/4 model1 0/2; frames ok 1, bad crc 0, too long 0").expect("some");
+        assert!(m.ship && m.target && !m.pics.contains(&true));
+        // Nothing named, or another line: everything is sent, as before.
+        assert!(Missing::said("missing:; frames ok 1, bad crc 0, too long 0").is_none());
+        assert!(Missing::said("heap low after msg 03/1").is_none());
+        assert!(Missing::said("missing: pic99 1/2").is_none());
     }
 }

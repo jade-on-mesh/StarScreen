@@ -2180,6 +2180,8 @@ static void update_radio(void) {
         if (has) { lv_obj_remove_flag(M.rd_art, LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(M.rd_disc, LV_OBJ_FLAG_HIDDEN); }
         else { lv_obj_add_flag(M.rd_art, LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(M.rd_disc, LV_OBJ_FLAG_HIDDEN); }
     }
+    static uint32_t moved;
+    if (!ui_may_move(&moved, 50)) return;
     if (!has) lv_obj_invalidate(M.rd_disc);
     lv_obj_invalidate(M.rd_wave);
 }

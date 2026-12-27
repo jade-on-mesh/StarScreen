@@ -1817,7 +1817,7 @@ static void joint(lv_layer_t *layer, uint32_t col, lv_opa_t opa, float x, float 
     lv_draw_arc(layer, &a);
 }
 
-static void injury_scan(lv_layer_t *layer, int x0, int y0, int w, int h, const int sev[7], double pm[7][6]) {
+static void injury_scan(lv_layer_t *layer, int x0, int y0, int w, int h, const int sev[7], const float pm[7][6]) {
     int sum = 0;
     for (int i = 1; i < 7; i++) sum += sev[i];
     uint32_t now = vmfd_millis();
@@ -1837,12 +1837,12 @@ static void injury_scan(lv_layer_t *layer, int x0, int y0, int w, int h, const i
     if (!sum) return;
     bool pulse = (now / 400) & 1;
     for (int part = 1; part < 7; part++) {
-        double *m = pm[part];
+        const float *m = pm[part];   // points, their middle, and how they're spread
         if (!sev[part] || m[0] < 8) continue;
-        double cxp = m[1] / m[0], cyp = m[2] / m[0];
+        double cxp = m[1], cyp = m[2];
         // Below the sweep only while it's going; all of it afterwards.
         if (scanning && cyp < line) continue;
-        double vxx = m[3] / m[0] - cxp * cxp, vyy = m[4] / m[0] - cyp * cyp, vxy = m[5] / m[0] - cxp * cyp;
+        double vxx = m[3], vyy = m[4], vxy = m[5];
         // The part's long axis and its length (about two standard deviations each way).
         double ang = 0.5 * atan2(2 * vxy, vxx - vyy);
         double l1 = (vxx + vyy) / 2 + sqrt(((vxx - vyy) / 2) * ((vxx - vyy) / 2) + vxy * vxy);
@@ -1890,6 +1890,26 @@ static uint8_t *s_body_img;
 static uint16_t *s_body_acc;
 static uint8_t *s_body_sev;
 static int s_body_w, s_body_h;
+// The finished picture over the page, in the middle of its box.
+static void body_show(lv_layer_t *layer, const lv_area_t *box, const uint8_t *img, int w, int h) {
+    static lv_image_dsc_t dsc;
+    memset(&dsc, 0, sizeof dsc);
+    dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
+    dsc.header.cf = LV_COLOR_FORMAT_ARGB8888;
+    dsc.header.w = (uint32_t)w;
+    dsc.header.h = (uint32_t)h;
+    dsc.header.stride = (uint32_t)w * 4;
+    dsc.data = img;
+    dsc.data_size = (uint32_t)w * h * 4;
+    lv_image_cache_drop(&dsc);
+    lv_draw_image_dsc_t d;
+    lv_draw_image_dsc_init(&d);
+    d.src = &dsc;
+    int x0 = box->x1 + (lv_area_get_width(box) - w) / 2, y0 = box->y1 + (lv_area_get_height(box) - h) / 2;
+    lv_area_t area = {x0, y0, x0 + w - 1, y0 + h - 1};
+    lv_draw_image(layer, &d, &area);
+}
+
 static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
     vmfd_planet_t pt;
     if (!vmfd_planet(5, &pt) || pt.h != 6 || pt.w == 0) return false;
@@ -1905,9 +1925,19 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
         s_body_w = w; s_body_h = h;
         if (!s_body_img || !s_body_acc || !s_body_sev) { s_body_w = s_body_h = 0; return false; }
     }
+    // Worked out once a redraw, for its first strip (see ui_frame); the other strips only draw it.
+    static uint32_t frame;
+    static int fw, fh, sev[7];
+    static float pm[7][6];   // where each body part lies on screen, for its bones in the injury scan
+    int x0 = box->x1 + (lv_area_get_width(box) - w) / 2, y0 = box->y1 + (lv_area_get_height(box) - h) / 2;
+    if (frame == ui_frame() && fw == w && fh == h) {
+        body_show(layer, box, s_body_img, w, h);
+        injury_scan(layer, x0, y0, w, h, sev, pm);
+        return true;
+    }
+    frame = ui_frame(); fw = w; fh = h;
     memset(s_body_acc, 0, (size_t)w * h * 2);
     memset(s_body_sev, 0, (size_t)w * h);
-    int sev[7] = {0};
     for (int i = 0; i < 6; i++) sev[i + 1] = vmfd_i((uint16_t)(VF_INJ_HEAD + i), 0);
     float yaw = sinf(vmfd_millis() * 0.0004f) * 0.6f, cy = cosf(yaw), sy = sinf(yaw);
     int n = pt.w;
@@ -1939,9 +1969,8 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
     // (newer bridges send twice as many, for the finer detail).
     float dens = 0.45f * fminf(1.0f, 11800.0f / (float)n);
     if (n > 15000 && h < 300) dot = 1;   // with that many points, one pixel each keeps the detail
-    // Where each body part lies on screen (for its bones in the injury scan): count, sums, products.
-    double pm[7][6];
-    memset(pm, 0, sizeof pm);
+    uint64_t ps[7][6];   // the hurt parts' points: count, sums, products
+    memset(ps, 0, sizeof ps);
     for (int i = 0; i < n; i++) {
         float x = (int16_t)px[i], y = (int16_t)px[n + i], z = (int16_t)px[2 * n + i];
         // The front faces -y: seen from the front, the character's left (+x) is on your right.
@@ -1955,9 +1984,9 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
         if (px[5 * n + i] & 0x200) add /= 5;   // the backpack, seen past your sides, not through your chest
         int part = (px[5 * n + i] & 0xFF) % 7;
         uint8_t sv = (uint8_t)sev[part];
-        if (part) {
-            double *m = pm[part];
-            m[0] += 1; m[1] += sx; m[2] += syy; m[3] += (double)sx * sx; m[4] += (double)syy * syy; m[5] += (double)sx * syy;
+        if (sv && part && sx >= 0 && syy >= 0) {
+            uint64_t *m = ps[part];
+            m[0] += 1; m[1] += (uint32_t)sx; m[2] += (uint32_t)syy; m[3] += (uint32_t)(sx * sx); m[4] += (uint32_t)(syy * syy); m[5] += (uint32_t)(sx * syy);
         }
         for (int dy = 0; dy < dot; dy++)
             for (int dx = 0; dx < dot; dx++) {
@@ -1968,6 +1997,11 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
                 s_body_acc[idx] = a > 65535 ? 65535 : (uint16_t)a;
                 if (sv > s_body_sev[idx]) s_body_sev[idx] = sv;
             }
+    }
+    for (int i = 1; i < 7; i++) {
+        double c = ps[i][0] ? (double)ps[i][0] : 1, mx = (double)ps[i][1] / c, my = (double)ps[i][2] / c;
+        pm[i][0] = (float)ps[i][0]; pm[i][1] = (float)mx; pm[i][2] = (float)my;
+        pm[i][3] = (float)((double)ps[i][3] / c - mx * mx); pm[i][4] = (float)((double)ps[i][4] / c - my * my); pm[i][5] = (float)((double)ps[i][5] / c - mx * my);
     }
     {
         // A new or worse injury starts the scan (here, so the picture and the sweep agree).
@@ -1991,6 +2025,7 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
     }
     bool pulse = (vmfd_millis() / 300) & 1;
     uint32_t cols[4] = {T->accent2, T->accent, T->caution, pulse ? T->warning : 0xFFFFFF};
+    bool scanning = injury_scanning();
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
             int idx = y * w + x;
@@ -2000,11 +2035,11 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
             if (x < w - 1) v += s_body_acc[idx + 1] / 2;
             if (y > 0) v += s_body_acc[idx - w] / 2;
             if (y < h - 1) v += s_body_acc[idx + w] / 2;
+            if (!v) { ((uint32_t *)s_body_img)[idx] = 0; continue; }   // most of the box is empty
             uint8_t sv = s_body_sev[idx];
             if (!sv && x > 0 && x < w - 1) sv = s_body_sev[idx - 1] > s_body_sev[idx + 1] ? s_body_sev[idx - 1] : s_body_sev[idx + 1];
             uint32_t c = cols[sv & 3];
-            bool xray = sv && (!injury_scanning() || y >= s_scan_line);
-            uint8_t *o = s_body_img + idx * 4;
+            bool xray = sv && (!scanning || y >= s_scan_line);
             // The silhouette's edge glows brighter, so the shape reads at a glance.
             // (Only the outside edge: a gap inside the body, with body a few pixels beyond it, isn't one.)
             if (s_body_acc[idx] && x > 3 && x < w - 4 && y > 3 && y < h - 4 &&
@@ -2014,25 +2049,10 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
             uint32_t al = v > 255 ? 255 : v;
             if ((y % 3) == 0) al = al * 220 / 256;
             if (xray) al = al * 110 / 256;   // see-through, for the bones
-            o[0] = c & 0xFF; o[1] = (c >> 8) & 0xFF; o[2] = (c >> 16) & 0xFF; o[3] = (uint8_t)al;
+            ((uint32_t *)s_body_img)[idx] = c | al << 24;   // B, G, R, A in memory
         }
     }
-    static lv_image_dsc_t dsc;
-    memset(&dsc, 0, sizeof dsc);
-    dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
-    dsc.header.cf = LV_COLOR_FORMAT_ARGB8888;
-    dsc.header.w = (uint32_t)w;
-    dsc.header.h = (uint32_t)h;
-    dsc.header.stride = (uint32_t)w * 4;
-    dsc.data = s_body_img;
-    dsc.data_size = (uint32_t)w * h * 4;
-    lv_image_cache_drop(&dsc);
-    lv_draw_image_dsc_t d;
-    lv_draw_image_dsc_init(&d);
-    d.src = &dsc;
-    int x0 = box->x1 + (lv_area_get_width(box) - w) / 2, y0 = box->y1 + (lv_area_get_height(box) - h) / 2;
-    lv_area_t area = {x0, y0, x0 + w - 1, y0 + h - 1};
-    lv_draw_image(layer, &d, &area);
+    body_show(layer, box, s_body_img, w, h);
     injury_scan(layer, x0, y0, w, h, sev, pm);
     return true;
 }
@@ -2073,6 +2093,10 @@ static bool body_portrait(lv_layer_t *layer, const lv_area_t *box) {
     if (!cur) cur = malloc(PW * PH);
     if (iw != w || ih != h) { free(img); img = malloc((size_t)w * h * 4); iw = w; ih = h; }
     if (!img || !cur) { iw = ih = 0; return false; }
+    static uint32_t frame;   // worked out once a redraw, as the whole body is
+    static int fw, fh;
+    if (frame == ui_frame() && fw == w && fh == h) { body_show(layer, box, img, w, h); return true; }
+    frame = ui_frame(); fw = w; fh = h;
     // Between two of the pictures, some of each: it turns smoothly.
     float f = (sinf(vmfd_millis() * 0.0004f) + 1) * 0.5f * (n - 1);
     int k = (int)f;
@@ -2116,22 +2140,7 @@ static bool body_portrait(lv_layer_t *layer, const lv_area_t *box) {
             o[0] = p & 0xFF; o[1] = (p >> 8) & 0xFF; o[2] = (p >> 16) & 0xFF; o[3] = (uint8_t)al;
         }
     }
-    static lv_image_dsc_t dsc;
-    memset(&dsc, 0, sizeof dsc);
-    dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
-    dsc.header.cf = LV_COLOR_FORMAT_ARGB8888;
-    dsc.header.w = (uint32_t)w;
-    dsc.header.h = (uint32_t)h;
-    dsc.header.stride = (uint32_t)w * 4;
-    dsc.data = img;
-    dsc.data_size = (uint32_t)w * h * 4;
-    lv_image_cache_drop(&dsc);
-    lv_draw_image_dsc_t di;
-    lv_draw_image_dsc_init(&di);
-    di.src = &dsc;
-    int x0 = box->x1 + (bw - w) / 2, y0 = box->y1 + (lv_area_get_height(box) - h) / 2;
-    lv_area_t area = {x0, y0, x0 + w - 1, y0 + h - 1};
-    lv_draw_image(layer, &di, &area);
+    body_show(layer, box, img, w, h);
     return true;
 }
 
@@ -2652,7 +2661,7 @@ static void update_self(void) {
 #ifndef VMFD_LV_BUILTIN_MEM
         // The body hologram turns: redrawn about ten times a second while it's there.
         static uint32_t at;
-        if (vmfd_planet(5, NULL) && vmfd_millis() - at > (injury_scanning() ? 40u : 100u)) { at = vmfd_millis(); lv_obj_invalidate(W.v_body); }
+        if (vmfd_planet(5, NULL) && ui_may_move(&at, injury_scanning() ? 40 : 100)) lv_obj_invalidate(W.v_body);
 #endif
     }
 }

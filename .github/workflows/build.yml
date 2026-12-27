@@ -212,6 +212,7 @@ jobs:
           cmake -S sim -B build -DLVGL_DIR=$PWD/../lvgl
           cmake --build build -j
           ./build/vmfd_sim --check
+          cc -O2 -w -ffunction-sections -Wl,--gc-sections -DLV_CONF_INCLUDE_SIMPLE -I firmware/include -I ../lvgl sim/blend_test.c -o build/blend_test && ./build/blend_test
       - name: Every page shows something, in every theme and StarTrip layout
         run: |
           touch none.wire

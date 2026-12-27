@@ -292,6 +292,19 @@ static double now_us(void) {
     return t.tv_sec * 1e6 + t.tv_nsec / 1e3;
 }
 
+// What's due from the recording; from the start again when it ends.
+static void perf_wire(wire_t *w, uint32_t *at) {
+    while (w->data && w->len > 6) {
+        if (w->pos + 6 > w->len) { w->pos = 0; *at = s_now; }
+        const uint8_t *q = w->data + w->pos;
+        uint32_t ts = (uint32_t)q[0] | (uint32_t)q[1] << 8 | (uint32_t)q[2] << 16 | (uint32_t)q[3] << 24;
+        uint16_t n = (uint16_t)(q[4] | q[5] << 8);
+        if (*at + ts > s_now) break;
+        vmfd_core_rx(q + 6, n);
+        w->pos += 6 + n;
+    }
+}
+
 static wire_t load(const char *path) {
     wire_t w = {0};
     FILE *f = fopen(path, "rb");
@@ -813,7 +826,11 @@ int main(int argc, char **argv) {
         lv_display_set_buffers(disp, malloc(sb), NULL, sb, LV_DISPLAY_RENDER_MODE_PARTIAL);
         lv_display_set_flush_cb(disp, perf_flush);
         s_heat = calloc((size_t)w * h, 4);
-        for (int i = 0; i < 30; i++) { s_now += 16; vmfd_core_tick(); lv_timer_handler(); }  // settle
+        // Settle: past the boot splash and the page's own arrival, which redraw everything for a while
+        // and would hide what the page costs. The recording plays on meanwhile (and again from the
+        // start when it ends, so the panel never says the bridge is gone).
+        uint32_t wire_at = 10000;
+        for (int i = 0; i < 30 + 500; i++) { s_now += 16; perf_wire(&wire, &wire_at); if (nsets) apply_sets(sets, nsets, 0); vmfd_core_tick(); lv_timer_handler(); }
         s_px = s_flushes = 0; s_frames = s_max_frame_px = 0;
         s_track = 1;
         memset(s_heat, 0, (size_t)w * h * 4);
@@ -835,13 +852,8 @@ int main(int argc, char **argv) {
                 switches++;
                 next_switch = s_now + 1500;
             }
-            while (wire.data && wire.pos + 6 <= wire.len) {
-                uint32_t ts = (uint32_t)wire.data[wire.pos] | (uint32_t)wire.data[wire.pos + 1] << 8 | (uint32_t)wire.data[wire.pos + 2] << 16 | (uint32_t)wire.data[wire.pos + 3] << 24;
-                uint16_t n = (uint16_t)(wire.data[wire.pos + 4] | wire.data[wire.pos + 5] << 8);
-                if (10000 + ts > s_now) break;
-                vmfd_core_rx(wire.data + wire.pos + 6, n);
-                wire.pos += 6 + n;
-            }
+            perf_wire(&wire, &wire_at);
+            if (nsets) apply_sets(sets, nsets, 0);   // what --set says holds, whatever the recording says
             double t0 = now_us();
             vmfd_core_tick();
             lv_timer_handler();

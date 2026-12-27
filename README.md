@@ -97,6 +97,9 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 
 - **Fixed: "take off" did nothing.** StarScreen didn't recognize the game as the window in front, so it never held the key that lifts the ship, and didn't say so. It now finds the game by its process instead of its window's name, brings the game to the front when something else is, and lights the engines with their own switch when flight ready doesn't. If it still can't reach the controls, it says so.
 - **Keys never go to the wrong window.** The few commands that press a key (exit seat, decoys, power split) are left alone when the game can't be brought to the front, instead of typing into whatever is there.
+- **Panels draw much faster.** Holograms (ship, station, body and portrait) were worked out again for every strip of the screen, eight or nine times a picture; now once. Text, lines and see-through shapes blend with about half the work. The map redraws only the rings that move, the radio's waveform no more often than you'd see, and themes with lit side buttons no longer redraw those buttons thirty times a second. What moves is paced to what the panel can draw, so touch and page changes don't wait behind it.
+- **A picture lost on the way no longer means sending everything again.** When a panel misses part of a model or picture, the bridge sends just that one. Before, the whole set went out each time, which kept a busy panel slow.
+- **Panels report how they're drawing.** Every two minutes the log says how many redraws a panel did and how long they took.
 
 ## New in 2.0.10
 

@@ -836,17 +836,20 @@ void vmfd_models_check(void) {
     {
         // What's missing and how the line is doing, for the bridge's log.
         char t[200];
+        #define ROOM(o) ((o) < (int)sizeof t ? sizeof t - (size_t)(o) : 0)   // many missing at once: the rest are named next time
         int o = snprintf(t, sizeof t, "missing:");
         int32_t w = 0;
-        if (vmfd_get_i(VF_SHAPE_REV, &w) && w && w != s_shape_ready_rev) o += snprintf(t + o, sizeof t - o, " outline %ld/%ld", (long)s_shape_ready_rev, (long)w);
-        if (s_kind == 1 && vmfd_get_i(VF_TGT_REV, &w) && w && w != s_models[1].ready_rev) o += snprintf(t + o, sizeof t - o, " model1 %ld/%ld", (long)s_models[1].ready_rev, (long)w);
+        if (vmfd_get_i(VF_SHAPE_REV, &w) && w && w != s_shape_ready_rev) o += snprintf(t + o, ROOM(o), " outline %ld/%ld", (long)s_shape_ready_rev, (long)w);
+        if (s_kind == 1 && vmfd_get_i(VF_TGT_REV, &w) && w && w != s_models[1].ready_rev) o += snprintf(t + o, ROOM(o), " model1 %ld/%ld", (long)s_models[1].ready_rev, (long)w);
 #ifndef VMFD_LV_BUILTIN_MEM
         for (int k = 0; k < 17 && s_kind == 1; k++)
             if (planet_has_rev(k) && vmfd_get_i(planet_rev_field(k), &w) && w && w != s_planet[k].ready.rev && w != s_planet[k].refused)
-                o += snprintf(t + o, sizeof t - o, " pic%d %ld/%ld", k, (long)s_planet[k].ready.rev, (long)w);
+                o += snprintf(t + o, ROOM(o), " pic%d %ld/%ld", k, (long)s_planet[k].ready.rev, (long)w);
 #endif
-        snprintf(t + o, sizeof t - o, "; frames ok %lu, bad crc %lu, too long %lu",
+        if (o > (int)sizeof t - 1) o = (int)sizeof t - 1;
+        snprintf(t + o, ROOM(o), "; frames ok %lu, bad crc %lu, too long %lu",
                  (unsigned long)s_frames, (unsigned long)s_bad_crc, (unsigned long)s_too_long);
+        #undef ROOM
         vmfd_send_log(t);
     }
     uint8_t p[2] = {0x0B, 6};
