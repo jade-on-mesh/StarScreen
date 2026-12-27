@@ -6,6 +6,12 @@ set(LVGL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../deps/lvgl" CACHE PATH "LVGL sour
 set(CORE "${CMAKE_CURRENT_SOURCE_DIR}/../firmware/lib/vmfd_core/src")
 
 file(GLOB_RECURSE LVGL_SRC "${LVGL_DIR}/src/*.c")
+# -DHD=ON: as the Android app draws it, at twice the size (firmware/hd).
+option(HD "draw at twice the size" OFF)
+if(HD)
+  get_filename_component(HD_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../firmware/hd" ABSOLUTE)
+  include("${HD_DIR}/hd.cmake")
+endif()
 add_library(lvgl STATIC ${LVGL_SRC})
 target_include_directories(lvgl PUBLIC "${LVGL_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../firmware/include")
 target_compile_definitions(lvgl PUBLIC LV_CONF_INCLUDE_SIMPLE)
@@ -13,6 +19,10 @@ target_compile_options(lvgl PRIVATE -O2 -w)
 
 file(GLOB_RECURSE CORE_SRC "${CORE}/*.c")
 add_executable(vmfd_sim main.c ${CORE_SRC})
+if(HD)
+  target_compile_definitions(vmfd_sim PRIVATE VMFD_HD)
+  target_include_directories(vmfd_sim PRIVATE "${HD_DIR}")
+endif()
 target_include_directories(vmfd_sim PRIVATE "${CORE}")
 target_compile_options(vmfd_sim PRIVATE -O1 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
 target_link_libraries(vmfd_sim lvgl m)

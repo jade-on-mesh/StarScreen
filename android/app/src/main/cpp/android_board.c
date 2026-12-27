@@ -20,12 +20,14 @@
 #include "lvgl.h"
 #include "vmfd_core.h"
 #include "vmfd_audio.h"
+#include "vmfd_hd.h"
 
 #define TAG "StarScreen"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
 
 static int s_w, s_h;
-static uint16_t *s_fb;                 // the whole frame, RGB565, s_w x s_h
+static uint16_t *s_fb;                 // what LVGL takes for the screen, s_w x s_h (nothing is drawn into it)
+static uint16_t *s_hd;                 // the frame, RGB565, twice as wide and high (firmware/hd)
 static bool s_inited;
 static ANativeWindow *s_win;
 static pthread_mutex_t s_win_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -105,9 +107,10 @@ static void present(void) {
     if (s_win) {
         ANativeWindow_Buffer b;
         if (ANativeWindow_lock(s_win, &b, NULL) == 0) {
-            if (b.format == WINDOW_FORMAT_RGB_565 && b.width == s_w && b.height == s_h) {
+            int w = s_w * 2, h = s_h * 2;
+            if (b.format == WINDOW_FORMAT_RGB_565 && b.width == w && b.height == h) {
                 uint16_t *dst = (uint16_t *)b.bits;
-                for (int y = 0; y < s_h; y++) memcpy(dst + (size_t)y * b.stride, s_fb + (size_t)y * s_w, (size_t)s_w * 2);
+                for (int y = 0; y < h; y++) memcpy(dst + (size_t)y * b.stride, s_hd + (size_t)y * w, (size_t)w * 2);
             }
             ANativeWindow_unlockAndPost(s_win);
         }
@@ -116,7 +119,7 @@ static void present(void) {
 }
 
 static void flush_cb(lv_display_t *disp, const lv_area_t *a, uint8_t *px) {
-    // Direct mode: LVGL drew into s_fb itself. Show the frame once its last area is done.
+    // Direct mode: everything was drawn into s_hd, in place. Show the frame once its last area is done.
     (void)a;
     (void)px;
     if (lv_display_flush_is_last(disp)) present();
@@ -216,8 +219,10 @@ JNIEXPORT void JNICALL JFN(init)(JNIEnv *env, jclass cls, jstring dir, jint layo
     s_w = w;
     s_h = h;
     s_fb = calloc((size_t)w * h, 2);
+    s_hd = calloc((size_t)w * h * 4, 2);
 
     lv_init();
+    vmfd_hd_init(s_hd, w, h);
     lv_tick_set_cb(tick_cb);
     lv_display_t *disp = lv_display_create(w, h);
     lv_display_set_color_format(disp, LV_COLOR_FORMAT_RGB565);
@@ -243,7 +248,7 @@ JNIEXPORT void JNICALL JFN(setSurface)(JNIEnv *env, jclass cls, jobject surface)
     s_win = NULL;
     if (surface) {
         s_win = ANativeWindow_fromSurface(env, surface);
-        if (s_win) ANativeWindow_setBuffersGeometry(s_win, s_w, s_h, WINDOW_FORMAT_RGB_565);
+        if (s_win) ANativeWindow_setBuffersGeometry(s_win, s_w * 2, s_h * 2, WINDOW_FORMAT_RGB_565);
     }
     pthread_mutex_unlock(&s_win_lock);
     s_present_all = 1;

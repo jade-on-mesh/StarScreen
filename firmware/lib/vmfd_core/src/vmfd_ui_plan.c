@@ -284,7 +284,7 @@ static void draw_cb(lv_event_t *e) {
     // The plan: drawn again only when the view, the deck or the theme changed. Half as fine when
     // there's no memory for all of it.
     int half = 1;
-    size_t need = (size_t)((w + 1) & ~1) * h * 2;
+    size_t need = (size_t)((w * DENS + 1) & ~1) * (h * DENS) * 2;
     if (s_px_cap < need) {
         free(s_px);
         s_px_cap = 0;
@@ -299,7 +299,8 @@ static void draw_cb(lv_event_t *e) {
         s_drawn = 0;
     }
     if (s_px_cap < need) half = 2;
-    int pw = (w + half - 1) / half, ph = (h + half - 1) / half;
+    int fine = half == 1 ? DENS : 1;
+    int pw = (w * fine + half - 1) / half, ph = (h * fine + half - 1) / half;
     uint32_t key = 2166136261u;
     uint32_t bits[8] = {d.gen, (uint32_t)w, (uint32_t)h, T->bg, T->accent ^ T->text};
     memcpy(&bits[5], &s_cx, 4);
@@ -315,14 +316,14 @@ static void draw_cb(lv_event_t *e) {
         s_img.header.stride = (uint32_t)((pw + 1) & ~1) * 2;
         s_img.data = (const uint8_t *)s_px;
         s_img.data_size = s_img.header.stride * (uint32_t)ph;
-        draw_plan(&d, pw, ph, s_ppm / half);
+        draw_plan(&d, pw, ph, s_ppm * fine / half);
         lv_image_cache_drop(&s_img);
         s_drawn = key;
     }
     lv_draw_image_dsc_t im;
     lv_draw_image_dsc_init(&im);
     im.src = &s_img;
-    im.scale_x = im.scale_y = 256 * half;
+    im.scale_x = im.scale_y = 256 * half / fine;
     im.pivot.x = im.pivot.y = 0;
     lv_area_t ia = {a.x1, a.y1, a.x1 + pw - 1, a.y1 + ph - 1};
     lv_draw_image(layer, &im, &ia);

@@ -880,6 +880,8 @@ pub struct Ask {
 
 /// The most a deck's picture may take on its way to a panel (bytes).
 const DECK_MAX: usize = 120_000;
+/// The same for a device drawing at twice the size.
+const DECK_MAX_HD: usize = 900_000;
 
 fn rev_of(b: &[u8]) -> i32 {
     let h = b.iter().fold(0x811c_9dc5u32, |h, b| (h ^ u32::from(*b)).wrapping_mul(16_777_619));
@@ -892,11 +894,11 @@ pub fn words_for_panel(kind: u8, t: String) -> crate::planet::PlanetTex {
 }
 
 fn words(kind: u8, rev: i32, mut b: Vec<u8>) -> crate::planet::PlanetTex {
-    if b.len() % 2 == 1 {
-        b.push(0);
-    }
+    // (A side is 16 bits: a big one goes in rows.)
+    let cols = if b.len() > 2 * 65_535 { 1024 } else { b.len().div_ceil(2) };
+    b.resize(b.len().next_multiple_of(cols.max(1) * 2), 0);
     let px: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-    crate::planet::PlanetTex { kind, rev, w: px.len() as u16, h: 1, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: px.into() }
+    crate::planet::PlanetTex { kind, rev, w: cols as u16, h: (px.len() / cols.max(1)) as u16, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: px.into(), hd: None }
 }
 
 /// A deck's picture: its width, height and greys.
@@ -911,7 +913,7 @@ fn pixels(d: &Deck) -> Option<(usize, usize, Vec<u8>)> {
 /// A deck for a panel (picture kind 12): w, h, where its top left corner is, metres a pixel, then
 /// where each row starts, then the rows as runs: two bits what (0 nothing, 1 floor, 2 wall), six
 /// bits how many. Made smaller until it fits.
-fn deck_bytes(d: &Deck) -> Option<Vec<u8>> {
+fn deck_bytes(d: &Deck, most: usize) -> Option<Vec<u8>> {
     let (w, h, img) = pixels(d)?;
     for n in 1..=6usize {
         let (nw, nh) = (w.div_ceil(n), h.div_ceil(n));
@@ -948,7 +950,7 @@ fn deck_bytes(d: &Deck) -> Option<Vec<u8>> {
         }
         out.extend((rows.len() as u32).to_le_bytes());
         out.extend(rows);
-        if out.len() <= DECK_MAX {
+        if out.len() <= most {
             return Some(out);
         }
     }
@@ -1095,7 +1097,7 @@ fn map_lines(i: usize, e: &Entry, m: &Map, deck: usize, a: i16, b: i16, me: Opti
 
 /// Answers a panel: `send` gets the pictures (13 the lines, 12 the deck). It can take seconds the
 /// first time, so it's called on a thread of its own, and says so first.
-pub fn for_panel(data_dir: &Path, ask: Ask, here: &[String], send: impl Fn(crate::planet::PlanetTex)) {
+pub fn for_panel(data_dir: &Path, ask: Ask, here: &[String], fine: bool, send: impl Fn(crate::planet::PlanetTex)) {
     let say = |t: &str| send(words(13, rev_of(t.as_bytes()), t.as_bytes().to_vec()));
     let guard = match WORK.try_lock() {
         Ok(g) => g,
@@ -1132,7 +1134,7 @@ pub fn for_panel(data_dir: &Path, ask: Ask, here: &[String], send: impl Fn(crate
         let deck = usize::try_from(ask.deck).ok().filter(|d| *d < m.decks.len()).or(me.filter(|y| y.map == i).map(|y| deck_at(&m, y.pos[2]))).unwrap_or_else(|| {
             (0..m.decks.len()).max_by_key(|&d| (m.spots.iter().filter(|s| s.deck == d && s.kind != "ladder").count(), std::cmp::Reverse(d))).unwrap_or(0)
         });
-        let pic = m.decks.get(deck).and_then(deck_bytes).ok_or_else(|| anyhow!("no deck {deck}"))?;
+        let pic = m.decks.get(deck).and_then(|d| deck_bytes(d, if fine { DECK_MAX_HD } else { DECK_MAX })).ok_or_else(|| anyhow!("no deck {deck}"))?;
         let rev = rev_of(&pic);
         say(&format!("D\t{rev}\n{}{list}", map_lines(i, e, &m, deck, ask.a, ask.b, me)));
         if rev != ask.have {
@@ -1191,7 +1193,7 @@ mod tests {
         let mut tris = q([0.0, 0.0, 4.0], [10.0, 0.0, 4.0], [10.0, 10.0, 4.0], [0.0, 10.0, 4.0]).to_vec();
         tris.extend(q([5.0, 0.0, 4.0], [5.0, 10.0, 4.0], [5.0, 10.0, 7.0], [5.0, 0.0, 7.0]));
         let d = draw(&tris, 4.0).unwrap();
-        let b = deck_bytes(&d).unwrap();
+        let b = deck_bytes(&d, DECK_MAX).unwrap();
         let (w, h) = (u16::from_le_bytes([b[0], b[1]]) as usize, u16::from_le_bytes([b[2], b[3]]) as usize);
         assert_eq!((w, h), (160, 160));
         let at = |y: usize| u32::from_le_bytes(b[16 + y * 4..20 + y * 4].try_into().unwrap()) as usize;
@@ -1224,7 +1226,7 @@ mod tests {
         let deck = usize::try_from(n("DECK")).unwrap_or(0);
         let e = |place: &str, part: &str, group: &str| Entry { place: place.into(), part: part.into(), group: group.into(), ..Default::default() };
         let maps = [e("Checkmate", "Contested Zone", "cz"), e("Orbituary", "Contested Zone", "cz"), e("Ruin Station", "Ghost Arena", "cz"), e("", "Executive Hangar", "exec"), e("", "Checkmate", "pyro"), e("", "Starlight Service Station", "pyro"), e("", "QV Breaker Station", "nyx"), e("", "Sub-Level 02", "levski")];
-        let pic = deck_bytes(&m.decks[deck]).unwrap();
+        let pic = deck_bytes(&m.decks[deck], if env("HD").is_some() { DECK_MAX_HD } else { DECK_MAX }).unwrap();
         let t = format!("D\t1\n{}{}", map_lines(0, &maps[0], &m, deck, n("A"), n("B"), Some(You { map: 0, pos: [-36.0, 262.0, 0.0], age_s: 95 })), list_lines(&maps, &["Checkmate".into()], Some(0)).0);
         println!("deck {} bytes, lines {}", pic.len(), t.len());
         for (k, b) in [(12, pic), (13, t.into_bytes())] {
@@ -1303,7 +1305,7 @@ mod tests {
             let size = serde_json::to_vec(&m).unwrap().len();
             println!("  {size} bytes");
             for (i, d) in m.decks.iter().enumerate() {
-                let b = deck_bytes(d).unwrap();
+                let b = deck_bytes(d, DECK_MAX).unwrap();
                 println!("  deck {i} for a panel: {} bytes, {} x {}", b.len(), u16::from_le_bytes([b[0], b[1]]), u16::from_le_bytes([b[2], b[3]]));
             }
             println!("  lines for a panel: {} bytes", map_lines(0, &Entry::default(), &m, 0, -1, -1, None).len());

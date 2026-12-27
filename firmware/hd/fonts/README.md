@@ -1,0 +1,1 @@
+The panels' typefaces as outlines, with only the characters the panels have, so the Android app can draw text at twice the size. All are under the SIL Open Font License: the licence of each is in `firmware/lib/vmfd_core/src/fonts/`, Montserrat's is here.

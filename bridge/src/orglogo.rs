@@ -279,7 +279,7 @@ pub fn picture(data_dir: &Path) -> Option<Arc<PlanetTex>> {
     if let Some(t) = made {
         return Some(Arc::clone(t));
     }
-    let t = Arc::new(PlanetTex { kind: 8, rev: rev_now(), w: logo.w as u16, h: logo.h as u16, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: Arc::new(pack(&logo)) });
+    let t = Arc::new(PlanetTex { kind: 8, rev: rev_now(), w: logo.w as u16, h: logo.h as u16, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: Arc::new(pack(&logo)), hd: None });
     *made = Some(Arc::clone(&t));
     Some(t)
 }

@@ -397,17 +397,20 @@ pub fn square(px: &[u16], w: usize, h: usize, n: usize) -> Vec<u16> {
 }
 
 pub fn decode_art(bytes: &[u8]) -> Option<crate::planet::PlanetTex> {
-    let (w, h, px) = crate::placepics::to_rgb565(bytes).ok()?;
-    // Square, the middle of it, ART_SIZE across.
+    let (w, h, px) = crate::placepics::fit_rgb565(bytes, 640, 640).ok()?;
+    // Square, the middle of it, ART_SIZE across; and finer, when the cover is.
     let (w, h) = (w as usize, h as usize);
     let out = square(&px, w, h, ART_SIZE);
+    let at = |rev: i32, n: usize, px: Vec<u16>| crate::planet::PlanetTex { kind: 6, rev, w: n as u16, h: n as u16, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: std::sync::Arc::new(px), hd: None };
+    let side = w.min(h).min(480);
+    let fine = (side > ART_SIZE * 5 / 4).then(|| at(0, side, square(&px, w, h, side)));
     // Numbered on from the clock, not from 1: a panel that kept a cover from before StarScreen
     // restarted must never take a new cover's number for the old one (it showed the wrong cover).
     static BASE: std::sync::LazyLock<u64> = std::sync::LazyLock::new(|| {
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_secs() % 1_000_000_000)
     });
     let rev = (*BASE + ART_REV.fetch_add(1, Ordering::Relaxed) + 1) as i32;
-    Some(crate::planet::PlanetTex { kind: 6, rev, w: ART_SIZE as u16, h: ART_SIZE as u16, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: std::sync::Arc::new(out) })
+    Some(at(rev, ART_SIZE, out).with_hd(fine))
 }
 
 /// The Shoutcast 2 server behind a stream address: "https://host/ssl/7058" (a TLS proxy in front of

@@ -225,6 +225,13 @@ jobs:
             done
           done
         shell: bash
+      - name: The same at twice the size, as the Android app draws it
+        run: |
+          cmake -S sim -B build-hd -DHD=ON -DLVGL_DIR=$PWD/../lvgl
+          cmake --build build-hd -j
+          mkdir -p shots-hd
+          ./build-hd/vmfd_sim --wire none.wire --t 1 --layout mfd --w 800 --h 480 --theme all --page all --out shots-hd | grep -v "^theme"
+        shell: bash
 
   # A tag like v0.2.1 publishes a release. The panels and the bridge find it through the GitHub API
   # and offer the update in Settings. The tag must match VMFD_FW_VERSION and bridge/Cargo.toml.

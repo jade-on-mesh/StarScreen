@@ -95,7 +95,7 @@ pub static SHEET: std::sync::LazyLock<std::sync::Arc<crate::planet::PlanetTex>> 
     }
     // Numbered by what's in it, so a panel that kept an older StarScreen's sheet takes the new one.
     let rev = px.iter().fold(0x811C_9DC5u32, |a, p| (a ^ u32::from(*p)).wrapping_mul(16_777_619)) & 0x7FFF_FFFF;
-    std::sync::Arc::new(crate::planet::PlanetTex { kind: 15, rev: rev.max(1) as i32, w: TILE as u16, h: (TILE * STATIONS.len()) as u16, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: std::sync::Arc::new(px) })
+    std::sync::Arc::new(crate::planet::PlanetTex { kind: 15, rev: rev.max(1) as i32, w: TILE as u16, h: (TILE * STATIONS.len()) as u16, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: std::sync::Arc::new(px), hd: None })
 });
 
 /// What can come before a station's name.

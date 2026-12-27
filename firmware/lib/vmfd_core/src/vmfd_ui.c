@@ -1654,6 +1654,7 @@ typedef struct {
     uint8_t *img;      // ARGB8888, drawn over the page
 } holo_pts_t;
 static holo_pts_t s_hp;
+#define HOLO_MAX (480 * DENS)   // the most pixels across one is worked out with
 // The screen is drawn a strip at a time, and each strip asks for the whole hologram: its picture is
 // worked out for the first strip of a redraw and only drawn for the others (s_hp.img stays as it was).
 static uint32_t s_hp_frame;    // the redraw s_hp.img was worked out for
@@ -1908,10 +1909,10 @@ static bool holo_draw_lines(const uint16_t *r, int n, int parts, float rad, floa
                   q[2] * m[2][0] + q[5] * m[2][1] + q[8] * m[2][2]);
     }
     float half = size / 2.0f, inv_rad = 1.0f / rad;
-    // Three levels of detail, in order: the finer lines come up as the ship gets bigger on the
+    // Three levels of detail (and a finer one, to a device drawing at twice the size), in order: the finer lines come up as the ship gets bigger on the
     // screen (k: pixels a model unit), before they'd run together.
-    float lvl[4] = {1, (k - 0.75f) / 0.5f, (k - 1.5f) / 0.8f, 0};
-    for (int i = 1; i < 3; i++) lvl[i] = lvl[i] < 0 ? 0 : lvl[i] > 1 ? 1 : lvl[i];
+    float lvl[4] = {1, (k - 0.75f) / 0.5f, (k - 1.5f) / 0.8f, (k - 2.6f) / 1.0f};
+    for (int i = 1; i < 4; i++) lvl[i] = lvl[i] < 0 ? 0 : lvl[i] > 1 ? 1 : lvl[i];
     for (int i = 0; i < n; i++, r += HOLO_REC) {
         float fine = lvl[r[6] & 3] * ((r[6] & 3) ? 0.8f : 1.0f);
         if (fine <= 0) continue;
@@ -1942,7 +1943,7 @@ static bool holo_draw_lines(const uint16_t *r, int n, int parts, float rad, floa
 static void holo_glow(int size, uint32_t hull, bool lined, bool pulse, float fade) {
     // A soft glow: the light spread over its neighbours (two passes, across then down).
     uint16_t *acc = s_hp.acc, *tmp = s_hp.tmp;
-    static uint8_t lit[480];   // rows with any light in them: the rest are left clear
+    static uint8_t lit[HOLO_MAX];   // rows with any light in them: the rest are left clear
     for (int y = 0; y < size; y++) {
         const uint16_t *row = acc + y * size;
         uint16_t *t = tmp + y * size;
@@ -1967,7 +1968,7 @@ static void holo_glow(int size, uint32_t hull, bool lined, bool pulse, float fad
     int fd = fade >= 1 ? 256 : (int)(fade * 256);
     uint32_t *img = (uint32_t *)s_hp.img;
     for (int y = 0; y < size; y++) {
-        bool scan = (y % 3) == 0;
+        bool scan = (y / DENS % 3) == 0;
         if (!lit[y] && !(y > 0 && lit[y - 1]) && !(y > 1 && lit[y - 2]) && !(y < size - 1 && lit[y + 1]) && !(y < size - 2 && lit[y + 2])) {
             for (int x = 0; x < size; x++) img[y * size + x] = mixed[0][0];
             continue;
@@ -2012,7 +2013,7 @@ static void holo_show(lv_layer_t *layer, int size, int cx, int cy, int shown) {
     lv_draw_image_dsc_t d;
     lv_draw_image_dsc_init(&d);
     d.src = &dsc;
-    if (shown > size) { d.scale_x = d.scale_y = shown * 256 / size; d.pivot.x = d.pivot.y = size / 2; }   // a big screen: drawn larger
+    if (shown != size) { d.scale_x = d.scale_y = shown * 256 / size; d.pivot.x = d.pivot.y = size / 2; }   // a big screen: drawn larger
     lv_area_t area = {cx - size / 2, cy - size / 2, cx - size / 2 + size - 1, cy - size / 2 + size - 1};
     lv_draw_image(layer, &d, &area);
 }
@@ -2023,12 +2024,13 @@ static bool holo_points(lv_layer_t *layer, const holo_t *h, int cx, int cy, int 
     if (h->target || !vmfd_planet(4, &pt) || (pt.h != 5 && pt.h != 6) || pt.w == 0) return false;
     holo_pts_prepare(&pt);
     if (!s_hp.n) return false;
-    int size = r * 2;
+    int size = r * 2 * DENS;
     if (size < 32) return false;
-    if (size > 480) size = 480;
+    if (size > HOLO_MAX) size = HOLO_MAX;
+    int shown = DENS > 1 ? r * 2 : size;
     if (!holo_pts_buffers(size)) return false;
     if (holo_have(holo_points, size)) {
-        holo_show(layer, size, cx, cy, size);
+        holo_show(layer, size, cx, cy, shown);
         if (boom <= 0) {
             holo_scorch(layer, s_hp_m, s_hp_k, cx, cy);
             holo_bubble(layer, h, s_hp_m, s_hp_k, cx, cy);
@@ -2047,10 +2049,13 @@ static bool holo_points(lv_layer_t *layer, const holo_t *h, int cx, int cy, int 
         m[1][c] = y * cp - z1 * sp;   // up
         m[2][c] = y * sp + z1 * cp;   // depth, as the faces use it
     }
-    float k = (float)r * 0.96f / s_hp.rad * zoom;
+    float k = (DENS > 1 ? size * 0.5f : (float)r) * 0.96f / s_hp.rad * zoom;
     float half = size / 2.0f, inv_rad = 1.0f / s_hp.rad;
     const uint16_t *px = pt.px;
     int n = s_hp.n;
+#if DENS > 1
+    float many = n > 34000 ? 34000.0f / n : 1;
+#endif
     bool pulse = (vmfd_millis() / 300) & 1;
     uint8_t zsev[5];
     for (int z = 0; z < 5; z++) zsev[z] = h->zones[z] >= 5 ? 2 : h->zones[z] >= 3 ? 1 : 0;
@@ -2104,6 +2109,16 @@ static bool holo_points(lv_layer_t *layer, const holo_t *h, int cx, int cy, int 
         } else if (!fold && nz < 0) lit *= 0.45f;   // the far side, seen through the hologram
         float I = s_hp.light[i] * (1.25f / 255) * depth * lit * 0.6f;
         int idx = sy2 * size + sx;
+#if DENS > 1
+        // Two pixels each way, so a point is as big as on the page, and no brighter for there being more of them.
+        I *= many;
+        if (sx + 1 < size && sy2 + 1 < size)
+            for (int q = 1; q < 4; q++) {
+                int at = idx + (q & 1) + (q >> 1) * size;
+                uint32_t b = s_hp.acc[at] + (uint32_t)(I * 128);
+                s_hp.acc[at] = b > 65535 ? 65535 : (uint16_t)b;
+            }
+#endif
         uint32_t a = s_hp.acc[idx] + (uint32_t)(I * 128);
         s_hp.acc[idx] = a > 65535 ? 65535 : (uint16_t)a;
         uint8_t sv = zsev[(s_hp.flags[i] >> 4) & 7];
@@ -2121,9 +2136,9 @@ static bool holo_points(lv_layer_t *layer, const holo_t *h, int cx, int cy, int 
     if (lined) holo_draw_lines(lrec, nlines, s_pm ? s_pn : 0, s_hp.rad, m, k, size, zsev);
     holo_glow(size, hull, lined, pulse, boom > 0 ? 1 - boom : 1);
     memcpy(s_hp_m, m, sizeof s_hp_m);
-    s_hp_k = k;
+    s_hp_k = k *= (DENS > 1 ? (float)shown / size : 1.0f);   // from here on, for what's drawn on the page itself
     holo_done(holo_points);
-    holo_show(layer, size, cx, cy, size);
+    holo_show(layer, size, cx, cy, shown);
     if (boom <= 0) {
         holo_scorch(layer, m, k, cx, cy);
         holo_bubble(layer, h, m, k, cx, cy);
@@ -2150,7 +2165,8 @@ static void station_draw_cb(lv_event_t *e) {
     // A wide panel shows more than a square of it: as wide as there's memory for.
     if (w > h) size = w < h * 3 / 2 ? w : h * 3 / 2;
     int want = size;
-    if (size > 480) size = 480;
+    size *= DENS;
+    if (size > HOLO_MAX) size = HOLO_MAX;
     if (size < 40 || !holo_pts_buffers(size)) return;
     float cy = cosf(s_st_yaw * 0.0174533f), sy = sinf(s_st_yaw * 0.0174533f), cp = cosf(s_st_pitch * 0.0174533f), sp = sinf(s_st_pitch * 0.0174533f);
     float m[3][3] = {{cy, 0, sy}, {sy * sp, cp, -cy * sp}, {-sy * cp, sp, cy * cp}};

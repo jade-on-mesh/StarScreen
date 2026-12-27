@@ -1822,7 +1822,7 @@ static void injury_scan(lv_layer_t *layer, int x0, int y0, int w, int h, const i
     for (int i = 1; i < 7; i++) sum += sev[i];
     uint32_t now = vmfd_millis();
     bool scanning = injury_scanning();
-    float line = (float)s_scan_line;   // y of the sweep
+    float line = (float)s_scan_line / DENS;   // y of the sweep
     if (scanning) {
         // The sweep: a bright line with a fading wake below it.
         lv_draw_rect_dsc_t r;
@@ -1905,7 +1905,8 @@ static void body_show(lv_layer_t *layer, const lv_area_t *box, const uint8_t *im
     lv_draw_image_dsc_t d;
     lv_draw_image_dsc_init(&d);
     d.src = &dsc;
-    int x0 = box->x1 + (lv_area_get_width(box) - w) / 2, y0 = box->y1 + (lv_area_get_height(box) - h) / 2;
+    d.scale_x = d.scale_y = 256 / DENS;   // (its corner stays put: the pivot is 0, 0)
+    int x0 = box->x1 + (lv_area_get_width(box) - w / DENS) / 2, y0 = box->y1 + (lv_area_get_height(box) - h / DENS) / 2;
     lv_area_t area = {x0, y0, x0 + w - 1, y0 + h - 1};
     lv_draw_image(layer, &d, &area);
 }
@@ -1917,6 +1918,9 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
     int h = lv_area_get_height(box), w = lv_area_get_width(box);
     if (w > h) w = h;
     if (h < 60 || w < 30) return false;
+    int x0 = box->x1 + (lv_area_get_width(box) - w) / 2, y0 = box->y1 + (lv_area_get_height(box) - h) / 2, lw = w, lh = h;
+    w *= DENS;
+    h *= DENS;
     if (w != s_body_w || h != s_body_h) {
         free(s_body_img); free(s_body_acc); free(s_body_sev);
         s_body_img = malloc((size_t)w * h * 4);
@@ -1929,10 +1933,9 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
     static uint32_t frame;
     static int fw, fh, sev[7];
     static float pm[7][6];   // where each body part lies on screen, for its bones in the injury scan
-    int x0 = box->x1 + (lv_area_get_width(box) - w) / 2, y0 = box->y1 + (lv_area_get_height(box) - h) / 2;
     if (frame == ui_frame() && fw == w && fh == h) {
         body_show(layer, box, s_body_img, w, h);
-        injury_scan(layer, x0, y0, w, h, sev, pm);
+        injury_scan(layer, x0, y0, lw, lh, sev, pm);
         return true;
     }
     frame = ui_frame(); fw = w; fh = h;
@@ -1967,8 +1970,8 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
     int dot = h >= 150 ? 2 : 1;
     // Each point's share of the light: the same overall brightness however many points there are
     // (newer bridges send twice as many, for the finer detail).
-    float dens = 0.45f * fminf(1.0f, 11800.0f / (float)n);
-    if (n > 15000 && h < 300) dot = 1;   // with that many points, one pixel each keeps the detail
+    float dens = 0.45f * fminf(1.0f, 11800.0f * (DENS > 1 ? 3 : 1) / (float)n);
+    if (n > 15000 * DENS && h < 300 * DENS) dot = 1;   // with that many points, one pixel each keeps the detail
     uint64_t ps[7][6];   // the hurt parts' points: count, sums, products
     memset(ps, 0, sizeof ps);
     for (int i = 0; i < n; i++) {
@@ -2000,8 +2003,8 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
     }
     for (int i = 1; i < 7; i++) {
         double c = ps[i][0] ? (double)ps[i][0] : 1, mx = (double)ps[i][1] / c, my = (double)ps[i][2] / c;
-        pm[i][0] = (float)ps[i][0]; pm[i][1] = (float)mx; pm[i][2] = (float)my;
-        pm[i][3] = (float)((double)ps[i][3] / c - mx * mx); pm[i][4] = (float)((double)ps[i][4] / c - my * my); pm[i][5] = (float)((double)ps[i][5] / c - mx * my);
+        pm[i][0] = (float)ps[i][0]; pm[i][1] = (float)mx / DENS; pm[i][2] = (float)my / DENS;   // in the page's pixels
+        pm[i][3] = (float)((double)ps[i][3] / c - mx * mx) / (DENS * DENS); pm[i][4] = (float)((double)ps[i][4] / c - my * my) / (DENS * DENS); pm[i][5] = (float)((double)ps[i][5] / c - mx * my) / (DENS * DENS);
     }
     {
         // A new or worse injury starts the scan (here, so the picture and the sweep agree).
@@ -2047,13 +2050,13 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
                  (!s_body_acc[idx - w] && !s_body_acc[idx - 4 * w]) || (!s_body_acc[idx + w] && !s_body_acc[idx + 4 * w])))
                 v += 200;
             uint32_t al = v > 255 ? 255 : v;
-            if ((y % 3) == 0) al = al * 220 / 256;
+            if ((y / DENS % 3) == 0) al = al * 220 / 256;
             if (xray) al = al * 110 / 256;   // see-through, for the bones
             ((uint32_t *)s_body_img)[idx] = c | al << 24;   // B, G, R, A in memory
         }
     }
     body_show(layer, box, s_body_img, w, h);
-    injury_scan(layer, x0, y0, w, h, sev, pm);
+    injury_scan(layer, x0, y0, lw, lh, sev, pm);
     return true;
 }
 
@@ -2061,12 +2064,13 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
 static bool s_portrait;   // shown instead of the whole body: a tap on the figure swaps them
 
 static bool body_portrait(lv_layer_t *layer, const lv_area_t *box) {
-    enum { PW = 144, PH = 200 };
     vmfd_planet_t pt;
-    if (!vmfd_planet(16, &pt) || pt.px[0] != PW || pt.px[1] != PH || pt.px[2] < 2 || pt.px[2] > 64) return false;
+    // 144 x 200; where everything is drawn at twice the size, maybe 288 x 400 with its rows counted in twos.
+    if (!vmfd_planet(16, &pt) || (pt.px[0] != 144 && pt.px[0] != 144 * DENS) || pt.px[1] != pt.px[0] * 200 / 144 || pt.px[2] < 2 || pt.px[2] > 64) return false;
     const uint8_t *b = (const uint8_t *)pt.px;
     uint32_t end = (uint32_t)pt.w * pt.h * 2;
     int n = pt.px[2];
+    const int PW = pt.px[0], PH = pt.px[1], sh = PW > 255;
     // Where each picture's rows start (once per portrait): they're as long as what's lit in them.
     static uint32_t *row;
     static uint32_t row_gen = UINT32_MAX;
@@ -2077,9 +2081,9 @@ static bool body_portrait(lv_layer_t *layer, const lv_area_t *box) {
         if (!row) return false;
         uint32_t at = 8;
         for (int i = 0; i < n * PH; i++) {
-            if (at + 2 > end || b[at] + b[at + 1] > PW || at + 2 + b[at + 1] > end) { free(row); row = NULL; return false; }
+            if (at + 2 > end || (b[at] + b[at + 1]) << sh > PW || at + 2 + (b[at + 1] << sh) > end) { free(row); row = NULL; return false; }
             row[i] = at;
-            at += 2u + b[at + 1];
+            at += 2u + ((uint32_t)b[at + 1] << sh);
         }
         row_gen = pt.gen;
         row_n = n;
@@ -2087,10 +2091,13 @@ static bool body_portrait(lv_layer_t *layer, const lv_area_t *box) {
     int bw = lv_area_get_width(box), h = lv_area_get_height(box), w = h * PW / PH;
     if (w > bw) { w = bw; h = w * PH / PW; }
     if (w < 30) return false;
+    w *= DENS;
+    h *= DENS;
     static uint8_t *img;
     static int iw, ih;
     static uint8_t *cur;   // the picture for this moment, at its own size
-    if (!cur) cur = malloc(PW * PH);
+    static int cw;
+    if (!cur || cw != PW) { free(cur); cur = malloc((size_t)PW * PH); cw = PW; }
     if (iw != w || ih != h) { free(img); img = malloc((size_t)w * h * 4); iw = w; ih = h; }
     if (!img || !cur) { iw = ih = 0; return false; }
     static uint32_t frame;   // worked out once a redraw, as the whole body is
@@ -2106,8 +2113,8 @@ static bool body_portrait(lv_layer_t *layer, const lv_area_t *box) {
         uint8_t *o = cur + y * PW;
         memset(o, 0, PW);
         const uint8_t *p = b + row[k * PH + y], *q = b + row[(k + 1) * PH + y];
-        for (int x = 0; x < p[1]; x++) o[p[0] + x] = (uint8_t)(p[2 + x] * (256 - mix) >> 8);
-        for (int x = 0; x < q[1]; x++) o[q[0] + x] = (uint8_t)(o[q[0] + x] + (q[2 + x] * mix >> 8));
+        for (int x = 0, a = p[0] << sh; x < p[1] << sh; x++) o[a + x] = (uint8_t)(p[2 + x] * (256 - mix) >> 8);
+        for (int x = 0, a = q[0] << sh; x < q[1] << sh; x++) o[a + x] = (uint8_t)(o[a + x] + (q[2 + x] * mix >> 8));
     }
     int sv = vmfd_i(VF_INJ_HEAD, 0) & 3;
     bool pulse = (vmfd_millis() / 300) & 1;
@@ -2122,14 +2129,14 @@ static bool body_portrait(lv_layer_t *layer, const lv_area_t *box) {
         lut[i] = (al > 255 ? 255 : al) << 24 | r << 16 | g << 8 | bl;
     }
     // Lines of the hologram, on panels with the pixels for them.
-    int lines = h >= 260 ? 3 : 0;
+    int lines = h >= 260 * DENS ? 3 : 0;
     for (int y = 0; y < h; y++) {
         int32_t v = h > 1 ? (int32_t)((int64_t)y * ((PH - 1) << 8) / (h - 1)) : 0;
         int y0 = v >> 8, fy = v & 255;
         if (y0 > PH - 2) { y0 = PH - 2; fy = 255; }
         const uint8_t *a = cur + y0 * PW, *d = a + PW;
         uint8_t *o = img + (size_t)y * w * 4;
-        bool dim = lines && y % lines == 0;
+        bool dim = lines && y / DENS % lines == 0;
         for (int x = 0; x < w; x++, o += 4) {
             int32_t u = w > 1 ? (int32_t)((int64_t)x * ((PW - 1) << 8) / (w - 1)) : 0;
             int x0 = u >> 8, fx = u & 255;

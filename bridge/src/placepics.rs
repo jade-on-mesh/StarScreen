@@ -17,6 +17,9 @@ const API: &str = "https://starcitizen.tools/api.php";
 /// The picture sent to panels: at most this size, kept to its own shape.
 pub const MAX_W: u32 = 320;
 pub const MAX_H: u32 = 180;
+/// The finer copy, for a device that draws at twice the size.
+pub const HD_W: u32 = 640;
+pub const HD_H: u32 = 360;
 /// How long a place without a usable picture is left before it's looked up again.
 const RETRY_NONE: Duration = Duration::from_secs(7 * 24 * 3600);
 
@@ -27,6 +30,7 @@ pub struct PlacePic {
     pub w: u16,
     pub h: u16,
     pub px: Arc<Vec<u16>>,
+    pub hd: Option<Arc<crate::planet::PlanetTex>>,
     /// "VixTheFae, CC BY 4.0, Star Citizen Wiki"
     pub credit: String,
     /// The place or body it shows.
@@ -194,7 +198,7 @@ fn choose(a: &ureq::Agent, files: &[String]) -> Result<Option<(String, String, S
             ("titles", &titles),
             ("prop", "imageinfo"),
             ("iiprop", "url|size|extmetadata"),
-            ("iiurlwidth", "480"),
+            ("iiurlwidth", "800"),
             ("iiextmetadatafilter", "LicenseShortName|Artist"),
         ],
     )?;
@@ -223,6 +227,17 @@ fn choose(a: &ureq::Agent, files: &[String]) -> Result<Option<(String, String, S
 /// Decodes the downloaded copy (WebP from the wiki's thumbnails, or PNG) into RGB565, fitted
 /// within MAX_W × MAX_H.
 pub fn to_rgb565(bytes: &[u8]) -> Result<(u16, u16, Vec<u16>)> {
+    fit_rgb565(bytes, MAX_W, MAX_H)
+}
+
+/// The finer copy, when the picture has more to show than `w` across.
+fn finer(bytes: &[u8], w: u16) -> Option<Arc<crate::planet::PlanetTex>> {
+    let (hw, hh, px) = fit_rgb565(bytes, HD_W, HD_H).ok().filter(|p| p.0 > w)?;
+    Some(Arc::new(crate::planet::PlanetTex { kind: 2, rev: 0, w: hw, h: hh, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: Arc::new(px), hd: None }))
+}
+
+/// The same, within a size of your own.
+pub fn fit_rgb565(bytes: &[u8], max_w: u32, max_h: u32) -> Result<(u16, u16, Vec<u16>)> {
     let (w, h, rgb) = if bytes.starts_with(b"RIFF") {
         let mut d = image_webp::WebPDecoder::new(std::io::Cursor::new(bytes)).map_err(|e| anyhow!("webp: {e}"))?;
         let (w, h) = d.dimensions();
@@ -255,7 +270,7 @@ pub fn to_rgb565(bytes: &[u8]) -> Result<(u16, u16, Vec<u16>)> {
     if w == 0 || h == 0 {
         return Err(anyhow!("empty picture"));
     }
-    let s = (MAX_W as f32 / w as f32).min(MAX_H as f32 / h as f32).min(1.0);
+    let s = (max_w as f32 / w as f32).min(max_h as f32 / h as f32).min(1.0);
     let (ow, oh) = (((w as f32 * s).round() as u32).max(1), ((h as f32 * s).round() as u32).max(1));
     // Box average over the source pixels each output pixel covers.
     let mut px = Vec::with_capacity((ow * oh) as usize);
@@ -419,7 +434,7 @@ pub fn start() -> (mpsc::Sender<Ask>, Arc<Mutex<Shown>>) {
                                 let credit = crate::wire::truncate_utf8(&if who.is_empty() { "StarMap.space".to_owned() } else { format!("{who}, StarMap.space") }, 64).to_owned();
                                 note_credit(Credit { place: place.clone(), who: who.clone(), license: String::new(), source: "StarMap.space".into(),
                                     link: "https://starmap.space".into(), at: now() });
-                                pic = Some(Arc::new(PlacePic { rev, w, h, px: Arc::new(px), credit, of: if place.is_empty() { body.clone() } else { place.clone() } }));
+                                pic = Some(Arc::new(PlacePic { rev, w, h, px: Arc::new(px), hd: finer(&bytes, w), credit, of: if place.is_empty() { body.clone() } else { place.clone() } }));
                             }
                             Err(err) => tracing::warn!("StarMap's screenshot of place {item} couldn't be read: {err:#}"),
                         },
@@ -443,7 +458,7 @@ pub fn start() -> (mpsc::Sender<Ask>, Arc<Mutex<Shown>>) {
                                 let credit = crate::wire::truncate_utf8(&format!("{who}{}, Star Citizen Wiki", e.license), 64).to_owned();
                                 note_credit(Credit { place: name.to_owned(), who: e.artist.clone(), license: e.license.clone(), source: "Star Citizen Wiki".into(),
                                     link: format!("https://starcitizen.tools/File:{}", e.file.replace(' ', "_")), at: now() });
-                                pic = Some(Arc::new(PlacePic { rev, w, h, px: Arc::new(px), credit, of: name.to_owned() }));
+                                pic = Some(Arc::new(PlacePic { rev, w, h, px: Arc::new(px), hd: finer(&bytes, w), credit, of: name.to_owned() }));
                                 break;
                             }
                             Err(err) => tracing::warn!("the picture of {name} couldn't be read: {err:#}"),

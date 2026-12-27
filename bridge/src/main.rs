@@ -2457,7 +2457,7 @@ async fn main() -> Result<()> {
                 Some(p) => {
                     if published.planet[2].as_ref().is_none_or(|t| t.rev != p.rev) {
                         published.planet[2] = Some(Arc::new(planet::PlanetTex {
-                            kind: 2, rev: p.rev, w: p.w, h: p.h, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: p.px.clone(),
+                            kind: 2, rev: p.rev, w: p.w, h: p.h, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: p.px.clone(), hd: p.hd.clone(),
                         }));
                     }
                     snap.put(id::PLACE_PIC_REV, wire::Value::I32(p.rev));

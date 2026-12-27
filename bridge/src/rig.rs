@@ -18,7 +18,7 @@ use crate::gamedata::VehicleFiles;
 use crate::p4k::Entry;
 use crate::scfiles::{self as sc, Q, V3};
 
-pub const VERSION: u32 = 12;
+pub const VERSION: u32 = 13;
 /// Samples kept per animation track, across its length.
 const SAMPLES: usize = 33;
 /// The most moving parts a panel is told about (part 0 is the ship itself).
@@ -875,7 +875,7 @@ pub fn build_with(f: &Files, class: &str, v: &VehicleFiles, key: &str, gear_adb:
                 .collect()
         })
         .collect();
-    let (px, n, lines) = crate::holo::points_in(pos, &poses, tri, crate::shipmodel::rev_for(class), crate::holo::SURFACE_POINTS, crate::holo::FOLD_POINTS, true, crate::hololines::BUDGET);
+    let (px, n, lines) = crate::holo::points_in(pos, &poses, tri, crate::shipmodel::rev_for(class), crate::holo::SURFACE_HD, crate::holo::FOLD_HD, true, crate::hololines::BUDGET_HD);
     rig.points = px;
     rig.lines = lines;
     rig.npoints = n;
@@ -918,7 +918,7 @@ pub fn for_app(data_dir: &Path, class: &str) -> Result<serde_json::Value> {
     // One at a time: building a ship takes seconds and a lot of memory.
     let mut files = FILES.lock().expect("ship files");
     let r = get(&mut files, data_dir, &p4k, &key, v, &gd.gear_adb)?;
-    Ok(serde_json::json!({"ok": true, "lines": r.lines, "rec": crate::hololines::REC, "ports": r.ports}))
+    Ok(serde_json::json!({"ok": true, "lines": crate::hololines::for_panels(&r.lines), "rec": crate::hololines::REC, "ports": r.ports}))
 }
 
 /// The rig for a class: from the cache when it's from this game build, else built (seconds).

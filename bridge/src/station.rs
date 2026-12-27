@@ -650,7 +650,7 @@ pub fn picture(s: &Station, rev: i32) -> PlanetTex {
         px.push(u16::from(p.number) | u16::from(p.class) << 8);
         px.push(0);
     }
-    PlanetTex { kind: 9, rev, w: n as u16, h: REC as u16, lat0: s.unit_m, lon0: s.size_m, dlat: pads.len() as f32, dlon: LAYOUT, px: Arc::new(px) }
+    PlanetTex { kind: 9, rev, w: n as u16, h: REC as u16, lat0: s.unit_m, lon0: s.size_m, dlat: pads.len() as f32, dlon: LAYOUT, px: Arc::new(px), hd: None }
 }
 
 // ---------------------------------------------------------------- the one to show

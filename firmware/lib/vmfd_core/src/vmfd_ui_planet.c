@@ -271,11 +271,12 @@ static bool project(const planet_t *st, float lat, float lon, float *px, float *
 }
 
 static void render(planet_t *st, const vmfd_planet_t *tex, bool have_tex, int step) {
-    int S = st->size;
+    int S = st->size * DENS;
+    step *= DENS > 1 && step > 1 ? DENS : 1;
     uint16_t *rgb = (uint16_t *)st->buf;
     uint8_t *alpha = st->buf + (size_t)S * S * 2;
     const body_look_t *L = look_for(st->body);
-    int oct = S > 200 ? 4 : 3;
+    int oct = S > 500 ? 5 : S > 200 ? 4 : 3;
     // Closer, the drawn ground gets finer (and a closer picture of the real one, when it has come).
     for (float z = st->zoom; z >= 2 && oct < 9; z /= 2) oct++;
     vmfd_planet_t near = {0};
@@ -285,7 +286,7 @@ static void render(planet_t *st, const vmfd_planet_t *tex, bool have_tex, int st
         for (int y = 0; y < S; y++)
             for (int x = 0; x < S; x++) {
                 float lat = tex->lat0 - tex->dlat * (y + 0.5f) / S, lon = tex->lon0 + tex->dlon * (x + 0.5f) / S;
-                rgb[y * S + x] = to565(tex_color(tex, lat, lon), 1.0f);
+                rgb[y * S + x] = to565(DENS > 1 ? tex_smooth(tex, lat, lon) : tex_color(tex, lat, lon), 1.0f);
                 alpha[y * S + x] = 255;
             }
         st->drawn = true;
@@ -333,7 +334,7 @@ static void render(planet_t *st, const vmfd_planet_t *tex, bool have_tex, int st
                 float nl = lo;
                 if (hn) { while (nl < near.lon0) nl += 360; while (nl >= near.lon0 + 360) nl -= 360; }
                 if (hn && la <= near.lat0 && la > near.lat0 - near.dlat && nl < near.lon0 + near.dlon) c = tex_smooth(&near, la, nl);
-                else c = st->zoom > 1.3f ? tex_smooth(tex, la, lo) : tex_color(tex, la, lo);
+                else c = DENS > 1 || st->zoom > 1.3f ? tex_smooth(tex, la, lo) : tex_color(tex, la, lo);
             }
             else c = drawn_color(L, bx, bz, by, oct);
             float k;
@@ -383,7 +384,9 @@ static void planet_draw_cb_(lv_event_t *e) {
         lv_draw_image_dsc_t d;
         lv_draw_image_dsc_init(&d);
         d.src = &st->img;
-        lv_draw_image(layer, &d, &ia);
+        d.scale_x = d.scale_y = 256 / DENS;
+        lv_area_t pa = {a.x1, a.y1, a.x1 + S * DENS - 1, a.y1 + S * DENS - 1};   // (the picture's own size: LVGL scales it from there)
+        lv_draw_image(layer, &d, &pa);
     } else {
         // No memory for a picture: a plain disc in the body's colour.
         lv_draw_rect_dsc_t r;
@@ -703,15 +706,16 @@ lv_obj_t *ui_planet(lv_obj_t *parent, int size, int mode) {
     st->ylat = st->ylon = st->dlat = st->dlon = NAN;
     st->day = -1;
     st->slat = st->slon = NAN;
-    st->buf = malloc((size_t)size * size * 3);
+    int px = size * DENS;
+    st->buf = malloc((size_t)px * px * 3);
     if (st->buf) {
         st->img.header.magic = LV_IMAGE_HEADER_MAGIC;
         st->img.header.cf = LV_COLOR_FORMAT_RGB565A8;
-        st->img.header.w = (uint32_t)size;
-        st->img.header.h = (uint32_t)size;
-        st->img.header.stride = (uint32_t)size * 2;
+        st->img.header.w = (uint32_t)px;
+        st->img.header.h = (uint32_t)px;
+        st->img.header.stride = (uint32_t)px * 2;
         st->img.data = st->buf;
-        st->img.data_size = (uint32_t)size * size * 3;
+        st->img.data_size = (uint32_t)px * px * 3;
     }
     lv_obj_set_user_data(o, st);
     lv_obj_add_event_cb(o, planet_draw_cb, LV_EVENT_DRAW_MAIN, st);

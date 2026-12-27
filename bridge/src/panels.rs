@@ -310,6 +310,7 @@ fn run_session_inner(
     let mut bulk: std::collections::VecDeque<Vec<u8>> = std::collections::VecDeque::new();
     let mut last_bulk = Instant::now();
     let mut radio_seq: u64 = 0;
+    let mut fine = false;   // it takes the finer pictures
     let mut bulk_budget = if link.can_flash() { BULK_PER_TICK } else { usize::MAX };
     let replies: Arc<Mutex<Vec<Vec<u8>>>> = Arc::new(Mutex::new(Vec::new()));
     let mut buf = [0u8; 1024];
@@ -344,6 +345,7 @@ fn run_session_inner(
                     };
                     tracing::info!(port, panel = name, kind, fw, board = b, fields = indices.len(), "panel connected");
                     board = b;
+                    fine = crate::planet::fine_for(&board, &fw);
                     // The 7" CrowPanel Advance takes its serial through a CH340 with no flow control,
                     // and loses parts of models at the usual pace while it draws: half the pace there.
                     if bulk_budget != usize::MAX && board == "crow70" {
@@ -425,7 +427,7 @@ fn run_session_inner(
                 }
                 // Its globe flown down to somewhere: that ground, for this panel alone.
                 Some(FromPanel::Cmd(wire::PanelCmd::View { lat, lon, span_km })) => {
-                    if let Some(t) = crate::planet::view(f64::from(lat), f64::from(lon), f64::from(span_km)) {
+                    if let Some(t) = crate::planet::view(f64::from(lat), f64::from(lon), f64::from(span_km), fine) {
                         planet_queue[10] = crate::planet::payloads(&t).into();
                     }
                 }
@@ -440,7 +442,7 @@ fn run_session_inner(
                         .collect();
                     plan_seq += 1;
                     let (seq, tx) = (plan_seq, plan_tx.clone());
-                    std::thread::spawn(move || crate::roommap::for_panel(&crate::paths::data_dir(), ask, &here, |t| {
+                    std::thread::spawn(move || crate::roommap::for_panel(&crate::paths::data_dir(), ask, &here, fine, |t| {
                         let _ = tx.send((seq, t));
                     }));
                 }
@@ -635,7 +637,7 @@ fn run_session_inner(
                 for k in 0..PICS {
                     if let Some(t) = &pubd.planet[k] {
                         if t.rev != planet_sent[k] {
-                            planet_queue[k] = crate::planet::payloads(t).into();
+                            planet_queue[k] = crate::planet::payloads(t.pick(fine)).into();
                             planet_sent[k] = t.rev;
                         }
                     }
@@ -646,10 +648,10 @@ fn run_session_inner(
                 let mut order: Vec<usize> = (0..PICS).filter(|&k| !planet_queue[k].is_empty()).collect();
                 order.sort_by_key(|&k| planet_queue[k].len());
                 for k in order {
-                    if bulk.len() >= 4 {
+                    if bulk.len() >= if fine { 36 } else { 4 } {
                         break;
                     }
-                    for _ in 0..12 {
+                    for _ in 0..if fine { 48 } else { 12 } {
                         let Some(p) = planet_queue[k].pop_front() else { break };
                         bulk.push_back(wire::frame(&p));
                     }

@@ -253,6 +253,9 @@ pub const BODY_FOLDS: usize = 4000;
 /// Of those, what hair (and a beard) gets when there is any. It's made of thousands of strands,
 /// more triangles than the rest of the body together: by area it would take the clothes' points.
 const HAIR_SURFACE: usize = 3000;
+/// What's worked out, and what a device drawing at twice the size gets: this many times as many (and twice the
+/// folds): a set can't have more than 65,535.
+const BODY_HD: usize = 3;
 /// Marks a point as hair, above its part: the panels draw the hair behind the face fainter.
 const HAIR: u16 = 0x100;
 /// Marks a point as the backpack's: fainter too, being behind you.
@@ -420,8 +423,10 @@ fn put_together(read: Vec<(Role, Vec<[f32; 3]>, Vec<[u32; 3]>)>, rigid: Vec<Rigi
     }
     let p = points(pos, tri, rigid, hair, rev);
     all.extend(p.pack.into_iter().map(|t| (t, Kind::Cloth)));
-    let portrait = portrait::frames(&portrait::Scene { pos: p.pos, tri: all }, p.tall).and_then(|f| portrait::pack(&f, rev));
-    Ok((PlanetTex { kind: 5, rev, w: p.n as u16, h: 6, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: Arc::new(p.px) }, portrait))
+    let portrait = portrait::frames(&portrait::Scene { pos: p.pos, tri: all }, p.tall)
+        .and_then(|(f, fine)| Some(portrait::pack(&f, portrait::W, rev)?.with_hd(portrait::pack(&fine, portrait::W * 2, rev))));
+    let set = |px: Vec<u16>, n: usize| PlanetTex { kind: 5, rev, w: n as u16, h: 6, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: Arc::new(px), hd: None };
+    Ok((set(p.px, p.n).with_hd(Some(set(p.fine.0, p.fine.1))), portrait))
 }
 
 type Rigid = (Vec<[f32; 3]>, Vec<[u32; 3]>);
@@ -431,6 +436,8 @@ struct Points {
     /// Rows of x, y, z, facing, light, part; how many.
     px: Vec<u16>,
     n: usize,
+    /// The finer set (BODY_HD).
+    fine: (Vec<u16>, usize),
     /// Every corner as it's shown (facing −y, arms down, the backpack on), metres.
     pos: Vec<[f32; 3]>,
     /// The backpack's triangles, among those corners.
@@ -503,15 +510,16 @@ fn points(mut pos: Vec<[f32; 3]>, mut tri: Vec<[u32; 3]>, mut rigid: Vec<Rigid>,
     let pack = tri[worn..].to_vec();
     let upos: Vec<[f32; 3]> = pos.iter().map(|v| [0, 1, 2].map(|i| (v[i] - centre[i]) * k)).collect();
     if hair.is_empty() {
-        let (mut px, n, _) = crate::holo::points_in(upos, &[], tagged, rev, BODY_SURFACE, BODY_FOLDS, true, 0);
+        let (mut px, n, _) = crate::holo::points_in(upos, &[], tagged, rev, BODY_SURFACE * BODY_HD, BODY_FOLDS * 2, true, 0);
         mark_pack(&mut px[5 * n..]);
-        return Points { px, n, pos, pack, tall: h };
+        let few = crate::holo::thin(&px, n, 6, BODY_SURFACE, BODY_FOLDS);
+        return Points { px: few.0, n: few.1, fine: (px, n), pos, pack, tall: h };
     }
     let strands = hair.into_iter().map(|t| (t, 1u8)).collect();
-    let (mut a, na, _) = crate::holo::points_in(upos.clone(), &[], tagged, rev, BODY_SURFACE - HAIR_SURFACE, BODY_FOLDS, true, 0);
+    let (mut a, na, _) = crate::holo::points_in(upos.clone(), &[], tagged, rev, (BODY_SURFACE - HAIR_SURFACE) * BODY_HD, BODY_FOLDS * 2, true, 0);
     mark_pack(&mut a[5 * na..]);
     // (Spread over the strands, not along their edges: those come out as blots.)
-    let (mut b, nb, _) = crate::holo::points_in(upos, &[], strands, rev, HAIR_SURFACE, 0, true, 0);
+    let (mut b, nb, _) = crate::holo::points_in(upos, &[], strands, rev, HAIR_SURFACE * BODY_HD, 0, true, 0);
     for p in &mut b[5 * nb..6 * nb] {
         *p |= HAIR;
     }
@@ -519,12 +527,18 @@ fn points(mut pos: Vec<[f32; 3]>, mut tri: Vec<[u32; 3]>, mut rigid: Vec<Rigid>,
     for p in &mut b[4 * nb..5 * nb] {
         *p = 100 + (*p & 0xFF) / 2;
     }
-    let mut px = Vec::with_capacity(a.len() + b.len());
-    for row in 0..6 {
-        px.extend_from_slice(&a[row * na..(row + 1) * na]);
-        px.extend_from_slice(&b[row * nb..(row + 1) * nb]);
-    }
-    Points { px, n: na + nb, pos, pack, tall: h }
+    let join = |a: &[u16], na: usize, b: &[u16], nb: usize| {
+        let mut px = Vec::with_capacity(a.len() + b.len());
+        for row in 0..6 {
+            px.extend_from_slice(&a[row * na..(row + 1) * na]);
+            px.extend_from_slice(&b[row * nb..(row + 1) * nb]);
+        }
+        (px, na + nb)
+    };
+    let (fa, fna) = crate::holo::thin(&a, na, 6, BODY_SURFACE - HAIR_SURFACE, BODY_FOLDS);
+    let (fb, fnb) = crate::holo::thin(&b, nb, 6, HAIR_SURFACE, 0);
+    let (px, n) = join(&fa, fna, &fb, fnb);
+    Points { px, n, fine: join(&a, na, &b, nb), pos, pack, tall: h }
 }
 
 /// The bridge's body: what's worn, the character's sex, and the points and portrait once built (on
@@ -744,6 +758,10 @@ mod tests {
                 let pieces = m.iter().map(|(k, r)| { let (v, t) = read(k); (*r, v, t) }).collect();
                 let (pts, por) = put_together(pieces, Vec::new(), Some(&face), 1).unwrap();
                 let por = por.unwrap();
+                for (f, t) in [("pts", &pts), ("pic", &por)] {
+                    let b: Vec<u8> = if f == "pts" { t.pick(true).px.iter().flat_map(|v| v.to_le_bytes()).collect() } else { crate::planet::payloads(t.pick(true)).iter().flat_map(|p| p[10..].to_vec()).collect() };
+                    std::fs::write(format!("{dir}/{name}{c}.hd.{f}"), b).unwrap();
+                }
                 println!("  {name}: {} points, portrait {} KB, {:.1} s", pts.w, por.px.len() / 512, t.elapsed().as_secs_f32());
                 std::fs::write(format!("{dir}/{name}{c}.pts"), pts.px.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
                 std::fs::write(format!("{dir}/{name}{c}.pic"), crate::planet::payloads(&por).iter().flat_map(|p| p[10..].to_vec()).collect::<Vec<u8>>()).unwrap();

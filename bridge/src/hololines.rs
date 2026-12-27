@@ -23,13 +23,15 @@ pub const REC: usize = 7 + DIRS / 16;
 pub const LAYOUT: f32 = 1.0;
 /// Lines a ship may have. With the points they must fit the panel's 480,000 bytes.
 pub const BUDGET: usize = 7000;
+/// With the finest lines of all (level 3), which only a device drawing at twice the size gets.
+pub const BUDGET_HD: usize = 13000;
 const FOLD_DEG: f32 = 28.0;
 /// Shorter than this (model units, the ship is 254 long) is a speck on a panel.
 pub const MIN_LEN: f32 = 1.6;
 /// Lines nearer than this and running the same way are one line. Three helpings: the ship's main
 /// lines, well apart, then what fits between them, then the finest. A small picture draws only the
 /// first, so its lines stay lines; a bigger one, or zooming in, brings out the rest.
-const APART: [f32; 3] = [3.4, 1.9, 1.0];
+const APART: [f32; 4] = [3.4, 1.9, 1.0, 0.55];
 /// Long lines are cut, so one that goes behind something is only hidden where it does.
 const PIECE: f32 = 9.0;
 const RES: usize = 1024;
@@ -267,7 +269,8 @@ fn choose(mut ch: Vec<Chain>, budget: usize, min_len: f32) -> Vec<Line> {
     }
     let mut out: Vec<Line> = Vec::new();
     let mut used = vec![false; pieces.len()];
-    for (level, &apart) in APART.iter().enumerate() {
+    // The finest only when there's room asked for them.
+    for (level, &apart) in APART.iter().enumerate().take(if budget > BUDGET { 4 } else { 3 }) {
         let mut taken = Taken { apart, at: HashMap::new() };
         for l in &out {
             taken.run(l.part, l.a, l.b);
@@ -388,6 +391,11 @@ fn fill(zb: &mut [f32], p: [V3; 3]) {
             }
         }
     }
+}
+
+/// The lines every panel can take: without the finest.
+pub fn for_panels(rec: &[u16]) -> Vec<u16> {
+    rec.chunks_exact(REC).filter(|r| r[6] & 3 < 3).take(BUDGET).flatten().copied().collect()
 }
 
 /// How many of a ship's lines are in the first level of detail, and in the first two.

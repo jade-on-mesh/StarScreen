@@ -408,22 +408,34 @@ static void apply_model(const uint8_t *p, size_t len) {
 // ---- Pictures of the body you're on (PLANET): from the player's PlanetFab maps ---------------------
 // kind:u8 ‖ rev:i32 ‖ chunk:u16 ‖ chunks:u16 ‖ data; the data of all chunks: w:u16 h:u16
 // lat0 lon0 dlat dlon:f32, then w×h RGB565 pixels. Kind 0 the globe, 1 the close-up.
+#ifdef VMFD_HD   // the finer pictures (planet.rs, fine_for)
+#define VMFD_PLANET_MAXPX (1024 * 512)
+#define VMFD_PLACE_MAXPX (640 * 360)
+#define VMFD_HOLO_MAX (60000 * 6 + 13000 * 15)
+#define VMFD_PORTRAIT_MAX 951000
+#define VMFD_BODY_MAX (66000 * 6)
+#define VMFD_ART_MAXPX (600 * 600)
+#define VMFD_PLAN_MAX (460 * 1024)
+#else
 #define VMFD_PLANET_MAXPX (256 * 160)
 #define VMFD_PLACE_MAXPX (320 * 180)   // kind 2: the picture of where you are
-#define VMFD_PTS_MAX (1000 * 3)        // kind 3: the known places on the body (lat, lon, kind rows)
 #define VMFD_HOLO_MAX (40000 * 6)      // kind 4: the ship hologram's points (x, y, z, facing, light[, part] rows)
 #define VMFD_PORTRAIT_MAX 240000       // kind 16: your portrait, words (portrait.rs)
 #define VMFD_BODY_MAX (24000 * 6)      // kind 5: the on-foot body's points (the same rows, part = body part)
 #define VMFD_ART_MAXPX (200 * 200)     // kind 6: the radio's cover art; kind 7: an item's picture; kind 8: your theme's logo
+#define VMFD_PLAN_MAX (62 * 1024)     // kind 12: a deck of the location map this panel asked for; kind 13: what's on it, in lines (vmfd_ui_plan.c)
+#endif
+#define VMFD_PTS_MAX (1000 * 3)        // kind 3: the known places on the body (lat, lon, kind rows)
 #define VMFD_LOGOS_MAXPX (96 * 96 * 16)  // kind 15: the radio stations' logos, square, one under the other
 #define VMFD_STATION_MAX (8000 * 15)   // kind 9: a station's lines, 15 values each, then its pads
 #define VMFD_NAMES_MAX (16 * 1024)     // kind 11: the names of kind 3's places, in its order, a line each (w = 16-bit words)
-#define VMFD_PLAN_MAX (62 * 1024)     // kind 12: a deck of the location map this panel asked for; kind 13: what's on it, in lines (vmfd_ui_plan.c)
 // Kind 10: the ground this panel asked to see closer (vmfd_send_view), only for it: 200 x 200.
 // The bridge cuts every picture into parts of this many bytes (the last one shorter).
 #define VMFD_PLANET_CHUNK 480
 #ifdef VMFD_LV_BUILTIN_MEM
 #define VMFD_PLANET_PARTS 8      // the CYDs take no pictures: no room kept for them
+#elif defined(VMFD_HD)
+#define VMFD_PLANET_PARTS 4096
 #else
 #define VMFD_PLANET_PARTS 1024
 #endif

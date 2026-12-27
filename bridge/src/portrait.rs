@@ -5,6 +5,7 @@
 //!
 //! Picture kind 16, words of: width, height, pictures, how far it turns either way (rad × 1000);
 //! then, as bytes, each picture's rows: first pixel, how many, then that many of light (0 to 255).
+//! In a picture more than 255 wide, the first pixel and how many are counted in twos.
 
 use std::sync::Arc;
 
@@ -18,8 +19,10 @@ pub const FRAMES: usize = 21;
 pub const TURN: f32 = 0.55;
 /// What the panels have room for, in words.
 const MOST: usize = 240_000;
+/// And a device drawing at twice the size, which gets it at twice the size.
+const MOST_HD: usize = 950_000;
 /// Drawn this much bigger, then averaged down: smooth edges, and strands that aren't dotted.
-const FINE: usize = 2;
+const FINE: usize = 4;
 
 /// What a triangle is, for how it takes the light.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,7 +113,8 @@ const FW: usize = W * FINE;
 const FH: usize = H * FINE;
 
 impl View<'_> {
-    fn draw(&self, yaw: f32) -> Vec<u8> {
+    /// The picture, and the same at twice the size.
+    fn draw(&self, yaw: f32) -> (Vec<u8>, Vec<u8>) {
         let (sy, cy) = yaw.sin_cos();
         // Turned about the head's middle: x to the right, y away from you.
         let turn = |p: V3| [p[0] * cy + p[1] * sy, -p[0] * sy + p[1] * cy, p[2]];
@@ -224,29 +228,33 @@ impl View<'_> {
                 fine[i] = l;
             }
         }
-        let mut out = vec![0u8; W * H];
-        for y in 0..H {
-            for x in 0..W {
-                let mut s = 0.0;
-                for dy in 0..FINE {
-                    for dx in 0..FINE {
-                        s += fine[(y * FINE + dy) * FW + x * FINE + dx];
+        let down = |by: usize| {
+            let (w, h, big) = (FW / by, FH / by, FINE / by);
+            let mut out = vec![0u8; w * h];
+            for y in 0..h {
+                for x in 0..w {
+                    let mut s = 0.0;
+                    for dy in 0..by {
+                        for dx in 0..by {
+                            s += fine[(y * by + dy) * FW + x * by + dx];
+                        }
                     }
+                    s /= (by * by) as f32;
+                    // The shoulders fade away at the bottom and the sides instead of being cut off.
+                    let side = (x.min(w - 1 - x) as f32 / (14 * big) as f32).min(1.0);
+                    let foot = ((h - 1 - y) as f32 / (34 * big) as f32).min(1.0);
+                    let v = s.max(0.0).powf(0.85) * side * foot * foot.sqrt();
+                    out[y * w + x] = (v * 255.0).min(255.0) as u8;
                 }
-                s /= (FINE * FINE) as f32;
-                // The shoulders fade away at the bottom and the sides instead of being cut off.
-                let side = (x.min(W - 1 - x) as f32 / 14.0).min(1.0);
-                let foot = ((H - 1 - y) as f32 / 34.0).min(1.0);
-                let v = s.max(0.0).powf(0.85) * side * foot * foot.sqrt();
-                out[y * W + x] = (v * 255.0).min(255.0) as u8;
             }
-        }
-        out
+            out
+        };
+        (down(FINE), down(FINE / 2))
     }
 }
 
 /// Every picture, `h` being the character's height.
-pub fn frames(s: &Scene, h: f32) -> Option<Vec<Vec<u8>>> {
+pub fn frames(s: &Scene, h: f32) -> Option<(Vec<Vec<u8>>, Vec<Vec<u8>>)> {
     let n = facings(s);
     let eyes = eyes(s);
     // The head: what's in the top eighth, without the pack or long hair's ends.
@@ -267,7 +275,7 @@ pub fn frames(s: &Scene, h: f32) -> Option<Vec<Vec<u8>>> {
     let v = View { s, n: &n, eyes: &eyes, mid: [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0], top: top + 0.012 * h, k: FH as f32 / tall };
     let yaws: Vec<f32> = (0..FRAMES).map(|i| TURN * (2.0 * i as f32 / (FRAMES - 1) as f32 - 1.0)).collect();
     // A few at a time: this PC is running the game.
-    let mut out = vec![Vec::new(); FRAMES];
+    let mut out = vec![(Vec::new(), Vec::new()); FRAMES];
     std::thread::scope(|sc| {
         for (yaws, out) in yaws.chunks(FRAMES.div_ceil(3)).zip(out.chunks_mut(FRAMES.div_ceil(3))) {
             let v = &v;
@@ -278,28 +286,33 @@ pub fn frames(s: &Scene, h: f32) -> Option<Vec<Vec<u8>>> {
             });
         }
     });
-    Some(out)
+    Some(out.into_iter().unzip())
 }
 
-/// The pictures packed for the panels.
-pub fn pack(frames: &[Vec<u8>], rev: i32) -> Option<PlanetTex> {
+/// The pictures, `wide` across, packed for the panels.
+pub fn pack(frames: &[Vec<u8>], wide: usize, rev: i32) -> Option<PlanetTex> {
     let mut b: Vec<u8> = Vec::new();
-    for v in [W as u16, H as u16, frames.len() as u16, (TURN * 1000.0) as u16] {
+    let (high, unit) = (wide * H / W, if wide > 255 { 2 } else { 1 });
+    for v in [wide as u16, high as u16, frames.len() as u16, (TURN * 1000.0) as u16] {
         b.extend(v.to_le_bytes());
     }
     for f in frames {
-        for row in f.chunks(W) {
-            let a = row.iter().position(|v| *v > 3).unwrap_or(0);
-            let z = row.iter().rposition(|v| *v > 3).map_or(a, |z| z + 1);
-            b.push(a as u8);
-            b.push((z - a) as u8);
+        for row in f.chunks(wide) {
+            let a = row.iter().position(|v| *v > 3).unwrap_or(0) / unit * unit;
+            let z = row.iter().rposition(|v| *v > 3).map_or(a, |z| (z + 1).next_multiple_of(unit));
+            b.push((a / unit) as u8);
+            b.push(((z - a) / unit) as u8);
             b.extend(&row[a..z]);
         }
     }
     const COLS: usize = 1024;
     b.resize(b.len().div_ceil(COLS * 2) * COLS * 2, 0);
     let px: Vec<u16> = b.chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-    (px.len() <= MOST).then(|| PlanetTex { kind: 16, rev, w: COLS as u16, h: (px.len() / COLS) as u16, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: Arc::new(px) })
+    if wide > W && px.len() > MOST_HD && frames.len() > FRAMES / 2 + 1 {
+        // A lot of armour: every other picture then; the panel blends between them.
+        return pack(&frames.iter().step_by(2).cloned().collect::<Vec<_>>(), wide, rev);
+    }
+    (px.len() <= if wide > W { MOST_HD } else { MOST }).then(|| PlanetTex { kind: 16, rev, w: COLS as u16, h: (px.len() / COLS) as u16, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: Arc::new(px), hd: None })
 }
 
 #[cfg(test)]
@@ -324,12 +337,13 @@ mod tests {
 
     #[test]
     fn it_turns_and_packs_and_unpacks() {
-        let f = frames(&boxes(), 1.77).unwrap();
+        let (f, fine) = frames(&boxes(), 1.77).unwrap();
+        assert!(pack(&fine, 2 * W, 7).is_some_and(|t| (t.px[0] as usize, t.px[1] as usize) == (2 * W, 2 * H)));
         assert_eq!(f.len(), FRAMES);
         let lit = |p: &[u8]| p.iter().filter(|v| **v > 20).count();
         assert!(f.iter().all(|p| lit(p) > W * H / 8 && lit(p) < W * H * 9 / 10));
         assert_ne!(f[0], f[FRAMES - 1]);
-        let t = pack(&f, 7).unwrap();
+        let t = pack(&f, W, 7).unwrap();
         assert_eq!((t.kind, t.px[0] as usize, t.px[1] as usize, t.px[2] as usize), (16, W, H, FRAMES));
         assert_eq!(t.w as usize * t.h as usize, t.px.len());
         let b: Vec<u8> = t.px.iter().flat_map(|v| v.to_le_bytes()).collect();

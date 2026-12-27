@@ -23,10 +23,13 @@ use crate::planet::PlanetTex;
 use crate::shipmodel::Mesh;
 
 /// Bumped when the sampling changes, so cached point sets are made again.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 /// A ship's points, all of which a holographic ship is drawn with (see `dress`).
 pub const SURFACE_POINTS: usize = 24000;
 pub const FOLD_POINTS: usize = 10000;
+/// What's worked out, and what a device drawing at twice the size gets.
+pub const SURFACE_HD: usize = 44000;
+pub const FOLD_HD: usize = 16000;
 /// Of those, the ones that go under a wire frame ship's lines (hololines.rs): together they fit the
 /// 480,000 bytes a panel keeps for a hologram.
 const WIRE_SURFACE: usize = 15000;
@@ -203,7 +206,7 @@ pub fn unoct(v: u16) -> V3 {
 pub fn points(m: &Mesh, rev: i32, surface: usize, folds: usize) -> PlanetTex {
     let (pos, tri) = normalised(m);
     let tri = tri.into_iter().map(|t| (t, 0u8)).collect();
-    let (px, n, lines) = points_in(pos, &[], tri, rev, surface, folds, false, crate::hololines::BUDGET);
+    let (px, n, lines) = points_in(pos, &[], tri, rev, surface, folds, false, crate::hololines::BUDGET_HD);
     picture(rev, px, n, 5, &lines)
 }
 
@@ -212,7 +215,7 @@ pub fn picture(rev: i32, mut px: Vec<u16>, n: usize, rows: u16, lines: &[u16]) -
     px.truncate(n * rows as usize);
     let (l1, l2) = crate::hololines::levels(lines);
     px.extend_from_slice(lines);
-    PlanetTex { kind: 4, rev, w: n as u16, h: rows, lat0: l1 as f32, lon0: l2 as f32, dlat: (lines.len() / crate::hololines::REC) as f32, dlon: crate::hololines::LAYOUT, px: Arc::new(px) }
+    PlanetTex { kind: 4, rev, w: n as u16, h: rows, lat0: l1 as f32, lon0: l2 as f32, dlat: (lines.len() / crate::hololines::REC) as f32, dlon: crate::hololines::LAYOUT, px: Arc::new(px), hd: None }
 }
 
 /// How ships are drawn on every panel: holographic (a glowing cloud of points) or wire frame (lines).
@@ -232,6 +235,21 @@ pub fn set_look(data_dir: &std::path::Path, holographic: bool) {
     let _ = std::fs::write(look_file(data_dir), serde_json::json!({ "holographic": holographic }).to_string());
 }
 
+/// The first so many of a set's surface and fold points (they come in random order, so any number
+/// from the start is an even spread).
+pub fn thin(px: &[u16], n: usize, rows: usize, surface: usize, folds: usize) -> (Vec<u16>, usize) {
+    let (mut f, mut s) = (0, 0);
+    let keep: Vec<usize> = (0..n)
+        .filter(|&i| {
+            let (c, most) = if px[4 * n + i] & 1 << 8 != 0 { (&mut f, folds) } else { (&mut s, surface) };
+            *c += 1;
+            *c <= most
+        })
+        .collect();
+    let out = (0..rows).flat_map(|r| keep.iter().map(move |&i| px[r * n + i])).collect();
+    (out, keep.len())
+}
+
 /// A ship's picture as the panels are to draw it: every point and no lines (holographic), or the
 /// lines over fewer points (wire frame). Each has its own rev, so a switch reaches every panel.
 pub fn dress(t: &Arc<PlanetTex>, holographic: bool) -> Arc<PlanetTex> {
@@ -243,24 +261,21 @@ pub fn dress(t: &Arc<PlanetTex>, holographic: bool) -> Arc<PlanetTex> {
         }
     }
     let (n, rows) = (t.w as usize, t.h as usize);
-    let points = &t.px[..n * rows];
+    let (points, lines) = t.px.split_at(n * rows);
+    let few = crate::hololines::for_panels(lines);
+    let make = |surface: usize, folds: usize, lines: &[u16]| {
+        let (px, k) = thin(points, n, rows, surface, folds);
+        picture(t.rev, px, k, t.h, lines)
+    };
     let out = Arc::new(if holographic {
-        let mut p = picture(t.rev ^ 0x1000_0000, points.to_vec(), n, t.h, &[]);
+        let mut p = make(SURFACE_POINTS, FOLD_POINTS, &[]).with_hd(None);
+        p.rev = t.rev ^ 0x1000_0000;
         if p.rev == 0 {
             p.rev = 1;
         }
-        p
+        p.with_hd(Some(make(SURFACE_HD, FOLD_HD, &[])))
     } else {
-        let (mut folds, mut surface) = (0, 0);
-        let keep: Vec<usize> = (0..n)
-            .filter(|&i| {
-                let (c, most) = if points[4 * n + i] & 1 << 8 != 0 { (&mut folds, WIRE_FOLD) } else { (&mut surface, WIRE_SURFACE) };
-                *c += 1;
-                *c <= most
-            })
-            .collect();
-        let px = (0..rows).flat_map(|r| keep.iter().map(move |&i| points[r * n + i])).collect();
-        picture(t.rev, px, keep.len(), t.h, &t.px[n * rows..])
+        make(WIRE_SURFACE, WIRE_FOLD, &few).with_hd(Some(make(WIRE_SURFACE * 2, WIRE_FOLD * 2, lines)))
     });
     *last = Some((t.rev, t.px.len(), holographic, Arc::clone(&out)));
     out
@@ -452,7 +467,7 @@ pub fn cached(glb: &std::path::Path, m: &Mesh, rev: i32) -> PlanetTex {
     if let Some(t) = load(glb, rev) {
         return t;
     }
-    let t = points(m, rev, SURFACE_POINTS, FOLD_POINTS);
+    let t = points(m, rev, SURFACE_HD, FOLD_HD);
     let mut b = (t.w as u32).to_le_bytes().to_vec();
     for p in t.px.iter() {
         b.extend_from_slice(&p.to_le_bytes());
@@ -478,6 +493,11 @@ mod tests {
         assert_eq!((wire.px[0], wire.px[WIRE_FOLD]), (0, FOLD_POINTS as u16));
         assert_eq!((holo.w as usize, holo.dlat as usize), (n, 0));
         assert_ne!(holo.rev, wire.rev);
+        // The finer ones, under the same numbers and within 4,096 parts.
+        for t in [&wire, &holo] {
+            let f = t.pick(true);
+            assert!(f.rev == t.rev && f.w >= t.w && crate::planet::payloads(f).len() <= 4096);
+        }
         assert!(wire.px.len() * 2 <= 480_000 && holo.px.len() * 2 <= 480_000);
     }
 

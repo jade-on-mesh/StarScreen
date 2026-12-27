@@ -11,6 +11,9 @@ if(NOT EXISTS "${LVGL_DIR}/lvgl.h")
 endif()
 
 file(GLOB_RECURSE LVGL_SRC "${LVGL_DIR}/src/*.c")
+# Everything is drawn at twice the size (firmware/hd).
+set(HD_DIR "${REPO}/firmware/hd")
+include("${HD_DIR}/hd.cmake")
 add_library(lvgl STATIC ${LVGL_SRC})
 target_include_directories(lvgl PUBLIC "${LVGL_DIR}" "${REPO}/firmware/include")
 target_compile_definitions(lvgl PUBLIC LV_CONF_INCLUDE_SIMPLE)
@@ -18,7 +21,8 @@ target_compile_options(lvgl PRIVATE -O2 -w)
 
 file(GLOB_RECURSE CORE_SRC "${CORE}/*.c")
 add_library(starscreen SHARED android_board.c ${CORE_SRC})
-target_include_directories(starscreen PRIVATE "${CORE}")
+target_include_directories(starscreen PRIVATE "${CORE}" "${HD_DIR}")
+target_compile_definitions(starscreen PRIVATE VMFD_HD)
 target_compile_options(starscreen PRIVATE -O2 -Wall -Wno-unused-parameter -Wno-missing-field-initializers)
 target_link_libraries(starscreen lvgl android log aaudio m)
 # Redraw only what changed (firmware/lib/vmfd_core/src/vmfd_lvfast.c): every build needs these.

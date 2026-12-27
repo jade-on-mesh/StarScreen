@@ -93,6 +93,13 @@ lv_obj_t *ui_radio(lv_obj_t *parent, int size);     // group selector circle
 void ui_radio_set(lv_obj_t *r, bool on);
 lv_obj_t *ui_holo(lv_obj_t *parent, int w, int h, bool shields);  // ship outline with shield arcs
 void ui_holo_update(lv_obj_t *o);
+// Pictures worked out here (holograms, planets, plans) are made with this many pixels to one of the
+// page's: 2 where everything is drawn at twice the size (the Android app; firmware/hd).
+#ifdef VMFD_HD
+#define DENS 2
+#else
+#define DENS 1
+#endif
 uint32_t ui_frame(void);   // which redraw of the screen this is: what's costly is worked out once in each
 bool ui_may_move(uint32_t *last, uint32_t every);   // paces what moves: no faster than the panel can draw it
 lv_obj_t *ui_holo_target(lv_obj_t *parent, int w, int h);  // the target, turned to its aspect

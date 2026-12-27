@@ -115,7 +115,16 @@ static void flush_cb(lv_display_t *disp, const lv_area_t *a, uint8_t *px) {
     lv_display_flush_ready(disp);
 }
 
+#ifdef VMFD_HD
+#include "vmfd_hd.h"
+static uint16_t *s_hd;   // the picture twice the size, as the Android app shows it
+#endif
+
 static void write_ppm(const char *path) {
+#ifdef VMFD_HD
+    int s_w_ = s_w, s_h_ = s_h, s_w = s_w_ * 2, s_h = s_h_ * 2;
+    uint16_t *s_fb = s_hd;
+#endif
     FILE *f = fopen(path, "wb");
     if (!f) { perror(path); exit(1); }
     fprintf(f, "P6\n%d %d\n255\n", s_w, s_h);
@@ -625,8 +634,16 @@ int main(int argc, char **argv) {
     lv_display_t *disp = lv_display_create(w, h);
     size_t bufsz = (size_t)w * h * 2;
     void *buf = malloc(bufsz);
+#ifdef VMFD_HD
+    lv_display_set_buffers(disp, buf, NULL, bufsz, LV_DISPLAY_RENDER_MODE_DIRECT);   // as the Android app
+#else
     lv_display_set_buffers(disp, buf, NULL, bufsz, LV_DISPLAY_RENDER_MODE_FULL);
+#endif
     lv_display_set_flush_cb(disp, flush_cb);
+#ifdef VMFD_HD
+    s_hd = calloc((size_t)w * h * 4, 2);
+    vmfd_hd_init(s_hd, w, h);
+#endif
 
     s_now = 10000;
     bool gauge = !strcmp(layout, "gauge"), panel = gauge || !strcmp(layout, "panel");
@@ -674,8 +691,8 @@ int main(int argc, char **argv) {
         uint32_t w = 0;
         if (f && fread(&w, 4, 1, f) == 1 && w > 0 && w < 65536) {
             // The points, then the lines (15 words each), if the file has them.
-            uint16_t *px = calloc(300000, 2);
-            size_t got = fread(px, 2, 300000, f);
+            uint16_t *px = calloc(1000000, 2);
+            size_t got = fread(px, 2, 1000000, f);
             if (got > (size_t)w * 5 && !getenv("SIM_NO_LINES")) { s_pic_f[2] = (float)((got - (size_t)w * 5) / 15); s_pic_f[3] = 1; }
             send_planet_n(4, (uint16_t)w, 5, px, got);
             free(px);
@@ -686,8 +703,8 @@ int main(int argc, char **argv) {
         FILE *f = fopen(pics[i].file, "rb");
         uint16_t wh[2];
         if (f && fread(wh, 2, 2, f) == 2 && fread(s_pic_f, 4, 4, f) == 4) {
-            uint16_t *px = calloc(300000, 2);
-            size_t got = fread(px, 2, 300000, f);
+            uint16_t *px = calloc(1000000, 2);
+            size_t got = fread(px, 2, 1000000, f);
             send_planet_n((uint8_t)pics[i].kind, wh[0], wh[1], px, got);
             free(px);
         }
@@ -697,8 +714,8 @@ int main(int argc, char **argv) {
         FILE *f = fopen(station_file, "rb");
         uint32_t w = 0;
         if (f && fread(&w, 4, 1, f) == 1) {
-            uint16_t *px = calloc(300000, 2);
-            size_t got = fread(px, 2, 300000, f), n = (got - (size_t)w * 5) / 15;
+            uint16_t *px = calloc(1000000, 2);
+            size_t got = fread(px, 2, 1000000, f), n = (got - (size_t)w * 5) / 15;
             memmove(px, px + (size_t)w * 5, n * 30);
             static const int pads[7][5] = {{-30, 4, -60, 1, 3}, {-20, 4, -60, 2, 3}, {40, 4, 10, 3, 4}, {50, 4, 60, 4, 5}, {-50, 4, 60, 5, 5}, {0, 20, 80, 0, 4}, {4, 20, 80, 0, 3}};
             uint16_t *p = px + n * 15;

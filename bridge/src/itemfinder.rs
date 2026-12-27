@@ -286,6 +286,7 @@ fn picture(id: &str) -> Option<crate::planet::PlanetTex> {
     }
     let mut bytes = Vec::new();
     r.into_reader().take(6_000_000).read_to_end(&mut bytes).ok()?;
+    let fine = crate::placepics::fit_rgb565(&bytes, 480, 288).ok().filter(|p| p.0 > 200);
     let (w, h, px) = crate::placepics::to_rgb565(&bytes).ok()?;
     // Fit it in 200 x 120, kept in shape.
     let (w, h) = (w as usize, h as usize);
@@ -298,7 +299,8 @@ fn picture(id: &str) -> Option<crate::planet::PlanetTex> {
         }
     }
     let rev = SEQ.load(std::sync::atomic::Ordering::Relaxed) as i32 + 1;
-    Some(crate::planet::PlanetTex { kind: 7, rev, w: ow as u16, h: oh as u16, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: std::sync::Arc::new(out) })
+    let pic = |w: u16, h: u16, px: Vec<u16>| crate::planet::PlanetTex { kind: 7, rev, w, h, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: std::sync::Arc::new(px), hd: None };
+    Some(pic(ow as u16, oh as u16, out).with_hd(fine.map(|(w, h, px)| pic(w, h, px))))
 }
 
 /// Looks the item up, puts it on the panels, and gives what to say.

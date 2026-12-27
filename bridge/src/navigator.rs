@@ -1053,8 +1053,8 @@ impl Navigator {
             names.push(0);
         }
         let words: Vec<u16> = names.chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-        self.pts_names = Some(Arc::new(PlanetTex { kind: 11, rev: self.pts_rev, w: words.len() as u16, h: 1, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: Arc::new(words) }));
-        self.pts = Some(Arc::new(PlanetTex { kind: 3, rev: self.pts_rev, w: n as u16, h: 3, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: Arc::new(px) }));
+        self.pts_names = Some(Arc::new(PlanetTex { kind: 11, rev: self.pts_rev, w: words.len() as u16, h: 1, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: Arc::new(words), hd: None }));
+        self.pts = Some(Arc::new(PlanetTex { kind: 3, rev: self.pts_rev, w: n as u16, h: 3, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: Arc::new(px), hd: None }));
     }
 
     fn publish_view(&self, now: f64, data: &Data) {

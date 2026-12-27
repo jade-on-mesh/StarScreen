@@ -34,6 +34,32 @@ pub struct PlanetTex {
     pub dlat: f32,
     pub dlon: f32,
     pub px: Arc<Vec<u16>>,
+    /// The same picture, finer, under the same number: for a device that draws at twice the size
+    /// (`fine_for`).
+    pub hd: Option<Arc<PlanetTex>>,
+}
+
+impl PlanetTex {
+    pub fn with_hd(mut self, hd: Option<PlanetTex>) -> Self {
+        self.hd = hd.map(|mut t| {
+            t.rev = self.rev;
+            Arc::new(t)
+        });
+        self
+    }
+
+    /// The one to send: the finer one where it's wanted and there is one.
+    pub fn pick(&self, fine: bool) -> &PlanetTex {
+        self.hd.as_deref().filter(|_| fine).unwrap_or(self)
+    }
+}
+
+/// Whether a panel draws at twice the size and has room for the finer pictures: the Android app
+/// from 2.0.11.
+pub fn fine_for(board: &str, fw: &str) -> bool {
+    let mut v = fw.trim_start_matches('v').split('.').map(|p| p.chars().take_while(char::is_ascii_digit).collect::<String>().parse::<u32>().unwrap_or(0));
+    let v = (v.next().unwrap_or(0), v.next().unwrap_or(0), v.next().unwrap_or(0));
+    board == "android" && v >= (2, 0, 11)
 }
 
 pub const GLOBE_W: usize = 256;
@@ -41,6 +67,10 @@ pub const GLOBE_H: usize = 128;
 pub const CLOSE: usize = 160;
 /// A panel's closer view: with its header, within what the panels take (256 × 160).
 const VIEW: usize = 200;
+/// The finer ones.
+const GLOBE_HD: usize = 1024;
+const CLOSE_HD: usize = 480;
+const VIEW_HD: usize = 600;
 const CHUNK: usize = 480;
 
 /// PLANET messages: `kind:u8 ‖ rev:i32 ‖ chunk:u16 ‖ chunks:u16 ‖ data`, where the data of all
@@ -303,13 +333,18 @@ impl Surface {
         [mix(a.0, b.0, c.0, d.0), mix(a.1, b.1, c.1, d.1), mix(a.2, b.2, c.2, d.2)]
     }
 
-    /// The whole body, box-averaged to 256 × 128.
+    /// The whole body, box-averaged to 256 × 128, and finer as far as the map goes.
     pub fn globe(&self, rev: i32) -> PlanetTex {
-        let mut out = vec![0u16; GLOBE_W * GLOBE_H];
-        let (sx, sy) = (self.w as f64 / GLOBE_W as f64, self.h as f64 / GLOBE_H as f64);
+        let fine = [GLOBE_HD, GLOBE_HD / 2].into_iter().find(|w| *w <= self.w).map(|w| self.globe_at(rev, w, w / 2));
+        self.globe_at(rev, GLOBE_W, GLOBE_H).with_hd(fine)
+    }
+
+    fn globe_at(&self, rev: i32, gw: usize, gh: usize) -> PlanetTex {
+        let mut out = vec![0u16; gw * gh];
+        let (sx, sy) = (self.w as f64 / gw as f64, self.h as f64 / gh as f64);
         let step = ((sx / 4.0).max(1.0)) as usize;
-        for gy in 0..GLOBE_H {
-            for gx in 0..GLOBE_W {
+        for gy in 0..gh {
+            for gx in 0..gw {
                 let (x0, x1) = ((gx as f64 * sx) as usize, (((gx + 1) as f64 * sx) as usize).max((gx as f64 * sx) as usize + 1));
                 let (y0, y1) = ((gy as f64 * sy) as usize, (((gy + 1) as f64 * sy) as usize).max((gy as f64 * sy) as usize + 1));
                 let (mut r, mut g, mut b, mut n) = (0u32, 0u32, 0u32, 0u32);
@@ -323,15 +358,15 @@ impl Surface {
                     }
                 }
                 let n = n.max(1);
-                out[gy * GLOBE_W + gx] = rgb565((r / n) as u8, (g / n) as u8, (b / n) as u8);
+                out[gy * gw + gx] = rgb565((r / n) as u8, (g / n) as u8, (b / n) as u8);
             }
         }
-        PlanetTex { kind: 0, rev, w: GLOBE_W as u16, h: GLOBE_H as u16, lat0: 90.0, lon0: -180.0, dlat: 180.0, dlon: 360.0, px: Arc::new(out) }
+        PlanetTex { kind: 0, rev, w: gw as u16, h: gh as u16, lat0: 90.0, lon0: -180.0, dlat: 180.0, dlon: 360.0, px: Arc::new(out), hd: None }
     }
 
     /// The ground around (lat, lon), `span_km` across, 160 × 160.
     pub fn close_up(&self, rev: i32, lat: f64, lon: f64, span_km: f64, radius_km: f64) -> PlanetTex {
-        self.ground(1, CLOSE, rev, lat, lon, span_km, radius_km)
+        self.ground(1, CLOSE, rev, lat, lon, span_km, radius_km).with_hd(Some(self.ground(1, CLOSE_HD, rev, lat, lon, span_km, radius_km)))
     }
 
     /// The same, `n` × `n`, sampled bilinearly.
@@ -358,7 +393,7 @@ impl Surface {
                 out[oy * n + ox] = rgb565(mix(a.0, b.0, c.0, d.0), mix(a.1, b.1, c.1, d.1), mix(a.2, b.2, c.2, d.2));
             }
         }
-        PlanetTex { kind, rev, w: n as u16, h: n as u16, lat0: lat0 as f32, lon0: lon0 as f32, dlat: dlat as f32, dlon: dlon as f32, px: Arc::new(out) }
+        PlanetTex { kind, rev, w: n as u16, h: n as u16, lat0: lat0 as f32, lon0: lon0 as f32, dlat: dlat as f32, dlon: dlon as f32, px: Arc::new(out), hd: None }
     }
 }
 
@@ -480,14 +515,14 @@ pub struct Maps {
 static SURFACE: std::sync::Mutex<Option<(Arc<Surface>, f64)>> = std::sync::Mutex::new(None);
 
 /// The ground a panel's globe has been flown down to (picture kind 10); None without a map of it.
-pub fn view(lat: f64, lon: f64, span_km: f64) -> Option<PlanetTex> {
+pub fn view(lat: f64, lon: f64, span_km: f64, fine: bool) -> Option<PlanetTex> {
     static REV: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(1);
     if ![lat, lon, span_km].iter().all(|v| v.is_finite()) || lat.abs() > 90.0 || span_km <= 0.0 {
         return None;
     }
     let (s, radius) = SURFACE.lock().expect("surface").clone()?;
     let rev = REV.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    Some(s.ground(10, VIEW, rev, lat, lon.rem_euclid(360.0) - if lon.rem_euclid(360.0) > 180.0 { 360.0 } else { 0.0 }, span_km.min(radius * 2.5), radius))
+    Some(s.ground(10, if fine { VIEW_HD } else { VIEW }, rev, lat, lon.rem_euclid(360.0) - if lon.rem_euclid(360.0) > 180.0 { 360.0 } else { 0.0 }, span_km.min(radius * 2.5), radius))
 }
 
 /// Starts the worker that loads the current body's PlanetFab map and makes the panels' pictures
@@ -614,6 +649,20 @@ pub fn start(dir: Option<PathBuf>) -> (std::sync::mpsc::Sender<Want>, Arc<std::s
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_new_android_app_gets_the_finer_pictures() {
+        assert!(fine_for("android", "2.0.11") && fine_for("android", "2.1.0") && fine_for("android", "v3.0.0-beta"));
+        assert!(!fine_for("android", "2.0.10") && !fine_for("android", "") && !fine_for("crow70", "2.0.11"));
+        // Both fit what it has room for: 4,096 parts, 1024 x 512 (vmfd_proto.c), under the same number.
+        let s = Surface { w: 2048, h: 1024, px: vec![0x1234; 2048 * 1024], radius_km: None };
+        let g = s.globe(7);
+        assert_eq!((g.w, g.pick(true).w, g.pick(true).rev, payloads(g.pick(true)).len()), (256, 1024, 7, (20 + 1024 * 512 * 2usize).div_ceil(480)));
+        assert_eq!(s.close_up(8, 10.0, 20.0, 40.0, 300.0).pick(true).w as usize, CLOSE_HD);
+        // A small map isn't blown up.
+        let small = Surface { w: 300, h: 150, px: vec![0; 300 * 150], radius_km: None };
+        assert_eq!(small.globe(1).pick(true).w, 256);
+    }
 
     #[test]
     fn distances_parse() {
