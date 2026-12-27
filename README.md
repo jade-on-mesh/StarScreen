@@ -97,6 +97,10 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 
 - **STR - Space Travel Radio joins the radio**: ambient, chillout and space pop for Star Citizens since 2013, from the FaL-Clan in Germany ([spacetravelradio.de](https://www.spacetravelradio.de/)). Touch its logo, or say *play STR* or *play Space Travel Radio*. It's at 1701.0 in the 'verse for now.
 - **Ask for a kind of music and get the right station.** *I'd like to hear some ambient*, *give me a rock station*, *I wanna hear some hip hop*: each station is known by what it really plays, and asking again (or for *another*) goes on to the next one that plays it. For The People's Radio, StarScreen reads its week of shows, so you hear which show is on and when the one you want starts.
+- **Trade routes that never fly empty** (the app's new Trade tab, or *plan me a trade route*). Up to six loads in a row across Stanton, Pyro and Nyx, for your ship, your money and what each terminal has and still wants. Each load is split into boxes that really go into your ship's cargo grids, read from your game's files. Start one and Navigation takes you from stop to stop, with what to sell and buy on the TRADE page.
+- **Your real trades count.** StarScreen reads every cargo sale and purchase from the game's log: it ticks them off your run, shows what you really made, and plans with the prices you paid wherever they're newer than UEX's. *What did I make trading today?*
+- **Into the asteroid belts** (Resources). The Aaron Halo isn't in the star map: this shows which jumps from where you are cross it, and at what distance to drop out. *How do I get to the Aaron Halo*, and it's called out loud on the way.
+- **The Trade page no longer mistakes what a terminal already holds for what it still wants**, which made good runs look tiny.
 - **Will your ship fit there?** With a course set, Navigation shows whether your ship fits the pads where you're going, whose place it is, and what's there (refuel, repair, hangars...). If it doesn't fit, you're told once, before you jump. Or ask: *will my ship fit there*.
 - **Keys for commands** (Options › General). Many of the game's commands have no key at all, so StarScreen can't press them for you. This finds them, gives them keys you don't use, and writes a control profile you load in the game. Your own keys stay as they are, and your current bindings are backed up first.
 - **Hit warning** (Options, off by default). A red frame flashes around the game when you're hit: thin on shields, thicker on hull.
@@ -979,6 +983,23 @@ runs from it within the system for your ship's hold (the hold from the ship's Fl
 when you've downloaded its model). Nothing about you is sent to UEX: not even which station you're
 at. The SDK gives no cargo manifest, so the page doesn't know what you're carrying.
 
+**Routes** (the app's Trade tab). Pick a ship, how much to spend, how many loads, which systems and
+where to start; StarScreen looks for the routes that make the most, an hour or in all, with a load on
+every leg (up to three goods in one). It keeps to what's in stock and what's still wanted, leaves out
+illegal goods unless you ask for them, and says where nobody has reported how much a terminal will
+take. Boxes are fitted to the ship's cargo grids from your game's files. Times are rough: your own
+timed jumps where there are any, a few minutes for landing and loading, and half an hour for a trip
+to another system. Fees for automatic loading aren't known, so they aren't counted.
+
+*Start this run* puts the stops in Tonight's plan and Navigation, and what to do at the stop you're at
+on the TRADE page. Trades are ticked off from the game's log. If a terminal has less than planned,
+press *Done here* (or say *that's all they have*): the next stop then counts on what you have. Also by
+voice: *plan me a trade route*, *start the trade run*, *what's next on the trade run*, *stop the trade run*.
+
+**What you traded** is kept in `trades.json` on this PC, older logs included. A sale's log line counts
+boxes, not SCU, so StarScreen works the SCU out from the price (shown with ≈). Your own prices replace
+UEX's for a month where they're newer.
+
 ## Combat
 
 The game's telemetry gives shields per face, overall hull, power and the warning lights, but no
@@ -1337,6 +1358,10 @@ On the SHIP page, drag the hologram to turn it (left and right) and tilt it (up 
   hierarchy's star level.
 - [FleetYards.net](https://fleetyards.net) for its public ship data and 3D models (with
   `--ship-models`). The models stay FleetYards'; the bridge keeps a cache on your PC only.
+- [Starboard](https://github.com/sunfire0816/Starboard), another Star Citizen companion, for ideas:
+  routes with several stops, trades read from the game's log, and ways into the asteroid belts
+  (StarScreen's are its own code).
+- [Cornerstone](https://cstone.space) for the survey of the Aaron Halo's bands.
 - [UEX](https://uexcorp.space) for community trade prices (with `--trade`), ore prices and
   refinery yields.
 - The [Star Citizen Wiki API](https://api.star-citizen.wiki) for mining data: materials, where they

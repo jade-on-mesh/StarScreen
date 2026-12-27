@@ -247,6 +247,7 @@ main:has(#loadout:not(.hide)){overflow:visible}
   <button data-tab="home" aria-current="page" data-i18n="nav.status">Status</button>
   <button data-tab="navigate" data-i18n="nav.navigate">Navigation</button>
   <button data-tab="refinery" data-i18n="nav.refinery">Resources</button>
+  <button data-tab="trade" data-i18n="nav.trade">Trade</button>
   <button data-tab="loadout" data-i18n="nav.loadout">Loadout lab</button>
   <button data-tab="wall" data-i18n="nav.wall">Wall layout</button>
   <button data-tab="themes" data-i18n="nav.themes">Themes</button>
@@ -370,6 +371,38 @@ main:has(#loadout:not(.hide)){overflow:visible}
     <div class="card"><h2>Where to buy</h2><p class="dim" id="lo-buy-note">Press <b>Where to buy</b> beside a component. Shops and prices come from <a href="https://finder.cstone.space" target="_blank" rel="noopener">Cornerstone's Universal Item Finder</a> (by Meepowski, used with his permission); only the component's name is sent.</p><div id="lo-buy"></div></div>
   </section>
 
+  <section id="trade" class="hide">
+    <h1 data-i18n="nav.trade">Trade</h1>
+    <p class="lead" data-i18n="tr.lead">Routes with a load on every leg, from UEX's prices and your own, and what your trades really made.</p>
+    <div class="card hide" id="tr-off"><p data-i18n="tr.off">Trade prices are off, or still coming in. Switch on Trade prices in Options, then give it a minute.</p></div>
+    <div class="card hide" id="tr-run"><div class="row"><h2 class="grow" data-i18n="tr.run">Your trade run</h2><b id="tr-made"></b></div>
+      <div id="tr-run-stops"></div>
+      <div class="row" style="gap:8px;margin-top:12px"><button type="button" class="btn" id="tr-done" data-i18n="tr.done">Done here, next stop</button><button type="button" class="btn ghost" id="tr-stop" data-i18n="tr.stop">Stop the run</button></div>
+      <p class="dim" data-i18n="tr.run_note">What you buy and sell is ticked off as the game's log says so. If a terminal has less than planned, press Done here: the next stop then only counts on what you have.</p></div>
+    <div class="card" id="tr-find"><h2 data-i18n="tr.find">Find a route</h2>
+      <div class="fields">
+        <label><span data-i18n="tr.ship">Ship</span> <select id="tr-ship"></select></label>
+        <label><span data-i18n="tr.scu">SCU to fill</span> <input type="number" id="tr-scu" min="1" max="10000"></label>
+        <label><span data-i18n="tr.budget">aUEC to spend</span> <input type="number" id="tr-budget" min="0" step="1000" placeholder="No limit" data-i18n-placeholder="tr.nolimit"></label>
+        <label><span data-i18n="tr.legs">Loads, at most</span> <input type="number" id="tr-legs" min="1" max="6" value="3"></label>
+        <label><span data-i18n="tr.from">Start</span> <select id="tr-from"></select></label>
+        <label><span data-i18n="tr.rank">Best by</span> <select id="tr-rank"><option value="h" data-i18n="tr.by_hour">Profit an hour</option><option value="p" data-i18n="tr.by_profit">Whole profit</option></select></label>
+      </div>
+      <div class="row" style="gap:18px;flex-wrap:wrap;margin:10px 0">
+        <label><input type="checkbox" class="tr-sys" value="Stanton" checked> Stanton</label>
+        <label><input type="checkbox" class="tr-sys" value="Pyro"> Pyro</label>
+        <label><input type="checkbox" class="tr-sys" value="Nyx"> Nyx</label>
+        <label><input type="checkbox" id="tr-round"> <span data-i18n="tr.round">End where it starts</span></label>
+        <label><input type="checkbox" id="tr-illegal"> <span data-i18n="tr.illegal">Illegal goods too</span></label>
+      </div>
+      <button type="button" class="btn" id="tr-go" data-i18n="tr.go">Find routes</button> <span id="tr-msg" class="dim" role="status" aria-live="polite"></span>
+      <div id="tr-res" style="margin-top:12px"></div>
+      <p class="dim" data-i18n="tr.note">Boxes are fitted to the ship's own cargo grids, from your game's files. Times are rough: half an hour is counted for a trip to another system. Fees for automatic loading aren't in any price list, so they aren't counted.</p></div>
+    <div class="card"><h2 data-i18n="tr.book">What you traded</h2>
+      <p class="dim" data-i18n="tr.book_note">From the game's log, kept on this PC. The prices you paid and got replace UEX's for a month, wherever yours are newer. Cargo you didn't buy (mined, salvaged or looted) counts as earned, not as profit.</p>
+      <div class="plan-wrap" id="tr-sums"></div>
+      <div id="tr-deals" style="margin-top:10px"></div></div>
+  </section>
   <section id="refinery" class="hide">
     <h1 data-i18n="nav.refinery">Resources</h1>
     <p class="lead" data-i18n="ref.lead">Where to find minerals, plants and salvage, refinery orders counting down on your panels' OPS page, what a scan signature could be, and Wikelo's trades.</p>
@@ -431,6 +464,12 @@ main:has(#loadout:not(.hide)){overflow:visible}
       <div id="cr-res"></div>
       <div id="cr-one"></div>
     </div>
+  <div class="card" id="belt-card"><h2 data-i18n="belt.title">Asteroid belts</h2>
+      <p class="dim" data-i18n="belt.note">The Aaron Halo isn't in the star map: you jump to something on its far side and drop out as you cross it. These jumps cross its densest band. The number is the distance the game shows as left to go.</p>
+      <div id="belt-here" class="ok"></div><div id="belt-ways"></div>
+      <label class="sw"><input type="checkbox" id="belt-call"><span><b data-i18n="belt.call">Call my next jump</b><span class="dim" data-i18n="belt.call_note">Out loud: ten seconds before the belt, and when to drop out. Navigation shows it too. It's in the belt for only a second or two, so have your finger on the key; the bands right behind it have rocks as well.</span></span></label>
+      <h3 style="margin:16px 0 4px" data-i18n="belt.others">Other belts</h3><div id="belt-others"></div>
+      <p class="dim" data-i18n-html="belt.credit_html">The Halo's bands are from Cornerstone's survey (<a href="https://cstone.space" target="_blank" rel="noopener">cstone.space</a>).</p></div>
   <div class="card"><h2 data-i18n="ref.wikelo_title">Wikelo's trades</h2>
       <p class="dim" data-i18n="ref.wikelo_note">What Wikelo wants for each of his trades, from the game's data on this PC. Count what you've gathered here and it's kept on this PC. Track the trade's contract in your mobiGlas and your panels' Mission page shows what's still to bring.</p>
       <div class="row"><input type="text" id="wk-q" placeholder="Filter, e.g. Polaris, armor, Carinite" data-i18n-placeholder="ref.wk.ph" style="max-width:320px"> <label class="dim"><input type="checkbox" id="wk-mine"> <span data-i18n="ref.wk.mine">Only ones I've started</span></label></div>
@@ -3675,6 +3714,82 @@ function wkShow(loaded = true) {
     const open = i.closest("details"); wkShow(); if (open) { const d = [...$("wk-list").querySelectorAll("details")].find((x) => x.querySelector(`[data-wk-key="${CSS.escape(tr.key)}"]`)); if (d) d.open = true; }
   });
 }
+// ---- Trade: routes with a load on every leg, the run you're on, and what you traded.
+let TR = null, trRoutes = [];
+const trNum = (n) => Math.round(n).toLocaleString("en-US");
+const trBoxes = (b) => (b || []).map(([s, n]) => `${n}×${s}`).join(", ");
+function trTodo(x) {
+  const done = x.done >= x.scu - 0.01;
+  const what = t(x.sell ? "tr.sell" : "tr.buy", { n: trNum(x.scu), what: x.name });
+  const more = [x.sell ? "" : trBoxes(x.boxes), t("tr.each", { n: trNum(x.price) }), x.done > 0 && !done ? t("tr.sofar", { n: trNum(x.done) }) : "", x.unsure ? t("tr.unsure") : ""].filter(Boolean).join(" · ");
+  return `<div>${done && x.scu > 0 && x.done > 0 ? '<b class="ok">✓</b> ' : ""}${esc(what)} <span class="dim" style="font-size:13px">${esc(more)}</span></div>`;
+}
+async function trLoad() {
+  let r; try { r = await api("/api/trade"); } catch (e) { return; }
+  const first = !TR; TR = r;
+  $("tr-off").classList.toggle("hide", !!r.market); $("tr-find").classList.toggle("hide", !r.market);
+  if (first || $("tr-ship").options.length < 2) {
+    $("tr-ship").innerHTML = `<option value="">${esc(t("tr.any_ship"))}</option>` + r.ships.map(([n, s]) => `<option value="${esc(n)}">${esc(n)} (${trNum(s)})</option>`).join("");
+    if (r.ships.some(([n]) => n === r.ship)) $("tr-ship").value = r.ship;
+    trShip();
+    if (r.wallet > 0 && !$("tr-budget").value) $("tr-budget").value = r.wallet;
+  }
+  if (r.market && $("tr-from").options.length < 2) {
+    let p = []; try { p = await api("/api/trade/places"); } catch (e) {}
+    p.sort((a, b) => a.system.localeCompare(b.system) || a.name.localeCompare(b.name));
+    $("tr-from").innerHTML = `<option value="here">${esc(t("tr.here"))}</option><option value="any">${esc(t("tr.anywhere"))}</option>` + p.map((x) => `<option value="${x.id}">${esc(x.name)} (${esc(x.system)})</option>`).join("");
+    if (!r.here) $("tr-from").value = "any";
+  }
+  const run = r.run;
+  $("tr-run").classList.toggle("hide", !run);
+  if (run) {
+    $("tr-made").textContent = t(run.run.over ? "tr.over" : "tr.made", { n: trNum(run.made), plan: trNum(run.run.planned) });
+    $("tr-done").classList.toggle("hide", run.run.over);
+    $("tr-run-stops").innerHTML = run.run.stops.map((s, i) => `<div class="plan-row${i === run.run.at && !run.run.over ? " on" : ""}"><b>${i + 1}. ${esc(s.name)}</b>${i === run.run.at && !run.run.over ? ` <span class="ok">${esc(t("tr.now"))}</span>` : ""}${s.todo.map(trTodo).join("")}</div>`).join("");
+  }
+  const b = r.book, box = (k, s) => `<div style="min-width:150px"><div class="plan-lbl">${esc(t(k))}</div><div class="plan-big${s.profit > 0 ? " plan-warm" : ""}">${trNum(s.profit)}</div><div class="dim" style="font-size:13px">${esc(t("tr.sum", { spent: trNum(s.spent), earned: trNum(s.earned) }))}</div></div>`;
+  $("tr-sums").innerHTML = box("tr.today", b.today) + box("tr.week", b.week) + box("tr.all", b.all);
+  $("tr-deals").innerHTML = b.deals.length ? b.deals.slice(0, 40).map((d) => `<div class="row" style="border-top:1px solid var(--line);padding:6px 0;gap:10px"><span class="dim" style="min-width:110px">${esc(new Date(d.ms).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }))}</span><span class="grow">${esc(t(d.sell ? "tr.sold" : "tr.bought", { what: (d.scu ? `${d.guessed ? "≈ " : ""}${trNum(d.scu)} SCU ` : "") + (d.name || t("tr.cargo")) }))}${d.place ? ` <span class="dim">${esc(d.place)}</span>` : ""}</span><span style="text-align:right">${trNum(d.total)}${d.profit != null ? `<div class="${d.profit >= 0 ? "ok" : "warn"}" style="font-size:13px">${d.profit >= 0 ? "+" : ""}${trNum(d.profit)}</div>` : ""}</span></div>`).join("") : `<p class="dim">${esc(t("tr.none"))}</p>`;
+}
+function trShip() { const s = (TR ? TR.ships : []).find(([n]) => n === $("tr-ship").value); if (s) { $("tr-scu").value = s[1]; $("tr-scu").max = s[1]; } else $("tr-scu").max = 10000; }
+$("tr-ship").onchange = trShip;
+$("tr-go").onclick = async () => {
+  const from = $("tr-from").value, scu = +$("tr-scu").value || 0, systems = [...document.querySelectorAll(".tr-sys")].filter((x) => x.checked).map((x) => x.value);
+  if (!scu) { $("tr-msg").textContent = t("tr.need_scu"); return; }
+  if (from === "here" && !(TR && TR.here)) { $("tr-msg").textContent = t("tr.not_here"); return; }
+  $("tr-go").disabled = true; $("tr-msg").textContent = t("tr.looking");
+  let r = null;
+  try { r = await api("/api/trade", { do: "find", here: from === "here", ship: $("tr-ship").value, ask: { from: /^\d+$/.test(from) ? +from : null, scu, budget: +$("tr-budget").value || null, legs: +$("tr-legs").value || 3, systems, hourly: $("tr-rank").value === "h", round: $("tr-round").checked, illegal: $("tr-illegal").checked } }); } catch (e) {}
+  $("tr-go").disabled = false;
+  trRoutes = (r && r.routes) || [];
+  $("tr-msg").textContent = trRoutes.length ? "" : t("tr.nothing");
+  $("tr-res").innerHTML = trRoutes.map((x, i) => `<div class="plan-row"><div class="row" style="gap:12px;align-items:center"><b class="grow">${esc(t("tr.head", { profit: trNum(x.profit), min: Math.round(x.minutes), hour: trNum(x.hourly) }))}</b><button type="button" class="btn" data-tr-start="${i}">${esc(t("tr.start"))}</button></div>
+    <div class="dim" style="font-size:13px">${esc(t("tr.cost", { n: trNum(x.cost) }))}${x.empty ? " " + esc(t("tr.empty", { from: x.empty })) : ""}</div>
+    ${x.stops.map((s, k) => `<div style="margin-top:8px"><b>${k + 1}. ${esc(s.name)}</b>${s.todo.map(trTodo).join("")}</div>`).join("")}</div>`).join("");
+  $("tr-res").querySelectorAll("[data-tr-start]").forEach((b) => b.onclick = async () => {
+    if (TR && TR.plan_stops && !confirm(t("tr.replace"))) return;
+    await api("/api/trade", { do: "start", n: +b.dataset.trStart });
+    $("tr-res").innerHTML = ""; await trLoad(); $("tr-run").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+};
+$("tr-done").onclick = async () => { await api("/api/trade", { do: "done" }); trLoad(); };
+$("tr-stop").onclick = async () => { await api("/api/trade", { do: "stop" }); trLoad(); };
+document.querySelector('nav button[data-tab="trade"]').addEventListener("click", trLoad);
+setInterval(() => { if (!$("trade").classList.contains("hide") && !document.hidden) trLoad(); }, 5000);
+
+// ---- Asteroid belts: which jumps cross the Aaron Halo, and where to drop out.
+const BELT_HOW = { "Yela's ring": "belt.how.yela", "Glaciem Ring": "belt.how.glaciem", "Keeger Belt": "belt.how.keeger", "Akiro Cluster": "belt.how.akiro" };
+function beltDraw(r) {
+  const gm = (m) => (m / 1e9).toFixed(2);
+  $("belt-here").textContent = r.in_band ? t("belt.in", { n: r.in_band }) : "";
+  $("belt-ways").innerHTML = (r.ways.length && !r.here ? `<p class="dim">${esc(t("belt.unknown"))}</p>` : "") + (r.ways.length ? r.ways.map((w) => `<div class="row" style="border-top:1px solid var(--line);padding:7px 0;gap:12px"><span class="grow"><b>${esc(w.from || t("tr.here"))} → ${esc(w.to)}</b> <span class="dim" style="font-size:13px">${esc(t("belt.window", { a: gm(w.enter), b: gm(w.leave), s: w.window_s.toFixed(1) }))}</span></span><b class="plan-warm">${esc(t("belt.at", { n: gm(w.mid) }))}</b></div>`).join("") : `<p class="dim">${esc(t(r.loaded ? "belt.no_way" : "belt.no_map"))}</p>`);
+  $("belt-others").innerHTML = r.others.map((o) => `<div style="border-top:1px solid var(--line);padding:7px 0"><b>${esc(o.name)}</b> <span class="dim">${esc(o.system)}. ${esc(t(BELT_HOW[o.name] || "belt.no_map"))}</span></div>`).join("");
+  $("belt-call").checked = r.calling;
+}
+async function beltLoad() { try { beltDraw(await api("/api/belts")); } catch (e) {} }
+$("belt-call").onchange = async () => { beltDraw(await api("/api/belts", { call: $("belt-call").checked })); };
+document.querySelector('nav button[data-tab="refinery"]').addEventListener("click", beltLoad);
+
 // ---- Gathering planner: a trade's shopping list, how and where, routed into Tonight's plan.
 async function gpPlanAdd(stops) {
   let r; try { r = await api("/api/plan"); } catch (e) { return false; }

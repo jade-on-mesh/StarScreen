@@ -4016,7 +4016,7 @@ static void session_card(void) {
         b[0] = 0;
         for (int i = 0; i < 4; i++) {
             size_t l = strlen(b);
-            snprintf(b + l, sizeof b - l, "%s%s %s", i ? "  \xC2\xB7  " : "", f[2 + i], atoi(f[2 + i]) == 1 ? w1[i] : wn[i]);
+            snprintf(b + l, sizeof b - l, "%s%s %s", i ? ",  " : "", f[2 + i], atoi(f[2 + i]) == 1 ? w1[i] : wn[i]);
         }
     }
     ui_label(s_ses, F.body, T->text, b);

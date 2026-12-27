@@ -1508,6 +1508,35 @@ pub fn place_pos(key: &str) -> Option<(String, String, [f64; 3])> {
     }
 }
 
+/// The place in a system with one of these names: its key and position. A station StarMap doesn't
+/// list by name is taken as its Lagrange point ("CRU-L4 Shallow Fields Station"), or as the moon or
+/// planet it's at (`near`, the closest first).
+pub fn place_named(system: &str, names: &[&str], near: &[&str]) -> Option<(String, [f64; 3])> {
+    let norm = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+    let data = DATA.lock().expect("starmap");
+    let at = VIEW.lock().expect("nav view").at;
+    let inside = |s: &str| system.is_empty() || s.eq_ignore_ascii_case(system);
+    let body = |f: &dyn Fn(&str) -> bool| data.containers.iter().find(|c| inside(&c.body.system) && f(&norm(&c.body.name))).map(|c| (Target::Body(c.id).key(), c.body.pos));
+    for n in names.iter().map(|n| norm(n)).filter(|n| n.len() > 2) {
+        if let Some(p) = data.pois.iter().find(|p| inside(&p.system) && norm(&p.name) == n) {
+            if let Some(c) = data.container(&p.planet) {
+                return Some((Target::Poi(p.id).key(), nc::to_system_m(&c.body, p.local_km, at)));
+            }
+        }
+        if let Some(b) = body(&|c| c == n) {
+            return Some(b);
+        }
+    }
+    // "arcl1", "hurl2": the Lagrange point's own code starts the station's name.
+    for n in names.iter().map(|n| norm(n)) {
+        let l = n.len() > 5 && n.as_bytes()[3] == b'l' && n.as_bytes()[4].is_ascii_digit();
+        if let Some(b) = l.then(|| body(&|c| c == &n[..5])).flatten() {
+            return Some(b);
+        }
+    }
+    near.iter().map(|n| norm(n)).filter(|n| !n.is_empty()).find_map(|n| body(&|c| c == n))
+}
+
 /// For the app: places and bodies matching the words, nearest first.
 pub fn search(q: &str, limit: usize) -> Vec<J> {
     let words: Vec<String> = q.split_whitespace().map(|w| w.to_lowercase()).filter(|w| !w.is_empty()).collect();

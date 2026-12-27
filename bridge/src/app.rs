@@ -1349,6 +1349,49 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             crate::overlay::renew(&data_dir());
             json_ok(&stream, &json!({"base": format!("http://127.0.0.1:{PORT}/overlay/"), "key": crate::overlay::key(&data_dir()), "kinds": crate::overlay::KINDS}))
         }
+        ("GET", "/api/trade") => {
+            let dir = data_dir();
+            let run = crate::tradeplan::run(&dir);
+            json_ok(&stream, &json!({
+                "market": crate::trade::market(|m| m.terminals.len()),
+                "here": crate::trade::here().map(|h| h.1),
+                "ship": crate::plan::last_ship(),
+                "ships": crate::tradeplan::ships(),
+                "wallet": crate::tradeplan::WALLET.load(std::sync::atomic::Ordering::Relaxed),
+                "run": run.as_ref().map(|r| json!({"run": r, "made": r.made()})),
+                "plan_stops": crate::plan::worked(&dir, &|_| None)["rows"].as_array().map_or(0, Vec::len),
+                "book": crate::tradelog::report(&dir),
+            }))
+        }
+        ("GET", "/api/trade/places") => json_ok(&stream, &crate::trade::market(|m| J::Array(m.terminals.iter().filter(|t| crate::trade::num(t, "is_available_live") > 0.0).map(|t| json!({"id": t["id"], "name": m.name_of(crate::trade::num(t, "id") as i64), "system": t["star_system_name"]})).collect())).unwrap_or(json!([]))),
+        ("POST", "/api/trade") => {
+            let dir = data_dir();
+            match body["do"].as_str() {
+                Some("find") => {
+                    let mut ask: crate::tradeplan::Ask = serde_json::from_value(body["ask"].clone()).unwrap_or_default();
+                    if body["here"].as_bool() == Some(true) {
+                        ask.from = crate::trade::here().map(|h| h.0);
+                    }
+                    let r = crate::tradeplan::find(&dir, &ask, body["ship"].as_str().unwrap_or(""));
+                    json_ok(&stream, &json!({"routes": r.map(|r| crate::tradeplan::shown(&r))}))
+                }
+                Some("start") => json_ok(&stream, &json!({"ok": crate::tradeplan::start_last(&dir, body["n"].as_u64().unwrap_or(0) as usize)})),
+                Some("done") => {
+                    crate::tradeplan::enough(&dir);
+                    json_ok(&stream, &json!({"ok": true}))
+                }
+                Some("stop") => {
+                    crate::tradeplan::stop(&dir);
+                    json_ok(&stream, &json!({"ok": true}))
+                }
+                _ => json_ok(&stream, &json!({"ok": false})),
+            }
+        }
+        ("GET", "/api/belts") => json_ok(&stream, &crate::belts::report()),
+        ("POST", "/api/belts") => {
+            crate::belts::CALL.store(body["call"].as_bool().unwrap_or(false), std::sync::atomic::Ordering::Relaxed);
+            json_ok(&stream, &crate::belts::report())
+        }
         ("GET", "/api/plan") => {
             let pos = |k: &str| crate::navigator::place_pos(k).map(|(_, sys, p)| (sys, p));
             json_ok(&stream, &crate::plan::worked(&data_dir(), &pos))

@@ -56,6 +56,11 @@ pub enum LogEvent {
     ContractKind { mission: String, contract: String, def: String, objective: String, at: Option<[f64; 3]> },
     /// You asked a shop to sell you something: shop, item class, price and quantity.
     ShopBuy { utc_ms: i64, shop: String, item: String, price: f64, quantity: u32 },
+    /// You bought or sold a commodity (see tradelog.rs); `pieces`: how many boxes, when the line
+    /// counts those and not SCU.
+    Commodity { utc_ms: i64, pieces: u32, deal: Box<crate::tradelog::Deal> },
+    /// The game turned a commodity trade down.
+    CommodityRefused { utc_ms: i64, sell: bool },
     /// A shop's answer: success or not, and buying or selling.
     ShopResult { utc_ms: i64, shop: String, ok: bool, kind: String },
     /// The location whose inventory you can reach changed: its number.
@@ -351,6 +356,11 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
             at,
         });
     }
+    if line.contains("ommodity") {
+        if let Some(e) = crate::tradelog::parse(line, utc_ms()) {
+            return Some(e);
+        }
+    }
     if line.contains("SShopBuyRequest") {
         return Some(LogEvent::ShopBuy {
             utc_ms: utc_ms(),
@@ -439,6 +449,8 @@ pub fn utc_of(e: &LogEvent) -> Option<i64> {
         | LogEvent::Objective { utc_ms, .. }
         | LogEvent::ShopBuy { utc_ms, .. }
         | LogEvent::ShopResult { utc_ms, .. }
+        | LogEvent::Commodity { utc_ms, .. }
+        | LogEvent::CommodityRefused { utc_ms, .. }
         | LogEvent::Claim { utc_ms, .. }
         | LogEvent::InvHere { utc_ms, .. }
         | LogEvent::InvName { utc_ms, .. }

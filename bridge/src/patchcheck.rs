@@ -63,7 +63,7 @@ fn kind_of(e: &LogEvent) -> Option<&'static str> {
         LogEvent::MissionEnd { .. } => "mission_end",
         LogEvent::VehicleDestroyed { .. } => "vehicle_destroyed",
         LogEvent::QtArrived { .. } => "qt_arrived",
-        LogEvent::ShopBuy { .. } | LogEvent::ShopResult { .. } => "shop",
+        LogEvent::ShopBuy { .. } | LogEvent::ShopResult { .. } | LogEvent::Commodity { .. } | LogEvent::CommodityRefused { .. } => "shop",
         _ => return None,
     })
 }

@@ -36,7 +36,7 @@ static struct {
     lv_obj_t *v_bars[4], *v_hr, *v_temp, *v_intox, *v_ext, *v_rad, *v_press, *v_grav, *v_breath, *v_arm, *v_cs;
     lv_obj_t *n_sys, *n_body, *n_place, *n_juris, *n_arm, *n_cs, *n_uec, *c_title, *c_giver, *c_obj, *c_prog, *c_time, *c_none;
     lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_steer, *g_st_title, *g_planet, *g_surf, *g_lat, *g_lon, *g_alt, *g_ltime, *g_sun,
-        *g_route, *g_src, *g_cs, *g_compass, *g_pic, *g_loc, *g_dst, *g_credit, *g_card, *g_zone, *g_fit, *g_arrive, *g_here, *g_layer, *g_pois, *g_rd;
+        *g_route, *g_src, *g_cs, *g_compass, *g_pic, *g_loc, *g_dst, *g_credit, *g_card, *g_zone, *g_fit, *g_arrive, *g_belt, *g_here, *g_layer, *g_pois, *g_rd;
     lv_obj_t *pk, *g_stat, *g_stat_p, *pk_list, *pk_title, *pk_cats[12], *pk_rows[8], *pk_name[8], *pk_dist[8], *pk_fav, *pk_layer, *pk_pois;
     lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off, *p_region, *p_up, *p_cig;
     lv_obj_t *v_body, *v_inj, *qt_spare;
@@ -3583,6 +3583,10 @@ static void build_nav(void) {
     W.g_arrive = ui_label(lp, g_compact ? &lv_font_montserrat_12 : F.small, T->text, "");
     lv_label_set_long_mode(W.g_arrive, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(W.g_arrive, LV_PCT(100));
+    W.g_belt = ui_label(lp, F.small, T->caution, "");
+    lv_label_set_long_mode(W.g_belt, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(W.g_belt, LV_PCT(100));
+    lv_obj_move_to_index(W.g_belt, 0);   // it won't wait: first, so it's never cut off
     W.g_card = ui_label(lp, g_compact ? &lv_font_montserrat_12 : F.small, T->text, "");
     lv_label_set_long_mode(W.g_card, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(W.g_card, LV_PCT(100));
@@ -3781,6 +3785,15 @@ static void update_nav(void) {
         show(W.g_fit, has_fit);
         ui_set_text(W.g_arrive, arr ? arr : "");
         show(W.g_arrive, arr && *arr);
+        // The asteroid belt on this jump: "Aaron Halo|Drop out at 9.94 Gm left|metres".
+        const char *belt = vmfd_get_s(VF_NAV_BELT), *bar = belt ? strchr(belt, '|') : NULL;
+        char bl[80] = "";
+        if (bar) {
+            const char *end = strchr(bar + 1, '|');
+            snprintf(bl, sizeof bl, "%.*s: %.*s", (int)(bar - belt), belt, end ? (int)(end - bar - 1) : (int)strlen(bar + 1), bar + 1);
+        }
+        ui_set_text(W.g_belt, bl);
+        show(W.g_belt, bl[0] != 0);
         char c[400] = "";
         size_t o = 0;
         uint16_t lines_big[] = {VF_NAV_DEST_KIND, VF_NAV_STEP, VF_NAV_DEST_INFO1, VF_NAV_DEST_INFO2, VF_NAV_DEST_ENV, VF_NAV_DEST_SUN};

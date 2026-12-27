@@ -537,6 +537,20 @@ pub mod id {
     pub const TRADE12: u16 = 0x1016;
     /// Commodity here (more rows)
     pub const TRADE13: u16 = 0x1017;
+    /// The trade run you're on: "stop|of|aUEC made so far|1 when it's over|place"; absent: none
+    pub const RUN_STOP: u16 = 0x1018;
+    /// What to do at this stop: "S or B|commodity|SCU|done|boxes", e.g. "B|Gold|96|32|3x32"
+    pub const RUN_DO0: u16 = 0x1019;
+    /// See run_do0
+    pub const RUN_DO1: u16 = 0x101A;
+    /// See run_do0
+    pub const RUN_DO2: u16 = 0x101B;
+    /// See run_do0
+    pub const RUN_DO3: u16 = 0x101C;
+    /// See run_do0
+    pub const RUN_DO4: u16 = 0x101D;
+    /// See run_do0
+    pub const RUN_DO5: u16 = 0x101E;
     /// 0 off, 1 recording, 2 playing back, 3 paused
     pub const REC_STATE: u16 = 0x1100;
     /// Playback position s (while recording: length so far)
@@ -841,6 +855,8 @@ pub mod id {
     pub const NAV_FIT: u16 = 0x162D;
     /// Whose place it is and what you can do there: "UEE, armistice. Refuel, repair, clinic"
     pub const NAV_ARRIVE: u16 = 0x162E;
+    /// The asteroid belt your jump crosses, while you've asked to be told: "name|what to do|metres left when to drop out"
+    pub const NAV_BELT: u16 = 0x162F;
     /// Newest message: kind letter, age, '|', text: "A3m|Hangar ready". Kinds: A hangar/ATC, P party, F friend, C contract giver, L law, M medical
     pub const COMMS_1: u16 = 0x1630;
     /// The message before it (same form)
@@ -1570,6 +1586,13 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1015, "trade11", Ty::Str),
     (0x1016, "trade12", Ty::Str),
     (0x1017, "trade13", Ty::Str),
+    (0x1018, "run_stop", Ty::Str),
+    (0x1019, "run_do0", Ty::Str),
+    (0x101A, "run_do1", Ty::Str),
+    (0x101B, "run_do2", Ty::Str),
+    (0x101C, "run_do3", Ty::Str),
+    (0x101D, "run_do4", Ty::Str),
+    (0x101E, "run_do5", Ty::Str),
     (0x1100, "rec_state", Ty::U8),
     (0x1101, "rec_pos_s", Ty::F32),
     (0x1102, "rec_len_s", Ty::F32),
@@ -1722,6 +1745,7 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x162C, "nav_station", Ty::Str),
     (0x162D, "nav_fit", Ty::Str),
     (0x162E, "nav_arrive", Ty::Str),
+    (0x162F, "nav_belt", Ty::Str),
     (0x1630, "comms_1", Ty::Str),
     (0x1631, "comms_2", Ty::Str),
     (0x1632, "comms_3", Ty::Str),

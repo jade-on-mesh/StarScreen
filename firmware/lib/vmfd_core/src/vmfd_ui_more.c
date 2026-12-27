@@ -307,7 +307,7 @@ static struct {
     lv_obj_t *m_needs, *m_brief_h, *m_brief, *m_en_h, *m_en[3], *m_opens;
     lv_obj_t *op, *cpw, *r_box, *r_where, *r_head[4], *r_list[4], *r_none, *r_lhead, *r_loot;   // the resources, big
     // trade
-    lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[14][5], *tr_routes[6][3], *tr_body, *tr_rh, *tr_hh, *tr_chain;
+    lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[14][5], *tr_routes[6][3], *tr_body, *tr_rh, *tr_hh, *tr_chain, *tr_run, *tr_run_t, *tr_run_do;
     // wing
     lv_obj_t *w_msg, *w_state, *w_cards[6], *w_handle[6], *w_seen[6], *w_ship[6], *w_place[6], *w_bars[6], *w_hull[6], *w_shd[6],
         *w_bell[6], *w_pingall, *w_note;
@@ -687,7 +687,7 @@ static void update_cmbt(void) {
             for (char *q = ship; *q; q++) if (*q == '_') *q = ' ';
         }
         char nm[80];
-        if (n && *ship && !strstr(n, ship)) snprintf(nm, sizeof nm, "%s · %s", n, ship);
+        if (n && *ship && !strstr(n, ship)) snprintf(nm, sizeof nm, "%s, %s", n, ship);
         else snprintf(nm, sizeof nm, "%s", n ? n : (*ship ? ship : "--"));
         ui_set_text(M.t_name, ui_up(nm));
         const char *mk = vmfd_get_s(VF_TGT_MAKER_CODE);
@@ -1182,6 +1182,8 @@ static lv_obj_t *grid_row(lv_obj_t *parent, int ncols, const int *pct, lv_obj_t 
     return r;
 }
 
+static void wing_op_cb(lv_event_t *e);
+
 static void build_trade(void) {
     int gap = UI_PAD;
     lv_obj_t *col = ui_box(s_content);
@@ -1204,6 +1206,26 @@ static void build_trade(void) {
 #endif
     cmd_btn(head, LV_SYMBOL_REFRESH, refresh_cb, NULL, g_compact ? 34 : 44, g_compact ? 26 : 32);
     M.tr_msg = wrap_label(col, F.body, T->dim, "");
+
+    // The trade run you're on: the stop, what to sell and buy there, and your two answers.
+    M.tr_run = ui_box(col);
+    lv_obj_set_size(M.tr_run, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(M.tr_run, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(M.tr_run, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(M.tr_run, 6, 0);
+    {
+        lv_obj_t *tx = ui_box(M.tr_run);
+        lv_obj_set_height(tx, LV_SIZE_CONTENT);
+        lv_obj_set_width(tx, 1);
+        lv_obj_set_flex_grow(tx, 1);
+        lv_obj_set_flex_flow(tx, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_style_pad_row(tx, 1, 0);
+        M.tr_run_t = line_label(tx, F.body, T->accent, "");
+        M.tr_run_do = wrap_label(tx, F.small, T->text, "");
+        cmd_btn(M.tr_run, g_compact ? "Next" : "Done here", wing_op_cb, (void *)"starscreen_run_done", g_compact ? 54 : 96, g_compact ? 26 : 34);
+        cmd_btn(M.tr_run, "Stop", wing_op_cb, (void *)"starscreen_run_stop", g_compact ? 46 : 64, g_compact ? 26 : 34);
+    }
+    lv_obj_add_flag(M.tr_run, LV_OBJ_FLAG_HIDDEN);
 
     M.tr_body = ui_box(col);
     lv_obj_set_width(M.tr_body, LV_PCT(100));
@@ -1256,7 +1278,38 @@ static void build_trade(void) {
     }
 }
 
+// The trade run: "stop|of|made|over|place", and up to six things to do, "S or B|name|SCU|done|boxes".
+static void update_run(void) {
+    char f[FMAX][FLEN], b[400], m[24];
+    int k = split(vmfd_get_s(VF_RUN_STOP), f);
+    show(M.tr_run, k >= 5);
+    if (k < 5) return;
+    long made = atol(f[2]);
+    price(m, sizeof m, f[2][0] == '-' ? f[2] + 1 : f[2]);
+    bool over = f[3][0] == '1';
+    char won[40] = "";
+    if (made) snprintf(won, sizeof won, ", %s%s aUEC", made < 0 ? "-" : "+", m);
+    if (over) snprintf(b, sizeof b, "Trade run done%s", won);
+    else snprintf(b, sizeof b, "Stop %s of %s: %s%s", f[0], f[1], f[4], won);
+    ui_set_text(M.tr_run_t, b);
+    size_t l = 0;
+    b[0] = 0;
+    for (int i = 0; i < 6 && l < sizeof b - 80; i++) {
+        if (split(vmfd_get_s((uint16_t)(VF_RUN_DO0 + i)), f) < 4) continue;
+        long want = atol(f[2]), got = atol(f[3]);
+        bool done = got >= want;
+        l += snprintf(b + l, sizeof b - l, "%s%s%s ", l ? "\n" : "", done ? LV_SYMBOL_OK " " : "", f[0][0] == 'S' ? "Sell" : "Buy");
+        if (!done && got > 0) l += snprintf(b + l, sizeof b - l, "%ld of %ld %s", got, want, f[1]);
+        else l += snprintf(b + l, sizeof b - l, "%ld %s", done ? got : want, f[1]);
+        // The boxes to ask for, while there's something left to buy.
+        if (!done && f[0][0] == 'B' && f[4][0]) l += snprintf(b + l, sizeof b - l, " (%s)", f[4]);
+    }
+    ui_set_text(M.tr_run_do, b);
+    show(M.tr_run_do, b[0] != 0);
+}
+
 static void update_trade(void) {
+    update_run();
     int st = vmfd_i(VF_TRADE_STATE, 0);
     const char *msg = NULL;
     switch (st) {
@@ -1274,10 +1327,10 @@ static void update_trade(void) {
     char b[176];
     int scu = vmfd_i(VF_CARGO_SCU, -1);
     {
-        // Whose hold: "Hull A · 64 SCU", "(last ship)" on foot.
+        // Whose hold: "Hull A, 64 SCU", "(last ship)" on foot.
         char hs[FMAX][FLEN];
         int hn = split(vmfd_get_s(VF_TRD_HOLD_SHIP), hs);
-        if (scu > 0 && hn >= 2) snprintf(b, sizeof b, "%s %s %d SCU%s", hs[0], "\xC2\xB7", scu, atoi(hs[1]) ? " (last ship)" : "");
+        if (scu > 0 && hn >= 2) snprintf(b, sizeof b, "%s, %d SCU%s", hs[0], scu, atoi(hs[1]) ? " (last ship)" : "");
         else if (scu > 0) snprintf(b, sizeof b, "%d SCU", scu);
         else snprintf(b, sizeof b, "No hold known");
     }
@@ -1346,7 +1399,7 @@ static void update_trade(void) {
             price(mg, sizeof mg, d[5]);
             if (atol(d[0]) <= 0) snprintf(why, sizeof why, "Costs more than you have");
             else if (g_compact) snprintf(why, sizeof why, "%s SCU, %s", d[0], lim);
-            else snprintf(why, sizeof why, "%s SCU, %s \xC2\xB7 costs %s \xC2\xB7 +%s/SCU", d[0], lim, cost, mg);
+            else snprintf(why, sizeof why, "%s SCU, %s, costs %s, +%s/SCU", d[0], lim, cost, mg);
         }
         snprintf(run, sizeof run, "%s\n" LV_SYMBOL_RIGHT " %s, %s min\n%s", f[1], to ? to + 4 : f[0], f[3], why);
         ui_set_text(M.tr_routes[i][0], run);
