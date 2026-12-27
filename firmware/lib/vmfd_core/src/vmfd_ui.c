@@ -6190,7 +6190,7 @@ static void build_mfd_std(lv_obj_t *scr) {
     lv_obj_set_style_radius(s_std_band, T->radius, 0);
     if (argo || banu) {
         // Argo and Banu: no band, just a thin rule with the title sitting on it, between two
-        // small outlined arrow boxes (Banu's right one in yellow).
+        // small outlined arrow boxes, alike.
         lv_obj_set_style_bg_opa(s_std_band, LV_OPA_TRANSP, 0);
         lv_obj_t *rule = ui_box(s_std_band);
         lv_obj_set_size(rule, bw, banu ? 1 : 2);
@@ -6206,7 +6206,7 @@ static void build_mfd_std(lv_obj_t *scr) {
             lv_obj_set_style_bg_opa(ends[i], LV_OPA_TRANSP, 0);
             lv_obj_set_style_radius(ends[i], argo ? 3 : 0, 0);
             lv_obj_set_style_border_width(ends[i], banu ? 1 : 2, 0);
-            uint32_t ec = banu && i == 1 ? T->ok : T->accent;
+            uint32_t ec = T->accent;
             lv_obj_set_style_border_color(ends[i], C(ec), 0);
             lv_obj_t *ch = lv_obj_get_child(ends[i], 0);
             if (ch) ui_set_color(ch, ec);
@@ -6260,8 +6260,8 @@ static void build_mfd_std(lv_obj_t *scr) {
         }
         lv_obj_set_x(next, pad * 2 + body_w - pad * 2 - chev_w * 3 / 4);
     } else if (rsiz) {
-        // A solid lavender band with dark italic title, a small back box and a pale pink
-        // forward box, as on the Zeus.
+        // A solid lavender band with dark italic title, a small dark box either side, alike (the
+        // Zeus's own forward box is pale pink: on a panel it looked held down).
         lv_obj_set_style_bg_color(s_std_band, C(0xA8A6E8), 0);
         lv_obj_set_style_bg_opa(s_std_band, LV_OPA_COVER, 0);
         lv_obj_set_style_border_width(s_std_band, 0, 0);
@@ -6273,17 +6273,17 @@ static void build_mfd_std(lv_obj_t *scr) {
         for (int i = 0; i < 2; i++) {
             lv_obj_set_size(ends[i], chev_w * 3 / 4, bh2);
             lv_obj_set_y(ends[i], fy + (fh - bh2) / 2);
-            lv_obj_set_style_bg_color(ends[i], C(i ? 0xE6C8F0 : 0x2A3240), 0);
+            lv_obj_set_style_bg_color(ends[i], C(0x2A3240), 0);
             lv_obj_set_style_bg_opa(ends[i], LV_OPA_COVER, 0);
             lv_obj_set_style_radius(ends[i], 2, 0);
             lv_obj_set_style_border_width(ends[i], 0, 0);
             lv_obj_t *ch = lv_obj_get_child(ends[i], 0);
-            if (ch) ui_set_color(ch, i ? 0x3A2850 : 0xD8DEEA);
+            if (ch) ui_set_color(ch, 0xD8DEEA);
         }
         lv_obj_set_x(next, pad * 2 + body_w - pad * 2 - chev_w * 3 / 4);
     } else if (rsi) {
-        // A thin dark band with the title in white, between slanted chevron boxes, the forward
-        // one outlined in orange.
+        // A thin dark band with the title in white, between slanted chevron boxes
+        // outlined in orange, alike.
         lv_obj_set_style_bg_color(s_std_band, C(0x2A3036), 0);
         lv_obj_set_style_bg_opa(s_std_band, LV_OPA_COVER, 0);
         lv_obj_set_style_border_side(s_std_band, LV_BORDER_SIDE_TOP, 0);
@@ -6300,13 +6300,13 @@ static void build_mfd_std(lv_obj_t *scr) {
             lv_obj_set_style_bg_color(ends[i], C(0x343A40), 0);
             lv_obj_set_style_bg_opa(ends[i], LV_OPA_COVER, 0);
             lv_obj_set_style_radius(ends[i], 2, 0);
-            lv_obj_set_style_border_width(ends[i], i ? 1 : 0, 0);
+            lv_obj_set_style_border_width(ends[i], 1, 0);
             lv_obj_set_style_border_color(ends[i], C(0xF29A3A), 0);
             lv_obj_t *ch = lv_obj_get_child(ends[i], 0);
             if (ch) {
                 ui_set_text(ch, i ? LV_SYMBOL_RIGHT LV_SYMBOL_RIGHT : LV_SYMBOL_LEFT LV_SYMBOL_LEFT);
                 lv_obj_set_style_text_letter_space(ch, -4, 0);
-                ui_set_color(ch, i ? 0xF29A3A : 0xC8CED4);
+                ui_set_color(ch, 0xF29A3A);
             }
         }
     } else if (mirai) {
