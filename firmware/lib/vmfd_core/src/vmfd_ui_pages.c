@@ -1914,17 +1914,22 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
     const uint16_t *px = pt.px;
     // The figure's reach (once per body): fit its height and its arms' span, whichever is tighter.
     static uint32_t ext_gen = UINT32_MAX;
-    static float zlo, zhi, xr;
+    static float zlo, zhi, xr, hx, hy;   // hx, hy: the middle of the hair, when there is any
     if (ext_gen != pt.gen) {
         ext_gen = pt.gen;
-        zlo = 1e9f; zhi = -1e9f; xr = 1;
+        zlo = 1e9f; zhi = -1e9f; xr = 1; hx = hy = 0;
+        int hairs = 0;
         for (int i = 0; i < n; i++) {
             float x = (int16_t)px[i], y = (int16_t)px[n + i], z = (int16_t)px[2 * n + i];
-            float r = sqrtf(x * x + y * y);
+            // It only turns 0.6 rad either way: what sticks out behind (a backpack) never comes all the way round.
+            float ax = fabsf(x), ay = fabsf(y);
+            float r = ay < ax * 0.684f ? sqrtf(x * x + y * y) : ax * 0.825f + ay * 0.565f;
             if (r > xr) xr = r;
             if (z < zlo) zlo = z;
             if (z > zhi) zhi = z;
+            if (px[5 * n + i] & 0x100) { hx += x; hy += y; hairs++; }
         }
+        if (hairs) { hx /= (float)hairs; hy /= (float)hairs; }
     }
     float k = fminf((h - 6) / fmaxf(zhi - zlo, 1), (w - 6) / (2 * xr));
     float zmid = (zhi + zlo) / 2;
@@ -1945,6 +1950,9 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
         float near = 0.55f + 0.45f * (1 - (D * (1 / 64.0f) + 127) / 254);   // -y is towards you
         // Dimmer per point than before: with this many the surface would saturate and lose its depth.
         uint32_t add = (uint32_t)(px[4 * n + i] * near * near * dens) / (uint32_t)(dot > 1 ? dot : 1);
+        // Hair: what's behind the head is faint, so the face shows with the hair round it.
+        if (px[5 * n + i] & 0x100) add = -(x - hx) * sy + (y - hy) * cy > 0 ? add / 4 : add * 5 / 4;
+        if (px[5 * n + i] & 0x200) add /= 5;   // the backpack, seen past your sides, not through your chest
         int part = (px[5 * n + i] & 0xFF) % 7;
         uint8_t sv = (uint8_t)sev[part];
         if (part) {

@@ -212,7 +212,17 @@ pub fn mesh(file: &[u8]) -> Result<IvoMesh> {
     need(file, io + ni * ies)?;
     need(file, vo + nv * ves)?;
     let c = [(mn[0] + mx[0]) / 2.0, (mn[1] + mx[1]) / 2.0, (mn[2] + mx[2]) / 2.0];
-    let h = [(mx[0] - mn[0]) / 2.0, (mx[1] - mn[1]) / 2.0, (mx[2] - mn[2]) / 2.0];
+    let mut h = [(mx[0] - mn[0]) / 2.0, (mx[1] - mn[1]) / 2.0, (mx[2] - mn[2]) / 2.0];
+    // Under a metre from the middle, an axis isn't scaled: its numbers are metres as they are (a
+    // backpack's, a landing gear's). Told by how far they reach: to the box, or all the way to 1.
+    for k in 0..3 {
+        if h[k] < 1.0 {
+            let far = (0..nv).map(|i| i16_at(file, vo + i * ves + k * 2).unsigned_abs()).max().unwrap_or(0) as f32 / 32767.0;
+            if (far - h[k]).abs() < (far - 1.0).abs() {
+                h[k] = 1.0;
+            }
+        }
+    }
     let pos: Vec<V3> = (0..nv)
         .map(|i| {
             let b = vo + i * ves;
@@ -246,7 +256,7 @@ pub fn mesh(file: &[u8]) -> Result<IvoMesh> {
 const ST_SKIN_POS: u32 = 0x9132_9AE9;
 
 /// A character's mesh (.skinm: a body, a head, an armour piece) in model space: z up, the front
-/// facing −y, standing in the A-pose.
+/// facing +y, standing in the A-pose.
 pub fn skin_mesh(file: &[u8]) -> Result<(Vec<V3>, Vec<[u32; 3]>)> {
     let ch = ivo_chunks(file)?;
     let o = *ch.get(&CH_MESH).ok_or_else(|| anyhow!("no mesh"))?;

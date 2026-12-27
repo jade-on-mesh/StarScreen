@@ -105,6 +105,8 @@ impl Worn {
                 let worn = port == "Body_ItemPort"
                     || port == "Head_ItemPort"
                     || port == "Hat_ItemPort"
+                    || port == "Hair_ItemPort"
+                    || port == "Beard_ItemPort"
                     || port.eq_ignore_ascii_case("backpack")
                     || port.starts_with("Armor_")
                     || port.starts_with("Clothing_");
@@ -232,6 +234,28 @@ fn lower_arms(pos: &mut [[f32; 3]], cx: f32, z0: f32, h: f32) {
 
 pub const BODY_SURFACE: usize = 18000;
 pub const BODY_FOLDS: usize = 4000;
+/// Of those, what hair (and a beard) gets when there is any. It's made of thousands of strands,
+/// more triangles than the rest of the body together: by area it would take the clothes' points.
+const HAIR_SURFACE: usize = 3000;
+/// Marks a point as hair, above its part: the panels draw the hair behind the face fainter.
+const HAIR: u16 = 0x100;
+/// Marks a point as the backpack's: fainter too, being behind you.
+const PACK: u16 = 0x200;
+/// Its triangles' part while the points are made: no part of the body.
+const PACK_PART: u8 = 16;
+
+fn mark_pack(parts: &mut [u16]) {
+    for p in parts.iter_mut().filter(|p| **p == u16::from(PACK_PART)) {
+        *p = PACK;
+    }
+}
+
+/// Hair or a beard, by where the game keeps their models.
+fn is_hair(path: &str) -> bool {
+    let p = path.to_lowercase();
+    let name = p.rsplit('/').next().unwrap_or("").to_owned();
+    p.contains("/hair") || p.contains("/facialhair/") || name.contains("hair")
+}
 
 /// Builds the body's points from the worn models (`paths`: .skin paths as the game writes them).
 pub fn build(files: &crate::rig::Files, paths: &[String], rev: i32) -> anyhow::Result<PlanetTex> {
@@ -239,6 +263,7 @@ pub fn build(files: &crate::rig::Files, paths: &[String], rev: i32) -> anyhow::R
     let mut tri: Vec<[u32; 3]> = Vec::new();
     // Rigid pieces (a backpack: .cga), hung on a bone in the game; placed on the back below.
     let mut rigid: Vec<(Vec<[f32; 3]>, Vec<[u32; 3]>)> = Vec::new();
+    let mut hair: Vec<[u32; 3]> = Vec::new();
     for p in paths {
         let file = format!("{p}m");
         let lp = p.to_lowercase();
@@ -259,13 +284,31 @@ pub fn build(files: &crate::rig::Files, paths: &[String], rev: i32) -> anyhow::R
             Ok((v, t)) => {
                 let base = pos.len() as u32;
                 pos.extend(v);
-                tri.extend(t.into_iter().map(|t| t.map(|i| i + base)));
+                let to = if is_hair(p) { &mut hair } else { &mut tri };
+                to.extend(t.into_iter().map(|t| t.map(|i| i + base)));
             }
             Err(e) => tracing::debug!("body: {file}: {e:#}"),
         }
     }
     if tri.is_empty() {
         anyhow::bail!("none of the body's models could be read");
+    }
+    let (px, n) = points(pos, tri, rigid, hair, rev);
+    Ok(PlanetTex { kind: 5, rev, w: n as u16, h: 6, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: Arc::new(px) })
+}
+
+type Rigid = (Vec<[f32; 3]>, Vec<[u32; 3]>);
+
+/// The points of the pieces put together: (rows of x, y, z, facing, light, part; how many).
+fn points(mut pos: Vec<[f32; 3]>, mut tri: Vec<[u32; 3]>, mut rigid: Vec<Rigid>, hair: Vec<[u32; 3]>, rev: i32) -> (Vec<u16>, usize) {
+    // The game's characters face +y, their right hand towards +x. The panels look from −y: turned
+    // round, they face you, their left on your right.
+    for v in &mut pos {
+        (v[0], v[1]) = (-v[0], -v[1]);
+    }
+    // A backpack lies on its back in its own frame: the side against you at z 0, its top towards +y.
+    for v in rigid.iter_mut().flat_map(|r| r.0.iter_mut()) {
+        *v = [-v[0], v[2], v[1]];
     }
     let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
     for v in &pos {
@@ -276,7 +319,8 @@ pub fn build(files: &crate::rig::Files, paths: &[String], rev: i32) -> anyhow::R
     }
     let h = (hi[2] - lo[2]).max(0.1);
     // A backpack against the back (the body faces −y, so its back is towards +y): centred across,
-    // its top at the shoulder blades, its front touching the furthest-back point of the torso.
+    // its top at the shoulders, its flat side on the furthest-back point of the torso.
+    let worn = tri.len();
     for (rp, rt) in rigid {
         let (mut rlo, mut rhi) = ([f32::MAX; 3], [f32::MIN; 3]);
         for v in &rp {
@@ -296,7 +340,7 @@ pub fn build(files: &crate::rig::Files, paths: &[String], rev: i32) -> anyhow::R
             .fold(f32::MIN, f32::max);
         let back = if back > f32::MIN { back } else { (lo[1] + hi[1]) / 2.0 };
         let cx = (lo[0] + hi[0]) / 2.0;
-        let off = [cx - (rlo[0] + rhi[0]) / 2.0, back - rlo[1], lo[2] + 0.80 * h - rhi[2]];
+        let off = [cx - (rlo[0] + rhi[0]) / 2.0, back, lo[2] + 0.82 * h - rhi[2]];
 
         let base = pos.len() as u32;
         pos.extend(rp.iter().map(|v| [v[0] + off[0], v[1] + off[1], v[2] + off[2]]));
@@ -306,7 +350,11 @@ pub fn build(files: &crate::rig::Files, paths: &[String], rev: i32) -> anyhow::R
     let k = 254.0 / h;
     let tagged: Vec<([u32; 3], u8)> = tri
         .iter()
-        .map(|t| {
+        .enumerate()
+        .map(|(k, t)| {
+            if k >= worn {
+                return (*t, PACK_PART);
+            }
             let c = t.iter().fold([0.0f32; 3], |a, &i| [a[0] + pos[i as usize][0] / 3.0, a[1] + pos[i as usize][1] / 3.0, a[2] + pos[i as usize][2] / 3.0]);
             (*t, region(c[0] - centre[0], c[2], lo[2], h))
         })
@@ -315,8 +363,29 @@ pub fn build(files: &crate::rig::Files, paths: &[String], rev: i32) -> anyhow::R
     // tagged above, in that pose).
     lower_arms(&mut pos, centre[0], lo[2], h);
     let upos: Vec<[f32; 3]> = pos.iter().map(|v| [0, 1, 2].map(|i| (v[i] - centre[i]) * k)).collect();
-    let (px, n, _) = crate::holo::points_in(upos, &[], tagged, rev, BODY_SURFACE, BODY_FOLDS, true, 0);
-    Ok(PlanetTex { kind: 5, rev, w: n as u16, h: 6, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: Arc::new(px) })
+    if hair.is_empty() {
+        let (mut px, n, _) = crate::holo::points_in(upos, &[], tagged, rev, BODY_SURFACE, BODY_FOLDS, true, 0);
+        mark_pack(&mut px[5 * n..]);
+        return (px, n);
+    }
+    let strands = hair.into_iter().map(|t| (t, 1u8)).collect();
+    let (mut a, na, _) = crate::holo::points_in(upos.clone(), &[], tagged, rev, BODY_SURFACE - HAIR_SURFACE, BODY_FOLDS, true, 0);
+    mark_pack(&mut a[5 * na..]);
+    // (Spread over the strands, not along their edges: those come out as blots.)
+    let (mut b, nb, _) = crate::holo::points_in(upos, &[], strands, rev, HAIR_SURFACE, 0, true, 0);
+    for p in &mut b[5 * nb..6 * nb] {
+        *p |= HAIR;
+    }
+    // Strands lie in each other's shade, which leaves long hair fainter than the skin under it.
+    for p in &mut b[4 * nb..5 * nb] {
+        *p = 100 + (*p & 0xFF) / 2;
+    }
+    let mut px = Vec::with_capacity(a.len() + b.len());
+    for row in 0..6 {
+        px.extend_from_slice(&a[row * na..(row + 1) * na]);
+        px.extend_from_slice(&b[row * nb..(row + 1) * nb]);
+    }
+    (px, na + nb)
 }
 
 /// The bridge's body: what's worn, the character's sex, and the points once built (on a thread of
@@ -346,10 +415,15 @@ impl Body {
         let order = [
             "Body_ItemPort", "Head_ItemPort", "Armor_Undersuit", "Clothing_Legs", "Clothing_Feet", "Clothing_Torso_0",
             "Clothing_Torso_1", "Clothing_Hands", "Armor_Legs", "Armor_Torso", "Armor_Arms", "Armor_Helmet", "Hat_ItemPort",
-            "Armor_Backpack", "backpack",
+            "Armor_Backpack", "backpack", "Beard_ItemPort", "Hair_ItemPort",
         ];
+        // A helmet covers the hair and beard, as it does in the game.
+        let helmet = self.worn.ports.contains_key("Armor_Helmet");
         let mut paths: Vec<String> = Vec::new();
         for port in order {
+            if helmet && matches!(port, "Hair_ItemPort" | "Beard_ItemPort") {
+                continue;
+            }
             if let Some(class) = self.worn.ports.get(port) {
                 if let Some((_, f, m)) = gd.wearables.get(class) {
                     let p = if sex == Sex::Female { f } else { m };
@@ -361,7 +435,7 @@ impl Body {
         }
         // Game.log doesn't list the head the character customiser gives you: the game's own head
         // for this sex, unless a helmet hides it.
-        let has_head = paths.iter().any(|p| p.to_lowercase().contains("/heads/") || p.to_lowercase().contains("_head"));
+        let has_head = paths.iter().any(|p| !is_hair(p) && (p.to_lowercase().contains("/heads/") || p.to_lowercase().contains("_head")));
         if !has_head && !self.worn.ports.contains_key("Armor_Helmet") {
             if let Some((_, f, m)) = gd.wearables.get("pu_protos_head") {
                 let p = if sex == Sex::Female { f } else { m };
@@ -400,6 +474,106 @@ fn default_body(sex: Sex) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Your hair from the log: on, gone under a helmet, and never mistaken for a head.
+    #[test]
+    fn hair_is_worn_and_told_from_a_head() {
+        let mut w = Worn::default();
+        let at = |port: &str, class: &str| LogEvent::Attached { actor: "Jade".into(), class: class.into(), id: 0, port: port.into() };
+        w.note_log(&at("Hair_ItemPort", "hair_65"), "Jade");
+        w.note_log(&at("Eyebrow_ItemPort", "brows_003"), "Jade");
+        assert_eq!(w.ports.get("Hair_ItemPort").map(String::as_str), Some("hair_65"));
+        assert_eq!(w.ports.len(), 1);
+        assert!(is_hair("Objects/Characters/Human/heads/shared/hair_v2/sc/female/f_hair_65.skin"));
+        assert!(is_hair("Objects/Characters/Human/heads/shared/facialhair/sc/male/m_facial_hair_019.skin"));
+        assert!(!is_hair("Objects/Characters/Human/heads/female/pu/protos_human_female_face_t1_pu/protos_human_female_face_t1_pu_head.skin"));
+    }
+
+    /// The hair's points come out of the same total, and the clothes keep nearly all of theirs.
+    #[test]
+    fn hair_keeps_to_its_share() {
+        // A box of a body, and hair of many small blades on top.
+        let (mut pos, mut tri, mut hair) = (Vec::new(), Vec::new(), Vec::new());
+        for z in 0..18 {
+            for k in 0..24 {
+                let a = k as f32 / 24.0 * std::f32::consts::TAU;
+                pos.push([0.15 * a.cos(), 0.1 * a.sin(), z as f32 / 10.0]);
+                if z > 0 {
+                    let (i, j) = (z * 24 + k, z * 24 + (k + 1) % 24);
+                    tri.extend([[i - 24, j - 24, j], [i - 24, j, i]]);
+                }
+            }
+        }
+        for k in 0..3000 {
+            let a = k as f32 * 2.4;
+            let b = pos.len() as u32;
+            let (x, y) = (0.12 * a.cos(), 0.12 * a.sin());
+            pos.extend([[x, y, 1.75], [x * 1.05, y * 1.05, 1.6], [x, y + 0.01, 1.6]]);
+            hair.push([b, b + 1, b + 2]);
+        }
+        let (px, n) = points(pos.clone(), tri.clone(), Vec::new(), hair, 1);
+        let (_, bare) = points(pos, tri, Vec::new(), Vec::new(), 1);
+        assert_eq!(px.len(), n * 6);
+        assert!(n <= BODY_SURFACE + BODY_FOLDS && bare <= BODY_SURFACE + BODY_FOLDS);
+        assert_eq!(px[5 * n..].iter().filter(|p| **p == 1 | HAIR).count(), HAIR_SURFACE);
+    }
+
+    /// Pictures from real models: HAIR_DIR=<folder of .bin meshes> cargo test -- --ignored hair_from
+    #[test]
+    #[ignore]
+    fn hair_from_real_models() {
+        let dir = std::env::var("HAIR_DIR").unwrap();
+        // A backpack as the game has it (<name>.cga and .cgam), if there's one here.
+        let pack = std::fs::read(format!("{dir}/pack.cga")).ok().zip(std::fs::read(format!("{dir}/pack.cgam")).ok()).map(|(a, m)| place_parts(&a, crate::scfiles::mesh(&m).unwrap()));
+        let read = |k: &str| {
+            let b = std::fs::read(format!("{dir}/{k}.bin")).unwrap();
+            let u = |o: usize| u32::from_le_bytes(b[o..o + 4].try_into().unwrap());
+            let (nv, nt) = (u(0) as usize, u(4) as usize);
+            let v: Vec<[f32; 3]> = (0..nv).map(|i| [0, 1, 2].map(|k| f32::from_bits(u(8 + i * 12 + k * 4)))).collect();
+            let t: Vec<[u32; 3]> = (0..nt).map(|i| [0, 1, 2].map(|k| u(8 + nv * 12 + i * 12 + k * 4))).collect();
+            (v, t)
+        };
+        if let Some((v, t)) = &pack {
+            assert!(v.iter().any(|p| p[1] > 0.3), "a backpack's true size");
+            let box_ = |f: fn(f32, f32) -> f32, z: f32| v.iter().fold([z; 3], |a, p| [0, 1, 2].map(|k| f(a[k], p[k])));
+            println!("pack: {} corners, {} triangles, {:?} to {:?}", v.len(), t.len(), box_(f32::min, 9.0), box_(f32::max, -9.0));
+        }
+        for h in ["", "hair_65", "hair_02", "hair_27", "pack"] {
+            let (mut pos, mut tri, mut hair) = (Vec::new(), Vec::new(), Vec::new());
+            for k in ["body_01_nomagicpocket", "pu_protos_head", h] {
+                if k.is_empty() || k == "pack" { continue }
+                let (v, t) = read(k);
+                let base = pos.len() as u32;
+                pos.extend(v);
+                if k == h { &mut hair } else { &mut tri }.extend(t.into_iter().map(|t| t.map(|i| i + base)));
+            }
+            let t0 = std::time::Instant::now();
+            let rigid = if h == "pack" { pack.clone().into_iter().collect() } else { Vec::new() };
+            let (px, n) = points(pos, tri, rigid, hair, 1);
+            println!("{h:8} {n} points in {:.1} s", t0.elapsed().as_secs_f32());
+            std::fs::write(format!("{dir}/out_{h}.pts"), px.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
+        }
+    }
+
+    /// The game's models face +y; on the panels they face you, their left hand on your right.
+    #[test]
+    fn the_body_faces_you() {
+        // A slab of a body with a nose at +y and one long arm on the character's right (+x).
+        let tetra = |c: [f32; 3], s: [f32; 3]| [[c[0] - s[0], c[1] - s[1], c[2] - s[2]], [c[0] + s[0], c[1] - s[1], c[2] - s[2]], [c[0], c[1] + s[1], c[2] - s[2]], [c[0], c[1], c[2] + s[2]]];
+        let (mut pos, mut tri) = (Vec::new(), Vec::new());
+        for (c, s) in [([0.0, 0.0, 0.9], [0.1, 0.08, 0.9]), ([0.0, 0.4, 1.7], [0.05, 0.1, 0.03]), ([0.45, 0.0, 1.2], [0.1, 0.03, 0.03]), ([-0.3, 0.0, 1.2], [0.05, 0.03, 0.03])] {
+            let b = pos.len() as u32;
+            pos.extend(tetra(c, s));
+            tri.extend([[b, b + 1, b + 2], [b, b + 1, b + 3], [b + 1, b + 2, b + 3], [b, b + 2, b + 3]]);
+        }
+        let (px, n) = points(pos, tri, Vec::new(), Vec::new(), 1);
+        let at = |row: usize, i: usize| px[row * n + i] as i16;
+        let some = |part: u16| (0..n).filter(|&i| px[5 * n + i] == part).collect::<Vec<_>>();
+        assert!(some(1).iter().any(|&i| at(1, i) < -1000) && !some(1).iter().any(|&i| at(1, i) > 1000), "the nose is towards you (-y)");
+        let (left, right) = (some(3), some(4));
+        assert!(!left.is_empty() && !right.is_empty());
+        assert!(left.iter().all(|&i| at(0, i) > 0) && right.iter().all(|&i| at(0, i) < 0), "the right arm is on your left");
+    }
 
     #[test]
     fn regions_follow_an_a_pose() {

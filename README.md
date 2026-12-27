@@ -93,6 +93,13 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## Coming next (on main, not in a release yet)
+
+- **Your character's hair on the body hologram**, and a beard, from the game's own files: the style you're wearing, under a helmet when you put one on.
+- **Fixed: the body hologram had its back to you.** It faces you now, and an injured left arm lights the left arm (they were swapped).
+- **Fixed: backpacks never showed on it.** They were read far too small and left out.
+- **Small ship parts at their true size.** Parts under two meters across (landing gear, struts, hatches) were drawn too small on holograms from the game's files. Each ship is read again the first time you fly it.
+
 ## New in 2.0.8
 
 - **Fixed: every page was empty in StarTrip's Centre layout** (since 2.0.3). The build now checks that no page comes up empty, in every theme and layout.
