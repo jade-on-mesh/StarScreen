@@ -96,6 +96,8 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 ## Coming next (on main, not in a release yet)
 
 - **NAV search says when your PC is behind.** With an updated panel or tablet but StarScreen 2.0.5 or older on the PC, search never answered; now it tells you to update StarScreen there.
+- **"Where can I buy a Nox?"** Your companion now knows where ships, bikes and ground vehicles are sold in the game and for how much, from [UEX](https://uexcorp.space). It only knew what shops sell off the shelf. Names are matched by how they sound, so "Knox" finds the Nox too.
+- **"Course set."** Your companion says so, in one of a dozen ways, when you set a course in the star map or pick a place on NAV.
 - **Fixed: your armour vanished from the body hologram when StarScreen restarted mid-game.** It now reads what you're already wearing from the game's log.
 - **The hazard stripe says why.** When it comes on outside a fight, a message names the reason ("Food 15% · Water 13%").
 - **Fixed: the right page arrow always looked lit** in the RSI Zeus theme (and stood out in RSI's and Banu's). Both arrows look the same now, in every theme.

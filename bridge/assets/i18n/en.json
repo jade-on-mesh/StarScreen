@@ -556,7 +556,7 @@
   "opt.mic_gain": "Microphone sensitivity",
   "opt.mic_gain.note": "Turn it up if the meter barely moves when you talk, down if it hears the room. Applies at once, to voice commands and the companion.",
   "cp.reacts": "Reacts to what happens",
-  "cp.reacts.note": "A word in character when you power up, jump, arrive, land, take off, score a kill, take a new contract or go down. The lines are fixed text, made once in your voice and kept on this PC: nothing from the game is sent.",
+  "cp.reacts.note": "A word in character when you power up, set a course, jump, arrive, land, take off, score a kill, take a new contract or go down. The lines are fixed text, made once in your voice and kept on this PC: nothing from the game is sent.",
   "cp.chat": "Talks when it's quiet",
   "cp.chat.note": "Now and then on a calm flight it says something about a record from the ship's archive (an event from the timeline or a Galactapedia article), or asks a question. At most twice until you talk. Only what \"Tell a cloud brain about my flying\" allows goes with them.",
   "cp.quiet": "Quiet while the radio plays",

@@ -303,6 +303,10 @@ fn picture(id: &str) -> Option<crate::planet::PlanetTex> {
 
 /// Looks the item up, puts it on the panels, and gives what to say.
 pub fn look_up(data_dir: &Path, what: &str, here_system: &str) -> Result<String> {
+    // A ship or a bike: sold by dealers, which this site doesn't list.
+    if let Some(say) = crate::shipfinder::look_up(what) {
+        return Ok(say);
+    }
     let items = index(data_dir);
     if items.is_empty() {
         return Err(anyhow!("the item finder can't be reached"));

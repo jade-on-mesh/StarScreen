@@ -52,6 +52,7 @@ mod passphrase;
 mod plan;
 mod paths;
 mod recorder;
+mod shipfinder;
 mod shipmodel;
 mod keybinds;
 mod life;
@@ -1065,6 +1066,8 @@ async fn main() -> Result<()> {
     let mut announcer = voice::Announcer::default();
     // The companion as crew: moments worth a word, and the ship's state for a model on this PC.
     let mut crew_watch = crew::Watch::default();
+    // A course was set, in the game's star map or on a panel, for a word from the companion.
+    let mut course_set = false;
     let mut brief_at = std::time::Instant::now();
     let (mut radio_on_since, mut radio_page_shown): (Option<std::time::Instant>, bool) = (None, false);
     let mut director = (!args.no_situation).then(situation::Director::new);
@@ -1230,6 +1233,7 @@ async fn main() -> Result<()> {
                 wire::PanelCmd::Mine(rs) => refinery.ask_rs(rs),
                 wire::PanelCmd::Timer { op, arg } => timers::from_panel(&paths::data_dir(), op, arg),
                 wire::PanelCmd::Nav { op, arg } => {
+                    course_set |= op == 2; // a place picked from the list
                     if let Some(c) = navigator::Cmd::from_panel(op, arg) {
                         nav.command(c);
                     }
@@ -1302,6 +1306,9 @@ async fn main() -> Result<()> {
                         }
                     }
                     body.worn.hear(&e);
+                    if matches!(e, gamelog::LogEvent::CourseSet { .. }) {
+                        course_set = true;
+                    }
                     objectives.note_log(&e);
                     if let Some(s) = &stash {
                         let got = s.lock().expect("inventory").note(&e);
@@ -1467,7 +1474,8 @@ async fn main() -> Result<()> {
                         }
                     }
                 }
-                if let Some(ev) = crew_watch.tick(&snap, now) {
+                let course = std::mem::take(&mut course_set).then(|| crew_watch.course_set(now)).flatten();
+                if let Some(ev) = crew_watch.tick(&snap, now).or(course) {
                     if let Some(c) = &companion {
                         if companion::STATUS.lock().expect("companion").state == 1 {
                             let _ = c.tx.send(companion::Req::React(ev));

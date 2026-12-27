@@ -25,6 +25,8 @@ pub enum Event {
     NewContract,
     /// Quantum fuel down to a sixth or less in a powered ship.
     FuelLow,
+    /// A course set: a quantum destination picked in the star map, or a place on NAV.
+    CourseSet,
 }
 
 impl Event {
@@ -39,6 +41,7 @@ impl Event {
             Event::Died => "died",
             Event::NewContract => "new_contract",
             Event::FuelLow => "fuel_low",
+            Event::CourseSet => "course_set",
         }
     }
     /// The same reaction again only after this long.
@@ -51,6 +54,7 @@ impl Event {
             Event::Died => 30,
             Event::NewContract => 60,
             Event::FuelLow => 1200,
+            Event::CourseSet => 12,
         })
     }
     pub fn lines(self) -> &'static [&'static str] {
@@ -141,6 +145,20 @@ impl Event {
                 "Quantum fuel is down near the bottom of the tank.",
                 "I'd find a refuel soon. The quantum tank won't take us far.",
             ],
+            Event::CourseSet => &[
+                "Course set.",
+                "Course laid in.",
+                "Course plotted.",
+                "Destination locked in.",
+                "Heading's in. Ready when you are.",
+                "Course set. Say the word.",
+                "Route's plotted.",
+                "We have a heading.",
+                "Course laid in. Let's go.",
+                "Got it. Course is set.",
+                "Navigation's ready.",
+                "Plotted and ready.",
+            ],
         }
     }
 }
@@ -228,6 +246,17 @@ fn n(s: &Snapshot, f: u16) -> i32 {
 }
 
 impl Watch {
+    /// You've set a course: always worth a word, right away, but not for every change of mind.
+    pub fn course_set(&mut self, now: Instant) -> Option<Event> {
+        let ev = Event::CourseSet;
+        if self.said.get(&ev).is_some_and(|t| now.duration_since(*t) < ev.cooldown()) {
+            return None;
+        }
+        self.said.insert(ev, now);
+        self.last_any = Some(now);
+        Some(ev)
+    }
+
     /// The moment to react to now, if any. The first look only learns how things stand.
     pub fn tick(&mut self, s: &Snapshot, now: Instant) -> Option<Event> {
         let veh = b(s, id::VEH_PRESENT) == Some(true);
@@ -691,7 +720,7 @@ mod tests {
 
     #[test]
     fn no_game_words_in_the_banks() {
-        let banks = [Event::PowerUp, Event::JumpStart, Event::JumpEnd, Event::Landed, Event::TookOff, Event::Kill, Event::Died, Event::NewContract];
+        let banks = [Event::PowerUp, Event::JumpStart, Event::JumpEnd, Event::Landed, Event::TookOff, Event::Kill, Event::Died, Event::NewContract, Event::CourseSet];
         for l in banks.iter().flat_map(|e| e.lines().iter()).chain(FILLERS).chain(NOTED).chain(FORGOT) {
             let low = l.to_lowercase();
             assert!(!low.contains("game") && !low.contains("lore") && !low.contains("star citizen") && !l.chars().any(|c| c.is_ascii_digit()), "{l}");

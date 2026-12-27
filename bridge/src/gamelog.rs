@@ -38,6 +38,8 @@ pub enum LogEvent {
     /// Something was put on a character: who, the item's class, and the port (Armor_Helmet...).
     /// Something put on you (worn, holstered, in your hand): its class, its own number, where.
     Attached { actor: String, class: String, id: u64, port: String },
+    /// You set a course: a quantum destination picked (the telemetry only names it once you jump).
+    CourseSet { utc_ms: i64 },
     /// An inventory was opened: "Lootable_Container_Small_1030709519844", a backpack's, and its number.
     InvOpen { utc_ms: i64, name: String, id: u64 },
     /// A mission ended for you: id and how ("Complete", "Fail", "Abandon"...).
@@ -230,6 +232,9 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
         let mission = if mission.starts_with("00000000-0000-0000-0000") { String::new() } else { mission };
         let objective = bracket(line, "ObjectiveId: ").unwrap_or("").to_owned();
         return Some(LogEvent::Notice { utc_ms: utc_ms(), id, title, text, mission, objective });
+    }
+    if line.contains("<Player Selected Quantum Target") {
+        return Some(LogEvent::CourseSet { utc_ms: utc_ms() });
     }
     if line.contains("<AttachmentReceived>") {
         let actor = line.split("Player[").nth(1)?.split(']').next()?.to_owned();
@@ -430,6 +435,7 @@ pub fn utc_of(e: &LogEvent) -> Option<i64> {
         | LogEvent::InvMove { utc_ms, .. }
         | LogEvent::InvOpen { utc_ms, .. }
         | LogEvent::QtArrived { utc_ms }
+        | LogEvent::CourseSet { utc_ms }
         | LogEvent::Crew { utc_ms, .. }
         | LogEvent::MissionComms { utc_ms, .. } => *utc_ms,
         LogEvent::RefineryDone(_) | LogEvent::ContractKind { .. } | LogEvent::Attached { .. } => 0,
@@ -596,6 +602,14 @@ mod tests {
     fn a_vehicle_the_player_destroyed() {
         let e = parse_line(VEH).unwrap();
         assert_eq!(describe(&e, "jade", 0), Some(('V', "ANVL Hornet F7A Mk2 destroyed".to_owned())));
+    }
+
+    #[test]
+    fn a_course_is_set() {
+        let l = |what: &str| format!("<2026-12-27T04:40:03.750Z> [Notice] <{what}> [ItemNavigation][CL][42748] | NOT AUTH | RSI_Zeus_CL_1[1]|CSCItemNavigation::OnPlayerSelectedQuantumTarget|Player has selected point 990527315534 as their destination, routing locally [Team_CGP4][QuantumTravel]");
+        assert!(matches!(parse_line(&l("Player Selected Quantum Target - Local")), Some(LogEvent::CourseSet { utc_ms }) if utc_ms > 0));
+        // Only looking at what the fuel would be isn't setting it.
+        assert_eq!(parse_line(&l("Player Requested Fuel to Quantum Target - Server Routing")), None);
     }
 
     #[test]
