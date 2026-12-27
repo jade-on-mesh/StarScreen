@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use crate::datacore::{ref_id, DataCore};
 
-const VERSION: u32 = 23;
+const VERSION: u32 = 24;
 const CONTRACT_TYPES: [&str; 3] = ["CareerContract", "Contract", "ContractLegacy"];
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -114,6 +114,9 @@ pub struct GameData {
     /// With engines that tilt (the ship's VTOL animation), these are the ships with a VTOL mode.
     #[serde(default)]
     pub vtol_thrusters: HashSet<String>,
+    /// Commodity id, as `contract_key` spells it -> the game's name for it (your trades in the log).
+    #[serde(default)]
+    pub commodities: HashMap<String, String>,
     /// Loot: what each kind of location's crates, lockers and racks can hold (see loot.rs).
     #[serde(default)]
     pub loot: Vec<crate::loot::Kind>,
@@ -779,6 +782,9 @@ pub struct VehicleFiles {
     /// "parent/child" (a gun on a mount, missiles on a rack). Only the kinds in `parts`.
     #[serde(default)]
     pub slots: Vec<(String, String)>,
+    /// Its cargo grids (see boxes.rs).
+    #[serde(default)]
+    pub grids: Vec<crate::boxes::Grid>,
 }
 
 /// The component kinds the loadout lab knows.
@@ -983,6 +989,45 @@ fn ship_slots(rd: &mut Reader, ship: &Value, parts: &HashMap<String, PartStats>)
         }
     }
     out.sort();
+    out
+}
+
+/// A ship's cargo grids, from the grid items in its default loadout: each one's size, and the
+/// largest box it takes. `seen` keeps the grids read already (many ships share them).
+fn cargo_grids(dc: &mut DataCore, ship: &Value, by_name: &HashMap<String, usize>, seen: &mut HashMap<String, Option<crate::boxes::Grid>>) -> Vec<crate::boxes::Grid> {
+    let mut stack: Vec<Value> = Vec::new();
+    for c in ship["Components"].as_array().into_iter().flatten() {
+        if c["_type"] == "SEntityComponentDefaultLoadoutParams" {
+            stack.extend(c["loadout"]["entries"].as_array().into_iter().flatten().cloned());
+        }
+    }
+    let mut out = Vec::new();
+    while let Some(e) = stack.pop() {
+        stack.extend(e["loadout"]["entries"].as_array().into_iter().flatten().cloned());
+        let class = match dc.find(&e["entityClassReference"], 0) {
+            Some(r) => r["_record"].as_str().unwrap_or("").trim_start_matches("EntityClassDefinition.").to_lowercase(),
+            None => e["entityClassName"].as_str().unwrap_or("").to_lowercase(),
+        };
+        if !class.contains("cargo") {
+            continue;
+        }
+        if !seen.contains_key(&class) {
+            let g = by_name.get(&class).copied().and_then(|i| {
+                let item = dc.record(i, 4);
+                let c = item["Components"].as_array()?.iter().find(|c| c["_type"] == "SCItemInventoryContainerComponentParams")?.clone();
+                let b = dc.find(&c["containerParams"], 3)?;
+                let v = |x: &Value| -> Option<[u8; 3]> {
+                    let n = |k: &str| x[k].as_f64().map(|m| (m / 1.25 + 0.01).floor().clamp(0.0, 200.0) as u8);
+                    Some([n("x")?, n("y")?, n("z")?])
+                };
+                let d = v(&b["interiorDimensions"])?;
+                let most = v(&b["inventoryType"]["maxPermittedItemSize"]).filter(|m| m.iter().all(|x| *x > 0)).unwrap_or(d);
+                d.iter().all(|x| *x > 0).then_some([d[0], d[1], d[2], most[0], most[1], most[2]])
+            });
+            seen.insert(class.clone(), g);
+        }
+        out.extend(seen.get(&class).copied().flatten());
+    }
     out
 }
 
@@ -1242,6 +1287,15 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
     let mut rd = Reader { dc: &mut dc, labels: &labels, items: HashMap::new(), pools: HashMap::new(), names: HashMap::new() };
     let mut gd = GameData { version: VERSION, key: key.to_owned(), ..Default::default() };
 
+    for i in rd.dc.records_of("ResourceType") {
+        let rec = rd.dc.record(i, 1);
+        let mut name = rd.text(&rec["displayName"]);
+        if name.is_empty() {
+            name = rd.dc.record_name(i).rsplit('.').next().unwrap_or("").to_owned();
+        }
+        gd.commodities.insert(rd.dc.record_id(i).to_lowercase(), name);
+    }
+
     // The star map's places, by record.
     for i in rd.dc.records_of("StarMapObject") {
         let rec = rd.dc.record(i, 1);
@@ -1486,6 +1540,7 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
     // Vehicles: their model, animations and separate landing gear, for the moving hologram, and
     // their power as the ship's screen shows it.
     let classes = class_index(&rd.dc);
+    let mut grid_of = HashMap::new();
     // Ship components, for the loadout lab: everything under scitem/ships of the lab's kinds.
     for i in rd.dc.records_of("EntityClassDefinition") {
         let file = rd.dc.record_file(i).to_lowercase();
@@ -1550,7 +1605,8 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
                 name = rd.text(&c["vehicleName"]);
             }
         }
-        gd.vehicles.insert(class, VehicleFiles { cga, adb, gear, power, power_cols, name, slots });
+        let grids = cargo_grids(rd.dc, &rec, &classes, &mut grid_of);
+        gd.vehicles.insert(class, VehicleFiles { cga, adb, gear, power, power_cols, name, slots, grids });
     }
 
     // What a character wears: each piece's female and male models (tagged in its SubGeometry).

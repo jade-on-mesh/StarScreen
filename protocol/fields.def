@@ -305,6 +305,13 @@
 0x1015  trade11              str     Commodity here (more rows)
 0x1016  trade12              str     Commodity here (more rows)
 0x1017  trade13              str     Commodity here (more rows)
+0x1018  run_stop             str     The trade run you're on: "stop|of|aUEC made so far|1 when it's over|place"; absent: none
+0x1019  run_do0              str     What to do at this stop: "S or B|commodity|SCU|done|boxes", e.g. "B|Gold|96|32|3x32"
+0x101A  run_do1              str     See run_do0
+0x101B  run_do2              str     See run_do0
+0x101C  run_do3              str     See run_do0
+0x101D  run_do4              str     See run_do0
+0x101E  run_do5              str     See run_do0
 
 # --- flight recorder ----------------------------------------------------------------------------
 0x1100  rec_state            u8      0 off, 1 recording, 2 playing back, 3 paused
@@ -469,6 +476,7 @@
 0x162C  nav_station          str     The station those lines show: "Port Tressler"
 0x162D  nav_fit              str     Will your ship fit where you're going: "1|Your ship fits: pads S, M, L"; 0 just the pads, 1 it fits, 2 it doesn't (or no pad)
 0x162E  nav_arrive           str     Whose place it is and what you can do there: "UEE, armistice. Refuel, repair, clinic"
+0x162F  nav_belt             str     The asteroid belt your jump crosses, while you've asked to be told: "name|what to do|metres left when to drop out"
 # --- comms page (2.0): messages from Game.log, newest first -------------------------------------
 0x1630  comms_1              str     Newest message: kind letter, age, '|', text: "A3m|Hangar ready". Kinds: A hangar/ATC, P party, F friend, C contract giver, L law, M medical
 0x1631  comms_2              str     The message before it (same form)

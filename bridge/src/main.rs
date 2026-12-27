@@ -5,7 +5,9 @@
 //! Unofficial and independent. Not endorsed or supported by Cloud Imperium Games or Roberts
 //! Space Industries. Uses the Star Citizen SDK crates under the Star Citizen Developer Terms.
 
+mod belts;
 mod body;
+mod boxes;
 mod coord;
 mod custompage;
 mod usertheme;
@@ -70,6 +72,8 @@ mod tray;
 mod window;
 mod snapshot;
 mod trade;
+mod tradelog;
+mod tradeplan;
 mod voice;
 mod voiceaudio;
 mod vosk;
@@ -698,6 +702,16 @@ async fn main() -> Result<()> {
                     continue;
                 }
                 // Your answers in your fleet's operation, from the WING page.
+                if let Some(op) = req.action.strip_prefix("starscreen_run_") {
+                    let dir = paths::data_dir();
+                    match op {
+                        "done" => tradeplan::enough(&dir),
+                        "stop" => tradeplan::stop(&dir),
+                        _ => {}
+                    }
+                    (req.reply)(1);
+                    continue;
+                }
                 if let Some(op) = req.action.strip_prefix("starscreen_wing_") {
                     let said = if op == "ready" { starglance::ready().to_owned() } else { starglance::objective_done() };
                     tracing::info!("wing: {said}");
@@ -1000,6 +1014,8 @@ async fn main() -> Result<()> {
         // Contracts taken before StarScreen started are in the log already.
         for e in gamelog::so_far(args.game_dir.as_deref()) {
             objectives.note_log(&e);
+            // Cargo traded before StarScreen started, this session.
+            tradelog::missed(&paths::data_dir(), &e);
             // ...and so is what you're wearing.
             body.worn.hear(&e);
         }
@@ -1014,6 +1030,10 @@ async fn main() -> Result<()> {
             let mut b = logbook::Logbook::new(&paths::data_dir());
             let found = b.read_history(&dirs);
             arena::load(&paths::data_dir()).read_history(&paths::data_dir(), &dirs);
+            let trades = tradelog::read_history(&paths::data_dir(), &dirs);
+            if trades > 0 {
+                tracing::info!("trades: {trades} found in older logs");
+            }
             tracing::info!("blueprints: {} known ({found} new from older logs)", b.owned_count());
             let _ = history_tx.send(found);
         });
@@ -1374,6 +1394,20 @@ async fn main() -> Result<()> {
                                 tracing::info!("looted {name}: ticked off the shopping list");
                             }
                         }
+                    }
+                    // Cargo bought and sold (not in Arena Commander, which has none).
+                    match &e {
+                        gamelog::LogEvent::Commodity { deal, pieces, .. } if !is_demo => {
+                            if let Some(l) = tradelog::note(&paths::data_dir(), deal, *pieces) {
+                                logbook.traded(&l, game_ms, &mut extras);
+                            }
+                        }
+                        gamelog::LogEvent::CommodityRefused { utc_ms, sell } if !is_demo => {
+                            if let Some(l) = tradelog::refused(&paths::data_dir(), *utc_ms, *sell) {
+                                logbook.traded(&l, game_ms, &mut extras);
+                            }
+                        }
+                        _ => {}
                     }
                     if logbook.handle(&e, &mut extras, &where_, game_ms, now) {
                         if let Some(d) = director.as_mut() {
@@ -2017,6 +2051,26 @@ async fn main() -> Result<()> {
                         jump_until = Some(now + Duration::from_secs(15));
                         tracing::info!("voice: jump (spool {spool:.2})");
                     }
+                    voice::Cmd::TradeRun(what) => {
+                        let dir = paths::data_dir();
+                        let line = match what {
+                            1 if tradeplan::start_last(&dir, 0) => tradeplan::next_spoken(&dir),
+                            1 => "Ask me to plan a trade route first.".to_owned(),
+                            2 => {
+                                tradeplan::enough(&dir);
+                                tradeplan::next_spoken(&dir)
+                            }
+                            _ => {
+                                tradeplan::stop(&dir);
+                                "Trade run stopped.".to_owned()
+                            }
+                        };
+                        answer_with(&companion, line, |t| v.say(t));
+                    }
+                    voice::Cmd::BeltCall => {
+                        belts::CALL.store(true, std::sync::atomic::Ordering::Relaxed);
+                        answer_with(&companion, "I'll call it on your next jump.".to_owned(), |t| v.say(t));
+                    }
                     voice::Cmd::AbortJump => {
                         jump_until = None;
                         // Engines off, then the ship (only what's on: these are toggles), a second,
@@ -2103,7 +2157,7 @@ async fn main() -> Result<()> {
                         }
                     }
                     // These two are about what's on the panels, not only what the game sends.
-                    voice::Cmd::Ask(q @ (voice::Question::Wing | voice::Question::Fit)) => answer_with(&companion, voice::answer(q, &published.snap), |t| v.say(t)),
+                    voice::Cmd::Ask(q @ (voice::Question::Wing | voice::Question::Fit | voice::Question::Traded | voice::Question::TradePlan | voice::Question::TradeNext | voice::Question::Belt)) => answer_with(&companion, voice::answer(q, &published.snap), |t| v.say(t)),
                     voice::Cmd::Ask(q) => answer_with(&companion, voice::answer(q, &live), |t| v.say(t)),
                     voice::Cmd::OpReady => answer_with(&companion, starglance::ready().into(), |t| v.say(t)),
                     voice::Cmd::OpDone => answer_with(&companion, starglance::objective_done(), |t| v.say(t)),
@@ -2315,6 +2369,9 @@ async fn main() -> Result<()> {
             };
             t.feed(&live, hold, trade_force);
             t.info.lock().expect("trade").publish(&mut snap, hold);
+            if !is_demo {
+                tradeplan::publish(&paths::data_dir(), &mut snap);
+            }
             snap.put(fields_gen::id::TRD_HOLD_SHIP, from.map_or(wire::Value::Absent, wire::Value::Str));
         }
         if let Some(w) = &mut wing {
@@ -2405,6 +2462,12 @@ async fn main() -> Result<()> {
                     fit_told = None;
                 }
             }
+        }
+        if !is_demo {
+            // The asteroid belt called out on a jump, and what's next on a trade run.
+            let mut say: Vec<String> = belts::tick(&live, &mut snap, now).into_iter().collect();
+            say.append(&mut tradeplan::SAY.lock().expect("run say"));
+            starglance::SAY.lock().expect("starglance").extend(say);
         }
         if hitframe::ON.load(std::sync::atomic::Ordering::Relaxed) {
             if let Some(level) = hit_watch.tick(&live) {

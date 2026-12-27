@@ -469,6 +469,11 @@ impl Logbook {
         }
     }
 
+    /// Cargo bought or sold.
+    pub fn traded(&mut self, line: &str, at: i64, extras: &mut Extras) {
+        self.money(at, 'B', line.to_owned(), extras);
+    }
+
     fn money(&mut self, at: i64, kind: char, text: String, extras: &mut Extras) {
         self.money_seq += 1;
         self.money_last = format!("{kind}|{text}");

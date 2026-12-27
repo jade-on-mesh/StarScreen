@@ -207,11 +207,21 @@ pub fn terminal_score(t: &serde_json::Value, place: &str) -> u32 {
     best
 }
 
-fn num(v: &serde_json::Value, k: &str) -> f64 {
+pub fn num(v: &serde_json::Value, k: &str) -> f64 {
     v.get(k).and_then(|x| x.as_f64()).unwrap_or(0.0)
 }
-fn text<'a>(v: &'a serde_json::Value, k: &str) -> &'a str {
+pub fn text<'a>(v: &'a serde_json::Value, k: &str) -> &'a str {
     v.get(k).and_then(|x| x.as_str()).unwrap_or("")
+}
+
+/// How much a terminal still wants of something, in SCU (0: nobody has reported it). What UEX calls
+/// `scu_sell_stock` is how much the terminal already holds, not how much it wants.
+pub fn demand_of(p: &serde_json::Value) -> f64 {
+    num(p, "scu_sell")
+}
+/// False when it was last seen full of it ("Maximum Inventory (No Demand)").
+pub fn wants(p: &serde_json::Value) -> bool {
+    num(p, "status_sell") as i64 != 7
 }
 
 /// Commodity rows from a commodities_prices answer: biggest trades first, every commodity the
@@ -221,7 +231,7 @@ pub fn rows_from_prices(prices: &[serde_json::Value]) -> Vec<String> {
         .iter()
         .map(|p| {
             let (buy, sell) = (num(p, "price_buy"), num(p, "price_sell"));
-            let (stock, demand) = (num(p, "scu_buy"), num(p, "scu_sell"));
+            let (stock, demand) = (num(p, "scu_buy"), demand_of(p));
             // Out of stock still counts: the terminal trades it (as the game's own list shows).
             let weight = buy.max(sell) * ((stock.max(demand) + 1.0).ln() + 1.0);
             let name = crate::wire::truncate_utf8(text(p, "commodity_name"), 24).replace('|', "/");
@@ -300,11 +310,83 @@ pub fn get(url: &str) -> anyhow::Result<Vec<serde_json::Value>> {
 pub struct Market {
     pub terminals: Vec<serde_json::Value>,
     pub prices: Vec<serde_json::Value>,
+    /// The commodities it's illegal to carry.
+    pub illegal: std::collections::HashSet<i64>,
+}
+
+/// The market as last downloaded, with your own newer prices in it.
+static MARKET: std::sync::LazyLock<Arc<Mutex<Option<Market>>>> = std::sync::LazyLock::new(|| Arc::new(Mutex::new(None)));
+/// The trade terminal where you are: UEX's id and its name.
+static HERE: Mutex<Option<(i64, String)>> = Mutex::new(None);
+/// Your own trades came in: the figures are worked out again.
+static REPRICED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+pub fn here() -> Option<(i64, String)> {
+    HERE.lock().expect("trade here").clone()
+}
+
+/// UEX's price for a commodity at a terminal, or its middle price anywhere when that terminal has none.
+pub fn price_here(term: i64, name: &str, sell: bool) -> Option<f64> {
+    let g = MARKET.lock().expect("trade");
+    let m = g.as_ref()?;
+    let k = if sell { "price_sell" } else { "price_buy" };
+    let n = norm(name);
+    let mut all: Vec<f64> = Vec::new();
+    for p in m.prices.iter().filter(|p| num(p, k) > 0.0 && norm(text(p, "commodity_name")) == n) {
+        if num(p, "id_terminal") as i64 == term {
+            return Some(num(p, k));
+        }
+        all.push(num(p, k));
+    }
+    all.sort_by(f64::total_cmp);
+    all.get(all.len() / 2).copied()
+}
+
+/// Puts your newest prices in the market.
+pub fn reprice(dir: &std::path::Path) {
+    if let Some(m) = MARKET.lock().expect("trade").as_mut() {
+        let mine = crate::tradelog::my_prices(dir, chrono::Utc::now().timestamp_millis());
+        m.mine(&mine);
+        REPRICED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// Does something with the market, when it's here.
+pub fn market<R>(f: impl FnOnce(&Market) -> R) -> Option<R> {
+    MARKET.lock().expect("trade").as_ref().map(f)
 }
 
 impl Market {
     pub fn fetch() -> anyhow::Result<Market> {
-        Ok(Market { terminals: get(&format!("{UEX}/terminals?type=commodity"))?, prices: get(&format!("{UEX}/commodities_prices_all"))? })
+        let illegal = get(&format!("{UEX}/commodities"))?.iter().filter(|c| num(c, "is_illegal") > 0.0).map(|c| num(c, "id") as i64).collect();
+        Ok(Market { terminals: get(&format!("{UEX}/terminals?type=commodity"))?, prices: get(&format!("{UEX}/commodities_prices_all"))?, illegal })
+    }
+
+    /// What you really paid or got, where that's newer than UEX's price; and what you took off the
+    /// shelf, or sold to them, since then.
+    pub fn mine(&mut self, deals: &[crate::tradelog::Deal]) {
+        for d in deals {
+            let n = norm(&d.name);
+            let Some(p) = self.prices.iter_mut().find(|p| num(p, "id_terminal") as i64 == d.term && norm(text(p, "commodity_name")) == n) else { continue };
+            let at = d.ms as f64 / 1000.0;
+            if num(p, "date_modified") >= at {
+                continue;
+            }
+            // A sale's SCU can be worked out from UEX's own price: that says nothing new about it.
+            if !d.guessed {
+                p[if d.sell { "price_sell" } else { "price_buy" }] = (d.total / d.scu).into();
+                p["mine"] = true.into();
+            }
+            let k = if d.sell { "scu_sell" } else { "scu_buy" };
+            let had = num(p, k);
+            if had > 0.0 {
+                p[k] = (had - d.scu).max(0.0).into();
+                if had <= d.scu {
+                    p[if d.sell { "status_sell" } else { "status_buy" }] = if d.sell { 7 } else { 1 }.into();
+                }
+            }
+            p["date_modified"] = at.into();
+        }
     }
 
     /// The trade terminal where the player is, from the place names the game gives.
@@ -333,7 +415,9 @@ impl Market {
 
     /// What the terminal where you are trades, and the best runs from it, worked out here.
     pub fn info(&self, w: &Where) -> TradeInfo {
-        let Some(term) = self.terminal_for(w) else {
+        let term = self.terminal_for(w);
+        *HERE.lock().expect("trade here") = term.map(|t| (num(t, "id") as i64, self.name_of(num(t, "id") as i64)));
+        let Some(term) = term else {
             return TradeInfo { state: 3, terminal: w.shown(), ..Default::default() };
         };
         let tid = num(term, "id") as i64;
@@ -354,7 +438,7 @@ impl Market {
             let best = self
                 .prices
                 .iter()
-                .filter(|p| num(p, "id_commodity") as i64 == cid && num(p, "price_sell") > 0.0)
+                .filter(|p| num(p, "id_commodity") as i64 == cid && num(p, "price_sell") > 0.0 && wants(p))
                 .filter(|p| num(p, "id_terminal") as i64 != tid)
                 .filter(|p| names.get(&(num(p, "id_terminal") as i64)).is_none_or(|(_, sys)| system.is_empty() || sys.is_empty() || *sys == system))
                 .max_by(|a, b| num(a, "price_sell").total_cmp(&num(b, "price_sell")));
@@ -366,7 +450,7 @@ impl Market {
                 let dest = names.get(&(num(sell, "id_terminal") as i64)).map_or(text(sell, "terminal_name"), |n| n.0);
                 routes.push(serde_json::json!({
                     "commodity_name": text(buy, "commodity_name"), "destination_terminal_name": dest,
-                    "price_margin": margin, "scu_origin": num(buy, "scu_buy"), "scu_destination": num(sell, "scu_sell").max(num(sell, "scu_sell_stock")),
+                    "price_margin": margin, "scu_origin": num(buy, "scu_buy"), "scu_destination": demand_of(sell),
                     "distance": 0.0,
                 }));
             }
@@ -387,11 +471,11 @@ impl Market {
         }
     }
 
-    fn terminal(&self, tid: i64) -> Option<&serde_json::Value> {
+    pub fn terminal(&self, tid: i64) -> Option<&serde_json::Value> {
         self.terminals.iter().find(|t| num(t, "id") as i64 == tid)
     }
 
-    fn name_of(&self, tid: i64) -> String {
+    pub fn name_of(&self, tid: i64) -> String {
         self.terminal(tid).map(|t| {
             let d = text(t, "displayname");
             (if d.is_empty() { text(t, "name") } else { d }).to_owned()
@@ -408,7 +492,7 @@ impl Market {
             let best = self
                 .prices
                 .iter()
-                .filter(|p| num(p, "id_commodity") as i64 == cid && num(p, "price_sell") > 0.0 && num(p, "id_terminal") as i64 != tid)
+                .filter(|p| num(p, "id_commodity") as i64 == cid && num(p, "price_sell") > 0.0 && wants(p) && num(p, "id_terminal") as i64 != tid)
                 .filter(|p| self.terminal(num(p, "id_terminal") as i64).is_none_or(|t| system.is_empty() || text(t, "star_system_name").is_empty() || text(t, "star_system_name") == system))
                 .max_by(|a, b| num(a, "price_sell").total_cmp(&num(b, "price_sell")));
             let Some(sell) = best else { continue };
@@ -426,7 +510,7 @@ impl Market {
                 sell: num(sell, "price_sell"),
                 margin,
                 stock: num(buy, "scu_buy"),
-                demand: num(sell, "scu_sell").max(num(sell, "scu_sell_stock")),
+                demand: demand_of(sell),
                 minutes,
             });
         }
@@ -483,7 +567,7 @@ pub struct Trade {
 impl Trade {
     pub fn start() -> Trade {
         let (refresh, rx) = mpsc::channel::<()>();
-        let market: Arc<Mutex<Option<Market>>> = Arc::new(Mutex::new(None));
+        let market = Arc::clone(&MARKET);
         let fetching = Arc::new(Mutex::new(false));
         let failed = Arc::new(Mutex::new(false));
         let generation = Arc::new(Mutex::new(0usize));
@@ -491,7 +575,8 @@ impl Trade {
         std::thread::spawn(move || loop {
             *f.lock().expect("trade") = true;
             match Market::fetch() {
-                Ok(mk) => {
+                Ok(mut mk) => {
+                    mk.mine(&crate::tradelog::my_prices(&crate::paths::data_dir(), chrono::Utc::now().timestamp_millis()));
                     tracing::info!(terminals = mk.terminals.len(), prices = mk.prices.len(), "trade prices downloaded from UEX");
                     *m.lock().expect("trade") = Some(mk);
                     *fl.lock().expect("trade") = false;
@@ -527,7 +612,7 @@ impl Trade {
             _ => None,
         };
         let w = Where { place: s(id::LOC_PLACE), body: s(id::LOC_BODY), system: s(id::LOC_SYSTEM), levels, cargo_scu, wallet_k };
-        let generation = *self.generation.lock().expect("trade");
+        let generation = *self.generation.lock().expect("trade") + REPRICED.load(std::sync::atomic::Ordering::Relaxed);
         if self.last.as_ref().is_some_and(|(lw, g)| *lw == w && *g == generation) {
             return;
         }
@@ -599,7 +684,7 @@ mod tests {
         use serde_json::json;
         let t = |id: i64, name: &str, planet: i64, moon: i64| json!({"id": id, "name": name, "star_system_name": "Stanton", "id_star_system": 1, "id_planet": planet, "id_moon": moon});
         let p = |term: i64, com: i64, name: &str, buy: f64, sell: f64| json!({"id_terminal": term, "id_commodity": com, "commodity_name": name, "price_buy": buy, "price_sell": sell, "scu_buy": 500, "scu_sell": 500});
-        let m = Market {
+        let m = Market { illegal: Default::default(),
             terminals: vec![t(1, "Area18", 1, 0), t(2, "Near", 1, 0), t(3, "Far", 2, 0)],
             prices: vec![
                 p(1, 10, "Close", 100.0, 0.0), p(2, 10, "Close", 0.0, 140.0),
@@ -634,7 +719,7 @@ mod tests {
 
     #[test]
     fn the_market_is_read_here_for_the_terminal_where_you_are() {
-        let m = Market {
+        let m = Market { illegal: Default::default(),
             terminals: vec![
                 json!({"id": 1, "type": "commodity", "displayname": "Area18 TDD", "city_name": "Area18", "star_system_name": "Stanton"}),
                 json!({"id": 2, "type": "commodity", "displayname": "Port Tressler", "space_station_name": "Port Tressler", "star_system_name": "Stanton"}),
@@ -657,7 +742,7 @@ mod tests {
     #[test]
     fn a_station_orbiting_the_star_is_found() {
         // Nyx system > Nyx > People's Service Station Delta: no planet level, so no "place".
-        let m = Market {
+        let m = Market { illegal: Default::default(),
             terminals: vec![
                 json!({"id": 9, "type": "commodity", "displayname": "Admin - People's Service Station Delta", "space_station_name": "People's Service Station Delta", "star_system_name": "Nyx"}),
                 json!({"id": 10, "type": "commodity", "displayname": "Levski", "city_name": "Levski", "star_system_name": "Nyx"}),
@@ -669,7 +754,7 @@ mod tests {
         assert_eq!(i.state, 2, "found the station's terminal");
         assert!(i.terminal.contains("Delta"));
         // A planet surface with no place doesn't pick a terminal that merely mentions the planet.
-        let m2 = Market { terminals: vec![json!({"id": 1, "type": "commodity", "displayname": "Hurston Dynamics Admin Office", "star_system_name": "Stanton"})], prices: vec![] };
+        let m2 = Market { illegal: Default::default(), terminals: vec![json!({"id": 1, "type": "commodity", "displayname": "Hurston Dynamics Admin Office", "star_system_name": "Stanton"})], prices: vec![] };
         let w2 = Where { place: "".into(), body: "Hurston".into(), system: "Stanton".into(), levels: vec!["Hurston".into()], cargo_scu: None, wallet_k: None };
         let i2 = m2.info(&w2);
         assert_eq!(i2.state, 3);

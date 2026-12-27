@@ -272,6 +272,13 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_TRADE11                0x1015  /* str: Commodity here (more rows) */
 #define VF_TRADE12                0x1016  /* str: Commodity here (more rows) */
 #define VF_TRADE13                0x1017  /* str: Commodity here (more rows) */
+#define VF_RUN_STOP               0x1018  /* str: The trade run you're on: "stop|of|aUEC made so far|1 when it's over|place"; absent: none */
+#define VF_RUN_DO0                0x1019  /* str: What to do at this stop: "S or B|commodity|SCU|done|boxes", e.g. "B|Gold|96|32|3x32" */
+#define VF_RUN_DO1                0x101A  /* str: See run_do0 */
+#define VF_RUN_DO2                0x101B  /* str: See run_do0 */
+#define VF_RUN_DO3                0x101C  /* str: See run_do0 */
+#define VF_RUN_DO4                0x101D  /* str: See run_do0 */
+#define VF_RUN_DO5                0x101E  /* str: See run_do0 */
 #define VF_REC_STATE              0x1100  /* u8: 0 off, 1 recording, 2 playing back, 3 paused */
 #define VF_REC_POS_S              0x1101  /* f32: Playback position s (while recording: length so far) */
 #define VF_REC_LEN_S              0x1102  /* f32: Length of the flight played back */
@@ -424,6 +431,7 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_NAV_STATION            0x162C  /* str: The station those lines show: "Port Tressler" */
 #define VF_NAV_FIT                0x162D  /* str: Will your ship fit where you're going: "1|Your ship fits: pads S, M, L"; 0 just the pads, 1 it fits, 2 it doesn't (or no pad) */
 #define VF_NAV_ARRIVE             0x162E  /* str: Whose place it is and what you can do there: "UEE, armistice. Refuel, repair, clinic" */
+#define VF_NAV_BELT               0x162F  /* str: The asteroid belt your jump crosses, while you've asked to be told: "name|what to do|metres left when to drop out" */
 #define VF_COMMS_1                0x1630  /* str: Newest message: kind letter, age, '|', text: "A3m|Hangar ready". Kinds: A hangar/ATC, P party, F friend, C contract giver, L law, M medical */
 #define VF_COMMS_2                0x1631  /* str: The message before it (same form) */
 #define VF_COMMS_3                0x1632  /* str: Older message */
@@ -655,5 +663,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_ALERT_QUIET            0x1B7F  /* i32: Seconds warnings stay quiet for (absent: they aren't) */
 #define VF_PORTRAIT_REV           0x1B80  /* i32: Your portrait's pictures (picture kind 16): changes with a new build */
 
-#define VMFD_FIELD_COUNT 648
+#define VMFD_FIELD_COUNT 656
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];
