@@ -93,6 +93,10 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## Coming next (not in a release yet)
+
+- **The Base's logo is sharper**, from the high-resolution original.
+
 ## New in 2.0.16
 
 - **What's in your hold, and where it sells best.** The game doesn't say what you've salvaged, mined or taken off a wreck, so tell StarScreen as you load it: tap + on a panel's Trade page (new *Hold* tab), type it in the app's Trade section, or say "add 12 SCU of RMC to the hold". It shows what the load is worth, the one stop that pays most, whether splitting it over several pays more, and leads you there. What you sell comes off by itself, and every trip is kept with what it made an hour. Ask "what's in my hold?" or "where can I sell my salvage?".
