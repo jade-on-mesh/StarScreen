@@ -93,6 +93,10 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## Coming next (not in a release yet)
+
+- **Fixed: song requests for a title written as one word.** "Hot caller" now finds *Hotcaller*, and "and" finds a title with *&*.
+
 ## New in 2.0.14
 
 - **Fixed: song requests that were never sent.** Told just "play World on Fire", Nova said she was requesting it and nothing went out. Now a plain *play* and a song or artist sends the request, and if she says she's requesting something, it's really requested.

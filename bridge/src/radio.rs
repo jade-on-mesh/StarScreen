@@ -726,7 +726,7 @@ pub fn clean_song(song: &str) -> String {
     }
 }
 
-/// What to ask the station for, the likeliest first, at most six.
+/// What to ask the station for, the likeliest first, at most eight.
 fn ways_to_ask(song: &str) -> Vec<String> {
     fn add(v: &mut Vec<String>, s: &str) {
         let s = s.trim();
@@ -751,13 +751,17 @@ fn ways_to_ask(song: &str) -> Vec<String> {
     }
     // Speech often runs a name together ("subfocus" for Sub Focus): try it as two words.
     v.extend(split_tries(&whole));
+    // Or takes one apart ("hot caller" for Hotcaller).
+    for t in join_tries(&whole) {
+        add(&mut v, &t);
+    }
     // And just as it was said, in case a word taken off belongs to the title.
     let said = song.trim();
     if !v.iter().any(|x| x.eq_ignore_ascii_case(said)) {
-        v.truncate(5);
+        v.truncate(7);
         v.push(said.to_owned());
     }
-    v.truncate(6);
+    v.truncate(8);
     v
 }
 
@@ -785,6 +789,30 @@ fn is_song(title: &str) -> bool {
 fn not_found(reply: &str) -> bool {
     let r = reply.to_lowercase();
     r.contains("not found") || r.contains("no match") || r.contains("couldn't find")
+}
+
+/// Two to four words with a pair of them run together, and "and" as "&": the station finds a title
+/// only as it's spelled.
+fn join_tries(song: &str) -> Vec<String> {
+    let w: Vec<&str> = song.split_whitespace().collect();
+    let mut out = Vec::new();
+    if (2..=4).contains(&w.len()) {
+        const SMALL: [&str; 14] = ["the", "a", "an", "and", "of", "in", "on", "to", "by", "my", "your", "is", "for", "with"];
+        for i in 0..w.len() - 1 {
+            // (Nobody writes "theband".)
+            if [w[i], w[i + 1]].iter().any(|x| SMALL.contains(&x.to_lowercase().as_str()) || !x.chars().all(char::is_alphanumeric)) {
+                continue;
+            }
+            let mut t: Vec<String> = w[..i].iter().map(|x| (*x).to_owned()).collect();
+            t.push(format!("{}{}", w[i], w[i + 1]));
+            t.extend(w[i + 2..].iter().map(|x| (*x).to_owned()));
+            out.push(t.join(" "));
+        }
+    }
+    if w.iter().any(|x| x.eq_ignore_ascii_case("and")) {
+        out.push(w.iter().map(|x| if x.eq_ignore_ascii_case("and") { "&" } else { x }).collect::<Vec<_>>().join(" "));
+    }
+    out
 }
 
 /// A single long word split in two, the likeliest first ("subfocus" → "sub focus", …); at most three.
@@ -1245,7 +1273,7 @@ mod tests {
         assert_eq!(clean_song("Around the World"), "Around the World");
         assert_eq!(clean_song("Stand by Me"), "Stand by Me");
         assert_eq!(clean_song("some"), "some");
-        assert_eq!(ways_to_ask("to hear the cantina band"), ["the cantina band", "cantina band", "to hear the cantina band"]);
+        assert_eq!(ways_to_ask("to hear the cantina band"), ["the cantina band", "cantina band", "the cantinaband", "cantinaband", "to hear the cantina band"]);
         assert_eq!(ways_to_ask("voodoo people by the prodigy"), ["voodoo people by the prodigy", "voodoo people", "the prodigy", "prodigy"]);
         assert_eq!(ways_to_ask("for whom the bell tolls").last().unwrap(), "for whom the bell tolls");
         assert_eq!(ways_to_ask("subfocus")[0], "subfocus");
@@ -1263,6 +1291,20 @@ mod tests {
             .to_owned())
         };
         assert_eq!(request_with("mad about me by the cantina band", desk).unwrap(), ("Submitted.".to_owned(), Some("The Cantina Band - Mad About Me".to_owned())));
+        // Said as two words, titled as one, with remixes to pick from (28 December: "couldn't find hot caller").
+        let desk = |t: &str| -> Result<String> {
+            Ok(match t.to_lowercase().as_str() {
+                "hotcaller" => "Ambiguous input. Did you mean one of the following? Tinashe - Hotcaller (Dub Remix) -OR- Tinashe - Hotcaller (VIP)",
+                "hotcaller (dub remix)" | "hotcaller (vip)" => "Song has been submitted.",
+                _ => "Song not found.",
+            }.to_owned())
+        };
+        let (said, song) = request_with("hot caller", desk).unwrap();
+        assert!(said.contains("submitted") && song.unwrap().contains("Hotcaller ("));
+        assert_eq!(join_tries("hot caller"), ["hotcaller"]);
+        assert_eq!(join_tries("the cantina band"), ["the cantinaband"]);
+        assert_eq!(join_tries("chase and status"), ["chase & status"]);
+        assert!(ways_to_ask("voodoo people by the prodigy").len() <= 8);
         assert_eq!(request_with("nonsense", |_| Ok("Song not found.".to_owned())).unwrap().0, "The People's Radio couldn't find nonsense.");
     }
 
