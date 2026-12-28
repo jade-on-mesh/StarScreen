@@ -1339,6 +1339,28 @@ pub mod id {
     pub const SYSR6: u16 = 0x19D7;
     /// A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU"
     pub const SYSR7: u16 = 0x19D8;
+    /// In the hold, as you said: "name|SCU|worth at the best price in the system" (the first three always RMC, construction materials and scrap)
+    pub const HOLD_0: u16 = 0x19E0;
+    /// In the hold, as you said: "name|SCU|worth at the best price in the system" (the first three always RMC, construction materials and scrap)
+    pub const HOLD_1: u16 = 0x19E1;
+    /// In the hold, as you said: "name|SCU|worth at the best price in the system" (the first three always RMC, construction materials and scrap)
+    pub const HOLD_2: u16 = 0x19E2;
+    /// In the hold, as you said: "name|SCU|worth at the best price in the system" (the first three always RMC, construction materials and scrap)
+    pub const HOLD_3: u16 = 0x19E3;
+    /// In the hold, as you said: "name|SCU|worth at the best price in the system" (the first three always RMC, construction materials and scrap)
+    pub const HOLD_4: u16 = 0x19E4;
+    /// In the hold, as you said: "name|SCU|worth at the best price in the system" (the first three always RMC, construction materials and scrap)
+    pub const HOLD_5: u16 = 0x19E5;
+    /// In the hold, as you said: "name|SCU|worth at the best price in the system" (the first three always RMC, construction materials and scrap)
+    pub const HOLD_6: u16 = 0x19E6;
+    /// In the hold, as you said: "name|SCU|worth at the best price in the system" (the first three always RMC, construction materials and scrap)
+    pub const HOLD_7: u16 = 0x19E7;
+    /// All of the hold: "SCU|worth"
+    pub const HOLD_SUM: u16 = 0x19E8;
+    /// The one stop in the system that pays most for it: "terminal|aUEC|1 when it takes everything"
+    pub const HOLD_SELL: u16 = 0x19E9;
+    /// More by selling at several: "stops|aUEC|where"
+    pub const HOLD_SPLIT: u16 = 0x19EA;
     /// Changes for each item looked up (the panels show its card)
     pub const ITEM_SEQ: u16 = 0x1A00;
     /// The item's name
@@ -1487,6 +1509,10 @@ pub mod id {
     pub const ALERT_QUIET: u16 = 0x1B7F;
     /// Your portrait's pictures (picture kind 16): changes with a new build
     pub const PORTRAIT_REV: u16 = 0x1B80;
+    /// The festival or show that's on: "name|how long still|its last day|1 when that's announced"
+    pub const EVENT_NOW: u16 = 0x1B81;
+    /// The next one: "name|in how long|its first day|1 announced, 0 its usual time"
+    pub const EVENT_NEXT: u16 = 0x1B82;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -2157,6 +2183,17 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x19D6, "sysr5", Ty::Str),
     (0x19D7, "sysr6", Ty::Str),
     (0x19D8, "sysr7", Ty::Str),
+    (0x19E0, "hold_0", Ty::Str),
+    (0x19E1, "hold_1", Ty::Str),
+    (0x19E2, "hold_2", Ty::Str),
+    (0x19E3, "hold_3", Ty::Str),
+    (0x19E4, "hold_4", Ty::Str),
+    (0x19E5, "hold_5", Ty::Str),
+    (0x19E6, "hold_6", Ty::Str),
+    (0x19E7, "hold_7", Ty::Str),
+    (0x19E8, "hold_sum", Ty::Str),
+    (0x19E9, "hold_sell", Ty::Str),
+    (0x19EA, "hold_split", Ty::Str),
     (0x1A00, "item_seq", Ty::I32),
     (0x1A01, "item_name", Ty::Str),
     (0x1A02, "item_kind", Ty::Str),
@@ -2231,4 +2268,6 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1B7E, "alert_past_4", Ty::Str),
     (0x1B7F, "alert_quiet", Ty::I32),
     (0x1B80, "portrait_rev", Ty::I32),
+    (0x1B81, "event_now", Ty::Str),
+    (0x1B82, "event_next", Ty::Str),
 ];

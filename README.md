@@ -93,6 +93,12 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## Coming next (not in a release yet)
+
+- **What's in your hold, and where it sells best.** The game doesn't say what you've salvaged, mined or taken off a wreck, so tell StarScreen as you load it: tap + on a panel's Trade page (new *Hold* tab), type it in the app's Trade section, or say "add 12 SCU of RMC to the hold". It shows what the load is worth, the one stop that pays most, whether splitting it over several pays more, and leads you there. What you sell comes off by itself, and every trip is kept with what it made an hour. Ask "what's in my hold?" or "where can I sell my salvage?".
+- **Log your finds.** At a rock, a deposit or a wreck, say "log this find: Hadanite" (or "...quality 720"). StarScreen asks the game where you are and can lead you back: "take me to my last find", the *Finds* button on a panel's Navigation page, or the app's Resources section.
+- **What's on in the 'verse.** A calendar of the yearly events in the app's Status section and a line on the panels' Timers page: the dates RSI has announced, and the usual time of year for the rest. Ask "what events are on?" or "when is Invictus?". The dates update by themselves (`data/events.json`).
+
 ## New in 2.0.15
 
 - **Song requests find names by how they sound.** StarScreen looks the song up in The People's Radio's library first, then asks for exactly that one. "Andromedic" finds *Andromedik*, "hot caller" finds *Hotcaller* and "black lolita" finds *Blacklolita*.

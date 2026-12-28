@@ -248,6 +248,7 @@ pub fn note(dir: &Path, deal: &Deal, pieces: u32) -> Option<String> {
     });
     crate::trade::reprice(dir);
     crate::tradeplan::dealt(dir, &d);
+    crate::hold::sold(dir, &d);
     Some(line)
 }
 
@@ -261,6 +262,9 @@ pub fn refused(dir: &Path, utc_ms: i64, sell: bool) -> Option<String> {
     })?;
     crate::trade::reprice(dir);
     crate::tradeplan::undealt(dir, &gone);
+    if sell {
+        crate::hold::unsold(dir, &gone);
+    }
     Some(format!("The terminal turned down the {} of {}", if sell { "sale" } else { "purchase" }, if gone.name.is_empty() { "cargo" } else { &gone.name }))
 }
 
@@ -333,8 +337,26 @@ fn today_ms() -> i64 {
     chrono::Local.from_local_datetime(&d).earliest().map_or(0, |t| t.timestamp_millis())
 }
 
+/// Trades read before the game's data had loaded get their names now.
+fn name_late(dir: &Path) {
+    let Some(g) = crate::gamedata::current() else { return };
+    with(dir, |b| {
+        let mut any = false;
+        for d in b.deals.iter_mut().filter(|d| d.name.is_empty()) {
+            if let Some(n) = g.commodities.get(&crate::gamedata::contract_key(&d.id)) {
+                d.name.clone_from(n);
+                any = true;
+            }
+        }
+        if any {
+            save(dir, b);
+        }
+    });
+}
+
 /// For the app: the trades, newest first, with what each made, and the sums.
 pub fn report(dir: &Path) -> J {
+    name_late(dir);
     let deals = deals(dir);
     let made = profits(&deals);
     let sum = |from: i64| {

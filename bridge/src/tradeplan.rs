@@ -838,7 +838,7 @@ fn wallet(snap: &Snapshot) -> Option<f64> {
 }
 
 /// The star system you're in, by the game or Navigation.
-fn system_now(snap: &Snapshot) -> String {
+pub fn system_now(snap: &Snapshot) -> String {
     match snap.get(id::LOC_SYSTEM) {
         Value::Str(s) if !s.is_empty() => s.clone(),
         _ => {

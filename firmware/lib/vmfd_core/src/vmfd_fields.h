@@ -673,6 +673,17 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_SYSR5                  0x19D6  /* str: A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU" */
 #define VF_SYSR6                  0x19D7  /* str: A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU" */
 #define VF_SYSR7                  0x19D8  /* str: A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU" */
+#define VF_HOLD_0                 0x19E0  /* str: In the hold, as you said: "name|SCU|worth at the best price in the system" (the first three always RMC, construction materials and scrap) */
+#define VF_HOLD_1                 0x19E1  /* str: In the hold, as you said: "name|SCU|worth at the best price in the system" (the first three always RMC, construction materials and scrap) */
+#define VF_HOLD_2                 0x19E2  /* str: In the hold, as you said: "name|SCU|worth at the best price in the system" (the first three always RMC, construction materials and scrap) */
+#define VF_HOLD_3                 0x19E3  /* str: In the hold, as you said: "name|SCU|worth at the best price in the system" (the first three always RMC, construction materials and scrap) */
+#define VF_HOLD_4                 0x19E4  /* str: In the hold, as you said: "name|SCU|worth at the best price in the system" (the first three always RMC, construction materials and scrap) */
+#define VF_HOLD_5                 0x19E5  /* str: In the hold, as you said: "name|SCU|worth at the best price in the system" (the first three always RMC, construction materials and scrap) */
+#define VF_HOLD_6                 0x19E6  /* str: In the hold, as you said: "name|SCU|worth at the best price in the system" (the first three always RMC, construction materials and scrap) */
+#define VF_HOLD_7                 0x19E7  /* str: In the hold, as you said: "name|SCU|worth at the best price in the system" (the first three always RMC, construction materials and scrap) */
+#define VF_HOLD_SUM               0x19E8  /* str: All of the hold: "SCU|worth" */
+#define VF_HOLD_SELL              0x19E9  /* str: The one stop in the system that pays most for it: "terminal|aUEC|1 when it takes everything" */
+#define VF_HOLD_SPLIT             0x19EA  /* str: More by selling at several: "stops|aUEC|where" */
 #define VF_ITEM_SEQ               0x1A00  /* i32: Changes for each item looked up (the panels show its card) */
 #define VF_ITEM_NAME              0x1A01  /* str: The item's name */
 #define VF_ITEM_KIND              0x1A02  /* str: Its kind and maker, e.g. "FPS ranged weapon, Klaus & Werner" */
@@ -747,6 +758,8 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_ALERT_PAST_4           0x1B7E  /* str: See alert_past_0 */
 #define VF_ALERT_QUIET            0x1B7F  /* i32: Seconds warnings stay quiet for (absent: they aren't) */
 #define VF_PORTRAIT_REV           0x1B80  /* i32: Your portrait's pictures (picture kind 16): changes with a new build */
+#define VF_EVENT_NOW              0x1B81  /* str: The festival or show that's on: "name|how long still|its last day|1 when that's announced" */
+#define VF_EVENT_NEXT             0x1B82  /* str: The next one: "name|in how long|its first day|1 announced, 0 its usual time" */
 
-#define VMFD_FIELD_COUNT 741
+#define VMFD_FIELD_COUNT 754
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

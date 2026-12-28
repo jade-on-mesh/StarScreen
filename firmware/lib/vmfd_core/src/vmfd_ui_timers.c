@@ -10,7 +10,7 @@
 
 #define ROWS 8
 
-static lv_obj_t *s_content, *s_list, *s_none, *s_more;
+static lv_obj_t *s_content, *s_list, *s_none, *s_more, *s_event;
 static struct { lv_obj_t *box, *name, *sub, *left; int timer; } R[ROWS];
 static lv_obj_t *s_light[5], *s_state, *s_big, *s_cap, *s_next, *s_set;
 static int s_end;                  // the timer tapped once: the next tap ends it
@@ -243,6 +243,9 @@ void timers_build(lv_obj_t *content, lv_obj_t *rail) {
     s_none = ui_label(lp, F.body, T->text, "Nothing to wait for. Contracts with a time limit, refinery orders and your timers show here.");
     lv_label_set_long_mode(s_none, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(s_none, LV_PCT(100));
+    s_event = ui_label(lp, F.small, T->text, "");
+    lv_label_set_long_mode(s_event, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(s_event, LV_PCT(100));
     hangar_build(hp);
     ui_nav_btn(rail, "New timer", new_cb, NULL, false);
 }
@@ -273,6 +276,20 @@ void timers_update(void) {
     shown(s_more, more > 0);
     snprintf(b, sizeof b, "And %d more timer%s", more, more == 1 ? "" : "s");
     ui_set_text(s_more, b);
+
+    // What's on in the 'verse, and what comes next.
+    char ev[160];
+    size_t en = 0;
+    ev[0] = 0;
+    for (int i = 0; i < 2; i++) {
+        const char *s = vmfd_get_s(i ? VF_EVENT_NEXT : VF_EVENT_NOW);
+        char f[4][40] = {{0}};
+        if (!s || sscanf(s, "%39[^|]|%39[^|]|%39[^|]|%39[^|]", f[0], f[1], f[2], f[3]) < 4) continue;
+        en += (size_t)snprintf(ev + en, sizeof ev - en, i ? "%s%s %s, %s%s" : "%s%s ends %s, %s%s", en ? "\n" : "", f[0], f[1], f[3][0] == '1' ? "" : "usually near ", f[2]);
+        if (en >= sizeof ev) break;
+    }
+    ui_set_text(s_event, ev);
+    shown(s_event, ev[0] != 0);
 
     int st = vmfd_i(VF_TMR_EXEC_STATE, 0), green = vmfd_i(VF_TMR_EXEC_GREEN, 0);
     for (int i = 0; i < 5; i++) {

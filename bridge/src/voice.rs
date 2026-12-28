@@ -98,12 +98,18 @@ pub enum Cmd {
     TradeFrom(crate::tradeplan::Want),
     /// Where your ships are, or to be led to one.
     Parked(crate::parked::Ask),
+    /// What you carry, where it sells, and what goes in or out (hold.rs).
+    Load(crate::hold::Ask),
+    /// Log a find, or be led back to one.
+    Finds(crate::finds::Ask),
+    /// What's on in the 'verse.
+    Events(crate::events::Ask),
 }
 
 impl Cmd {
     /// Whether it's a question, whose answer is said out loud.
     pub fn answers(&self) -> bool {
-        matches!(self, Cmd::Status | Cmd::WhereAmI | Cmd::Ask(_) | Cmd::Parked(_) | Cmd::TradeFrom(_) | Cmd::ListWatches | Cmd::Timers(_))
+        matches!(self, Cmd::Status | Cmd::WhereAmI | Cmd::Ask(_) | Cmd::Parked(_) | Cmd::Load(_) | Cmd::Finds(_) | Cmd::Events(_) | Cmd::TradeFrom(_) | Cmd::ListWatches | Cmd::Timers(_))
     }
 }
 
@@ -389,6 +395,17 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         ("take me to my ship", Parked(crate::parked::Ask::Go(""))),
         ("take me back to my ship", Parked(crate::parked::Ask::Go(""))),
         ("find my ship", Parked(crate::parked::Ask::Go(""))),
+        ("what's in my hold", Load(crate::hold::Ask::What)),
+        ("what's my hold worth", Load(crate::hold::Ask::What)),
+        ("where can i sell my salvage", Load(crate::hold::Ask::Sell)),
+        ("where can i sell my hold", Load(crate::hold::Ask::Sell)),
+        ("take me to sell my hold", Load(crate::hold::Ask::Go)),
+        ("empty the hold", Load(crate::hold::Ask::Empty)),
+        ("log this find", Finds(crate::finds::Ask::Log("", 0))),
+        ("where are my finds", Finds(crate::finds::Ask::Where(""))),
+        ("take me to my last find", Finds(crate::finds::Ask::Go(""))),
+        ("what events are on", Events(crate::events::Ask::What)),
+        ("when's the next event", Events(crate::events::Ask::What)),
         ("where did my money go", Ask(Question::Spent)),
         ("what did i spend today", Ask(Question::Spent)),
         ("how much did i spend today", Ask(Question::Spent)),
@@ -660,6 +677,16 @@ pub fn command_by_text(text: &str, wake: &str) -> Option<(&'static str, Cmd)> {
     // A song request: "tell the people's radio to play daft punk", "play neural link on the radio".
     if let Some(song) = radio_request_text(&t) {
         return Some(("a request to The People's Radio", Cmd::RadioRequest(Box::leak(song.into_boxed_str()))));
+    }
+    // Your hold, your finds and the calendar.
+    if let Some(a) = crate::hold::ask(&t) {
+        return Some(("the hold", Cmd::Load(a)));
+    }
+    if let Some(a) = crate::finds::ask(&t) {
+        return Some(("a find", Cmd::Finds(a)));
+    }
+    if let Some(a) = crate::events::ask(&t) {
+        return Some(("the event calendar", Cmd::Events(a)));
     }
     // A trade route, however it's asked for: "any profitable runs from Area 18?"
     if let Some(w) = crate::tradeplan::asked(&t) {

@@ -361,6 +361,11 @@ pub fn read_flights(dir: PathBuf, flights: PathBuf) {
     });
 }
 
+/// LIVE or PTU, for what's kept apart by it.
+pub fn channel() -> String {
+    STATE.lock().expect("parked").as_ref().map_or_else(|| "LIVE".into(), |s| s.channel.clone())
+}
+
 pub fn forget(dir: &Path, n: i64) -> bool {
     with(dir, |s| {
         let before = s.ships().len();

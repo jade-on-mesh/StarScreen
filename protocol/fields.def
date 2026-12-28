@@ -728,6 +728,17 @@
 0x19D6  sysr5                str     A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU"
 0x19D7  sysr6                str     A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU"
 0x19D8  sysr7                str     A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU"
+0x19E0  hold_0               str     In the hold, as you said: "name|SCU|worth at the best price in the system" (the first three always RMC, construction materials and scrap)
+0x19E1  hold_1               str     In the hold, as you said: "name|SCU|worth at the best price in the system" (the first three always RMC, construction materials and scrap)
+0x19E2  hold_2               str     In the hold, as you said: "name|SCU|worth at the best price in the system" (the first three always RMC, construction materials and scrap)
+0x19E3  hold_3               str     In the hold, as you said: "name|SCU|worth at the best price in the system" (the first three always RMC, construction materials and scrap)
+0x19E4  hold_4               str     In the hold, as you said: "name|SCU|worth at the best price in the system" (the first three always RMC, construction materials and scrap)
+0x19E5  hold_5               str     In the hold, as you said: "name|SCU|worth at the best price in the system" (the first three always RMC, construction materials and scrap)
+0x19E6  hold_6               str     In the hold, as you said: "name|SCU|worth at the best price in the system" (the first three always RMC, construction materials and scrap)
+0x19E7  hold_7               str     In the hold, as you said: "name|SCU|worth at the best price in the system" (the first three always RMC, construction materials and scrap)
+0x19E8  hold_sum             str     All of the hold: "SCU|worth"
+0x19E9  hold_sell            str     The one stop in the system that pays most for it: "terminal|aUEC|1 when it takes everything"
+0x19EA  hold_split           str     More by selling at several: "stops|aUEC|where"
 
 # --- item finder (Cornerstone's Universal Item Finder, finder.cstone.space) -----------------------
 0x1A00  item_seq             i32     Changes for each item looked up (the panels show its card)
@@ -811,3 +822,5 @@
 0x1B7E  alert_past_4         str     See alert_past_0
 0x1B7F  alert_quiet          i32     Seconds warnings stay quiet for (absent: they aren't)
 0x1B80  portrait_rev         i32     Your portrait's pictures (picture kind 16): changes with a new build
+0x1B81  event_now            str     The festival or show that's on: "name|how long still|its last day|1 when that's announced"
+0x1B82  event_next           str     The next one: "name|in how long|its first day|1 announced, 0 its usual time"

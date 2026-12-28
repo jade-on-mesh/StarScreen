@@ -1351,6 +1351,41 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
         }
         ("GET", "/api/ships") => json_ok(&stream, &crate::parked::report(&data_dir())),
         ("POST", "/api/ships") => json_ok(&stream, &json!({"ok": crate::parked::forget(&data_dir(), body["forget"].as_i64().unwrap_or(0))})),
+        ("GET", "/api/hold") => json_ok(&stream, &crate::hold::report(&data_dir(), &req.param("systems").unwrap_or_default().split(',').filter(|s| !s.is_empty()).map(str::to_owned).collect::<Vec<_>>())),
+        ("POST", "/api/hold") => {
+            let dir = data_dir();
+            let (name, scu) = (body["name"].as_str().unwrap_or(""), body["scu"].as_f64().unwrap_or(0.0));
+            let mut went = None;
+            match body["do"].as_str() {
+                Some("add") => {
+                    crate::hold::add(&dir, name, scu);
+                }
+                Some("set") => {
+                    crate::hold::set(&dir, name, scu);
+                }
+                Some("empty") => crate::hold::empty(&dir),
+                Some("go") => went = Some(crate::hold::go(body["term"].as_i64().unwrap_or(0)).is_some()),
+                _ => {}
+            }
+            json_ok(&stream, &json!({"ok": went.unwrap_or(true)}))
+        }
+        ("GET", "/api/finds") => json_ok(&stream, &crate::finds::report(&data_dir())),
+        ("POST", "/api/finds") => {
+            let dir = data_dir();
+            let s = |k: &str| body[k].as_str().unwrap_or("").to_owned();
+            let q = body["quality"].as_u64().unwrap_or(0).min(1000) as u32;
+            let n = body["n"].as_i64().unwrap_or(0);
+            json_ok(&stream, &json!({"ok": match body["do"].as_str() {
+                Some("log") => {
+                    crate::finds::FROM_APP.lock().expect("finds app").push((s("name"), s("how"), q, s("note")));
+                    true
+                }
+                Some("edit") => crate::finds::edit(&dir, n, &s("name"), &s("how"), q, &s("note")),
+                Some("forget") => crate::finds::forget(&dir, n),
+                _ => false,
+            }}))
+        }
+        ("GET", "/api/events") => json_ok(&stream, &crate::events::report()),
         ("GET", "/api/ledger") => json_ok(&stream, &crate::ledger::report(&data_dir(), req.param("days").and_then(|d| d.parse().ok()).unwrap_or(7))),
         ("GET", "/api/ledger.csv") => respond(&stream, "200 OK", "text/csv; charset=utf-8", format!("\u{feff}{}", crate::ledger::csv(&data_dir())).as_bytes()),
         ("POST", "/api/ledger") => json_ok(&stream, &json!({"ok": crate::ledger::label(&data_dir(), body["ms"].as_i64().unwrap_or(0), body["kind"].as_str().unwrap_or(""), body["what"].as_str().unwrap_or(""))})),

@@ -288,6 +288,8 @@ main:has(#loadout:not(.hide)){overflow:visible}
       <p class="dim" style="font-size:13px" data-i18n="patch.note">StarScreen checks that the telemetry, Game.log and the game files still give it what it reads, each time the game is patched.</p></div>
     <div class="card hide" id="upd-card"><div class="row"><div class="grow"><h2 data-i18n="home.upd.title">Update available</h2><div id="upd-line" class="dim"></div></div>
       <button class="btn ghost" data-go="updates" data-i18n="home.upd.go">See updates</button><button class="btn" id="b-ua2">Update all</button></div></div>
+    <div class="card" id="ev-card"><h2 data-i18n="ev.title">What's on in the 'verse</h2><div id="ev-list"></div>
+      <p class="dim" id="ev-note" style="margin-top:10px"></p></div>
   </section>
 
   <section id="navigate" class="hide">
@@ -380,6 +382,12 @@ main:has(#loadout:not(.hide)){overflow:visible}
       <div id="tr-run-stops"></div>
       <div class="row" style="gap:8px;margin-top:12px"><button type="button" class="btn" id="tr-done" data-i18n="tr.done">Done here, next stop</button><button type="button" class="btn ghost" id="tr-stop" data-i18n="tr.stop">Stop the run</button></div>
       <p class="dim" data-i18n="tr.run_note">What you buy and sell is ticked off as the game's log says so. If a terminal has less than planned, press Done here: the next stop then only counts on what you have.</p></div>
+    <div class="card" id="hd-card"><div class="row" style="align-items:center"><h2 class="grow" data-i18n="hd.title">In your hold</h2><b id="hd-sum"></b></div>
+      <p class="dim" data-i18n="hd.note">Salvage, ore, boxes off a wreck: the game doesn't say what's aboard, so tell StarScreen as you load it, here, on a panel's Trade page or out loud ("add 12 SCU of RMC to the hold"). What you sell comes off by itself.</p>
+      <div id="hd-rows"></div>
+      <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><input type="text" id="hd-name" list="hd-names" placeholder="Something else" data-i18n-placeholder="hd.else" aria-label="Something else" data-i18n-aria-label="hd.else" style="max-width:240px" autocomplete="off"><datalist id="hd-names"></datalist><input type="number" id="hd-scu" min="0" step="0.01" placeholder="SCU" aria-label="SCU" style="width:110px"><button type="button" class="btn" id="hd-add" data-i18n="hd.add">Add</button><button type="button" class="btn ghost" id="hd-empty" data-i18n="hd.empty">Empty the hold</button></div>
+      <div id="hd-sell" class="hide"><div class="row" style="margin:18px 0 4px;align-items:center"><h3 class="grow" style="margin:0" data-i18n="hd.where">Where it sells</h3><label><span data-i18n="hd.look">Look in</span> <select id="hd-sys"><option>Stanton</option><option>Pyro</option><option>Nyx</option><option value="" data-i18n="hd.anywhere">Every system</option></select></label></div><div id="hd-best"></div><div id="hd-split"></div></div>
+      <details style="margin-top:14px"><summary data-i18n="hd.runs">Past trips</summary><div class="plan-wrap" id="hd-sums" style="margin-top:8px"></div><div id="hd-runs"></div></details></div>
     <div class="card" id="tr-find"><h2 data-i18n="tr.find">Find a route</h2>
       <div class="fields">
         <label><span data-i18n="tr.ship">Ship</span> <select id="tr-ship"></select></label>
@@ -440,6 +448,12 @@ main:has(#loadout:not(.hide)){overflow:visible}
       <div class="row"><input type="text" id="hv-q" placeholder="e.g. Quantainium, Hadanite, Pitambu" data-i18n-placeholder="ref.hv.ph" style="max-width:320px"></div>
       <div id="hv-res"></div>
     </div>
+    <div class="card" id="fd-card"><h2 data-i18n="fd.title">Your finds</h2>
+      <p class="dim" data-i18n="fd.note">Log a rock, a deposit or a wreck while you're standing at it, here or out loud ("log this find: Hadanite"). StarScreen asks the game where you are and can lead you back. Rocks don't last for ever, and another server has its own, but the same kind tends to turn up in the same place.</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><input type="text" id="fd-name" list="fd-names" placeholder="What it is" data-i18n-placeholder="fd.what" aria-label="What it is" data-i18n-aria-label="fd.what" style="max-width:220px" autocomplete="off"><datalist id="fd-names"></datalist>
+        <select id="fd-how" style="width:180px" aria-label="How it's taken" data-i18n-aria-label="fd.how"><option value="" data-i18n="fd.any">How it's taken</option><option value="ship" data-i18n="fd.ship">Ship mining</option><option value="roc" data-i18n="fd.roc">ROC</option><option value="hand" data-i18n="fd.hand">By hand</option><option value="salvage" data-i18n="fd.salvage">Salvage</option></select>
+        <input type="number" id="fd-q" min="0" max="1000" placeholder="Quality" data-i18n-placeholder="fd.quality" aria-label="Quality" data-i18n-aria-label="fd.quality" style="width:110px"><input type="text" id="fd-text" maxlength="200" placeholder="Note" data-i18n-placeholder="fd.text" aria-label="Note" data-i18n-aria-label="fd.text" style="max-width:260px"><button type="button" class="btn" id="fd-log" data-i18n="fd.log">Log it here</button> <span id="fd-msg" class="dim" role="status" aria-live="polite"></span></div>
+      <div id="fd-list" style="margin-top:12px"></div></div>
     <div class="card"><h2 data-i18n="ref.calc_title">Rock calculator</h2>
       <p class="dim" data-i18n="ref.calc_note">Type what the scan shows. StarScreen works out whether your lasers break it (the community model: power ≥ mass ÷ (5 × (1 − resistance)); CIG never published theirs), the charge window, and what it's worth. Your gear is remembered.</p>
       <div class="fields">
@@ -3835,6 +3849,73 @@ $("mo-csv").onclick = async () => { const r = await fetch("/api/ledger.csv", { h
 document.querySelector('nav button[data-tab="money"]').addEventListener("click", () => moLoad(true));
 setInterval(() => { if (!$("money").classList.contains("hide") && !document.hidden) moLoad(); }, 5000);
 
+// ---- Your hold: what's aboard, where it sells, and what each trip made.
+let hdSeen = "";
+const hdN = (n) => (Math.round(n * 100) / 100).toLocaleString("en-US");
+const hdPost = async (b) => { await api("/api/hold", b); hdLoad(true); };
+async function hdLoad(force) {
+  let r; try { r = await api("/api/hold?systems=" + encodeURIComponent($("hd-sys").value)); } catch (e) { return; }
+  const now = JSON.stringify(r); if (!force && (now === hdSeen || $("hd-rows").contains(document.activeElement))) return; hdSeen = now;
+  const any = r.trip.items.length > 0, sum = r.trip.items.reduce((a, i) => a + i.scu, 0), worth = r.worth ? r.worth.reduce((a, b) => a + b, 0) : 0;
+  $("hd-sum").textContent = any ? t(worth ? "hd.sum" : "hd.scu", { scu: hdN(sum), n: trNum(worth) }) : "";
+  $("hd-rows").innerHTML = r.rows.map((x, i) => `<div class="row" style="border-top:1px solid var(--line);padding:7px 0;gap:8px;align-items:center"><span class="grow"${x.scu ? "" : ' style="color:var(--dim)"'}>${esc(x.name)}</span><span class="dim">${x.scu && r.worth && r.worth[i] ? trNum(r.worth[i]) + " aUEC" : ""}</span><button type="button" class="btn ghost" data-hd-by="-1" data-hd="${esc(x.name)}" aria-label="${esc(t("hd.less", { what: x.name }))}">−</button><input type="number" min="0" step="0.01" value="${x.scu}" data-hd-set="${esc(x.name)}" style="width:100px" aria-label="${esc(x.name)}, SCU"><button type="button" class="btn ghost" data-hd-by="1" data-hd="${esc(x.name)}" aria-label="${esc(t("hd.more", { what: x.name }))}">+</button></div>`).join("");
+  $("hd-rows").querySelectorAll("[data-hd-by]").forEach((b) => b.onclick = () => { b.blur(); hdPost({ do: "add", name: b.dataset.hd, scu: +b.dataset.hdBy }); });
+  $("hd-rows").querySelectorAll("[data-hd-set]").forEach((i) => i.onchange = () => { i.blur(); hdPost({ do: "set", name: i.dataset.hdSet, scu: +i.value || 0 }); });
+  $("hd-empty").classList.toggle("hide", !any); $("hd-sell").classList.toggle("hide", !any);
+  if ($("hd-names").children.length !== r.names.length) $("hd-names").innerHTML = r.names.map((n) => `<option value="${esc(n)}">`).join("");
+  const loads = (s) => s.loads.map((l) => t("hd.load", { scu: hdN(l.scu), what: l.name, n: trNum(l.price) }) + (l.unsure ? " (" + t("hd.unsure") + ")" : "")).join(", ");
+  const row = (s, tag) => `<div class="row" style="border-top:1px solid var(--line);padding:8px 0;gap:10px;align-items:center"><span class="grow"><b>${esc(s.name)}</b> <span class="dim">${esc(s.system)}</span>${tag ? ` <span class="ok">${esc(tag)}</span>` : ""}<div class="dim" style="font-size:13px">${esc(loads(s))}</div></span><b>${trNum(s.total)}</b><button type="button" class="btn ghost" data-hd-go="${s.term}">${esc(t("pk.go"))}</button></div>`;
+  $("hd-best").innerHTML = !r.market ? `<p class="dim">${esc(t("tr.off"))}</p>` : r.best.length ? r.best.map((s) => row(s, s.all ? t("hd.all") : "")).join("") : `<p class="dim">${esc(t("hd.nobody"))}</p>`;
+  $("hd-split").innerHTML = r.split ? `<h3 style="margin:16px 0 4px">${esc(t("hd.split", { n: trNum(r.split.total), stops: r.split.stops.length }))}</h3>` + r.split.stops.map((s) => row(s, "")).join("") : "";
+  $("hd-sell").querySelectorAll("[data-hd-go]").forEach((b) => b.onclick = async () => { b.blur(); const g = await api("/api/hold", { do: "go", term: +b.dataset.hdGo }); b.textContent = t(g.ok ? "pk.going" : "hd.lost"); });
+  const box = (k, s) => `<div style="min-width:150px"><div class="plan-lbl">${esc(t(k))}</div><div class="plan-big plan-warm">${trNum(s.made)}</div><div class="dim" style="font-size:13px">${esc(t("hd.per", { n: s.n, h: trNum(s.hourly) }))}</div></div>`;
+  $("hd-sums").innerHTML = box("tr.week", r.week) + box("tr.all", r.all);
+  $("hd-runs").innerHTML = r.runs.length ? r.runs.map((x) => `<div class="row" style="border-top:1px solid var(--line);padding:6px 0;gap:10px"><span class="dim" style="min-width:110px">${esc(new Date(x.to).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }))}</span><span class="grow">${esc(x.sold.map((s) => `${hdN(s.scu)} ${s.name}${s.place ? ", " + s.place : ""}`).join("; "))}</span><span class="dim">${Math.round(x.secs / 60)} min</span><b>${trNum(x.made)}</b></div>`).join("") : `<p class="dim">${esc(t("hd.no_runs"))}</p>`;
+}
+$("hd-add").onclick = () => { const n = $("hd-name").value.trim(), s = +$("hd-scu").value; if (!n || !(s > 0)) return; const hit = [...$("hd-names").children].find((o) => o.value.toLowerCase() === n.toLowerCase()); $("hd-name").value = $("hd-scu").value = ""; hdPost({ do: "add", name: hit ? hit.value : n, scu: s }); };
+$("hd-empty").onclick = () => { if (confirm(t("hd.sure"))) hdPost({ do: "empty" }); };
+$("hd-sys").onchange = () => hdLoad(true);
+document.querySelector('nav button[data-tab="trade"]').addEventListener("click", () => hdLoad(true));
+setInterval(() => { if (!$("trade").classList.contains("hide") && !document.hidden) hdLoad(); }, 5000);
+
+// ---- Your finds.
+const FD_HOW = { ship: "fd.ship", roc: "fd.roc", hand: "fd.hand", salvage: "fd.salvage" };
+let fdWait = false;
+async function fdLoad() {
+  let r; try { r = await api("/api/finds"); } catch (e) { return; }
+  if ($("fd-names").children.length !== r.names.length) $("fd-names").innerHTML = r.names.map((n) => `<option value="${esc(n)}">`).join("");
+  if (r.waiting) { fdWait = true; $("fd-msg").textContent = t("fd.waiting"); setTimeout(fdLoad, 1000); }
+  else if (fdWait) { fdWait = false; $("fd-msg").textContent = t("fd.logged"); setTimeout(() => { if (!fdWait) $("fd-msg").textContent = ""; }, 5000); }
+  if ($("fd-list").contains(document.activeElement)) return;
+  $("fd-list").innerHTML = r.finds.length ? r.finds.map((f) => `<div class="row" style="border-top:1px solid var(--line);padding:8px 0;gap:10px;align-items:center"><span class="grow"><b>${esc(f.name || t("fd.unnamed"))}</b>${f.quality ? ` <span class="ok">${f.quality}</span>` : ""} <span class="dim">${esc([f.how && t(FD_HOW[f.how] || "fd.any"), f.where, f.dist, f.rough ? t("pk.rough") : f.exact ? "" : t("fd.no_spot")].filter(Boolean).join(" · "))}</span><div class="dim" style="font-size:13px">${esc([new Date(f.ms).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }), f.note].filter(Boolean).join(" · "))}</div></span>${f.guide ? `<button type="button" class="btn${f.dest ? "" : " ghost"}" data-fd-go="${esc(f.key)}">${esc(t(f.dest ? "pk.going" : "pk.go"))}</button>` : ""}<button type="button" class="btn ghost" data-fd-no="${f.n}">${esc(t("pk.forget"))}</button></div>`).join("") : `<p class="dim">${esc(t("fd.none"))}</p>`;
+  $("fd-list").querySelectorAll("[data-fd-go]").forEach((b) => b.onclick = async () => { b.blur(); await api("/api/nav", { op: "set", target: b.dataset.fdGo }); setTimeout(fdLoad, 700); });
+  $("fd-list").querySelectorAll("[data-fd-no]").forEach((b) => b.onclick = async () => { b.blur(); await api("/api/finds", { do: "forget", n: +b.dataset.fdNo }); fdLoad(); });
+}
+$("fd-log").onclick = async () => {
+  $("fd-msg").textContent = t("fd.waiting"); fdWait = true;
+  await api("/api/finds", { do: "log", name: $("fd-name").value, how: $("fd-how").value, quality: +$("fd-q").value || 0, note: $("fd-text").value });
+  $("fd-name").value = $("fd-q").value = $("fd-text").value = ""; setTimeout(fdLoad, 700);
+};
+document.querySelector('nav button[data-tab="refinery"]').addEventListener("click", fdLoad);
+setInterval(() => { if (!$("refinery").classList.contains("hide") && !document.hidden) fdLoad(); }, 10000);
+
+// ---- The calendar: this month and the next three, a bar for each event.
+const EV_ABOUT = { red: "ev.about.red", coramor: "ev.about.coramor", stella: "ev.about.stella", invictus: "ev.about.invictus", alien: "ev.about.alien", foundation: "ev.about.foundation", showdown: "ev.about.showdown", pirate: "ev.about.pirate", vara: "ev.about.vara", iae: "ev.about.iae", luminalia: "ev.about.luminalia" };
+async function evLoad() {
+  let r; try { r = await api("/api/events"); } catch (e) { return; }
+  if (!r.events) return;
+  const n = new Date(r.now), from = new Date(n.getFullYear(), n.getMonth(), 1).getTime(), to = new Date(n.getFullYear(), n.getMonth() + 4, 1).getTime(), at = (ms) => Math.max(0, Math.min(100, (ms - from) / (to - from) * 100));
+  const day = (ms) => new Date(ms).toLocaleDateString(locale(), { month: "short", day: "numeric" });
+  const v = r.events.filter((e) => e.from < to), later = r.events.filter((e) => e.from >= to);
+  const months = [0, 1, 2, 3].map((i) => new Date(n.getFullYear(), n.getMonth() + i, 1));
+  $("ev-list").innerHTML = `<div aria-hidden="true" style="position:relative;height:20px;font-size:12px" class="dim">${months.map((m) => `<span style="position:absolute;left:${at(m.getTime())}%;padding-left:6px;border-left:1px solid var(--line)">${esc(m.toLocaleDateString(locale(), { month: "long" }))}</span>`).join("")}</div>` + v.map((e) => {
+    const a = at(e.from), w = Math.max(1.5, at(e.to) - a);
+    return `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="position:relative;height:10px;margin-bottom:5px" aria-hidden="true"><span style="position:absolute;left:${a}%;width:${w}%;top:0;bottom:0;border-radius:5px;box-sizing:border-box;border:2px solid var(--accent);${e.sure ? "background:var(--accent)" : ""}"></span><span style="position:absolute;left:${at(r.now)}%;top:-4px;bottom:-4px;border-left:2px solid var(--text)"></span></div><b>${esc(e.name)}</b> <span class="${e.on ? "ok" : "dim"}">${esc(e.on ? t("ev.on", { to: day(e.to) }) : e.sure ? t("ev.sure", { from: day(e.from), to: day(e.to) }) : t("ev.usual", { from: day(e.from), to: day(e.to) }))}</span><div class="dim" style="font-size:13px">${esc(EV_ABOUT[e.key] ? t(EV_ABOUT[e.key]) : e.about)}</div></div>`;
+  }).join("") + (later.length ? `<div style="border-top:1px solid var(--line);padding:8px 0" class="dim">${esc(t("ev.later", { list: later.map((e) => `${e.name} (${day(e.from)})`).join(", ") }))}</div>` : "");
+  $("ev-note").textContent = t("ev.note", { day: new Date(r.checked + "T12:00:00").toLocaleDateString(locale(), { month: "long", day: "numeric", year: "numeric" }) });
+}
+evLoad(); setInterval(() => { if (!document.hidden) evLoad(); }, 600000);
+document.querySelector('nav button[data-tab="home"]').addEventListener("click", evLoad);
 // ---- Asteroid belts: which jumps cross the Aaron Halo, and where to drop out.
 const BELT_HOW = { "Yela's ring": "belt.how.yela", "Glaciem Ring": "belt.how.glaciem", "Keeger Belt": "belt.how.keeger", "Akiro Cluster": "belt.how.akiro" };
 function beltDraw(r) {

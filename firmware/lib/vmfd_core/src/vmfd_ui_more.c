@@ -308,7 +308,7 @@ static struct {
     lv_obj_t *m_needs, *m_brief_h, *m_brief, *m_en_h, *m_en[3], *m_opens;
     lv_obj_t *op, *cpw, *r_box, *r_where, *r_head[4], *r_list[4], *r_none, *r_lhead, *r_loot;   // the resources, big
     // trade
-    lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[TRADE_SEEN][5], *tr_list, *tr_here, *tr_hb, *tr_tabs, *tr_tab[2], *tr_sysl, *tr_sys[8][3], *tr_sysn, *tr_routes[6][3], *tr_body, *tr_rh, *tr_hh, *tr_chain, *tr_run, *tr_run_t, *tr_run_do;
+    lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[TRADE_SEEN][5], *tr_list, *tr_here, *tr_hb, *tr_tabs, *tr_tab[3], *tr_holdl, *hd_row[8][3], *hd_sum, *hd_sell, *hd_go, *tr_sysl, *tr_sys[8][3], *tr_sysn, *tr_routes[6][3], *tr_body, *tr_rh, *tr_hh, *tr_chain, *tr_run, *tr_run_t, *tr_run_do;
     // wing
     lv_obj_t *w_msg, *w_state, *w_cards[6], *w_handle[6], *w_seen[6], *w_ship[6], *w_place[6], *w_bars[6], *w_hull[6], *w_shd[6],
         *w_bell[6], *w_pingall, *w_note;
@@ -1169,7 +1169,7 @@ static const char *trade_row_field(int i) {
 }
 
 static int16_t s_tr_top, s_tr_n, s_tr_fit, s_tr_dy, s_tr_v;
-static uint8_t s_tr_tab;   // best runs: 0 from here, 1 in the system
+static uint8_t s_tr_tab;   // 0 runs from here, 1 in the system, 2 what's in your hold
 static void update_trade(void);
 static void tr_move(int d) {
     int last = s_tr_n > s_tr_fit ? s_tr_n - s_tr_fit : 0, t = s_tr_top + d;
@@ -1258,27 +1258,103 @@ static void tr_sys_cb(lv_event_t *e) {
 
 static const int TR_COLS3[3] = {8, 3, 4};
 
+// Your hold: what you've taken aboard that the game doesn't tell of, a SCU up or down at a tap (ten
+// when held), and where it sells.
+static void hold_cb(lv_event_t *e) {
+    int v = (int)(intptr_t)lv_event_get_user_data(e);
+    char act[40];
+    snprintf(act, sizeof act, "starscreen_hold_%s%s%d", lv_event_get_code(e) == LV_EVENT_LONG_PRESSED ? "ten" : "", v & 16 ? "up" : "down", v & 15);
+    vmfd_send_action(act, 0);
+}
+static void hold_go_cb(lv_event_t *e) {
+    (void)e;
+    vmfd_send_action("starscreen_hold_go", 0);
+    ui_toast("Navigation is set", SEV_OK);
+}
+static void update_hold(void) {
+    char f[FMAX][FLEN], b[200], p[24];
+    for (int i = 0; i < 8; i++) {
+        bool on = split(vmfd_get_s((uint16_t)(VF_HOLD_0 + i)), f) >= 3;
+        if (!on) { if (M.hd_row[i][0]) show(lv_obj_get_parent(M.hd_row[i][0]), false); continue; }
+        if (!M.hd_row[i][0]) {
+            lv_obj_t *r = ui_row(M.tr_holdl, g_compact ? 3 : 5);
+            lv_obj_set_width(r, LV_PCT(100));
+            lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+            M.hd_row[i][0] = ui_label(r, F.small, T->text, "");
+            lv_obj_set_flex_grow(M.hd_row[i][0], 1);
+            lv_obj_set_width(M.hd_row[i][0], 1);
+            one_line(M.hd_row[i][0]);
+            M.hd_row[i][1] = ui_label(r, F.small, T->dim, "");
+            for (int k = 0; k < 2; k++) {
+                if (k) {
+                    M.hd_row[i][2] = ui_label(r, F.body, T->text, "");
+                    lv_obj_set_width(M.hd_row[i][2], g_compact ? 40 : 58);
+                    lv_obj_set_style_text_align(M.hd_row[i][2], LV_TEXT_ALIGN_CENTER, 0);
+                }
+                lv_obj_t *k1 = ui_nav_btn(r, k ? "+" : "-", hold_cb, (void *)(intptr_t)(i | (k ? 16 : 0)), false);
+                lv_obj_remove_event_cb(k1, hold_cb);
+                lv_obj_add_event_cb(k1, hold_cb, LV_EVENT_SHORT_CLICKED, (void *)(intptr_t)(i | (k ? 16 : 0)));
+                lv_obj_add_event_cb(k1, hold_cb, LV_EVENT_LONG_PRESSED, (void *)(intptr_t)(i | (k ? 16 : 0)));
+                lv_obj_set_size(k1, g_compact ? 32 : 44, g_compact ? 26 : 36);
+            }
+            lv_obj_move_to_index(r, i + 1);
+        }
+        show(lv_obj_get_parent(M.hd_row[i][0]), true);
+        ui_set_text(M.hd_row[i][0], i == 0 ? "RMC" : f[0]);
+        bool any = strcmp(f[1], "0") != 0;
+        ui_set_color(M.hd_row[i][0], any ? T->text : T->dim);
+        ui_set_color(M.hd_row[i][2], any ? T->text : T->dim);
+        ui_set_text(M.hd_row[i][2], f[1]);
+        long w = atol(f[2]);
+        if (any && w > 0) price(p, sizeof p, f[2]); else p[0] = 0;
+        ui_set_text(M.hd_row[i][1], p);
+        show(M.hd_row[i][1], p[0] != 0);
+    }
+    int n = split(vmfd_get_s(VF_HOLD_SUM), f);
+    bool any = n >= 2 && strcmp(f[0], "0") != 0;
+    if (any) { price(p, sizeof p, f[1]); snprintf(b, sizeof b, atol(f[1]) > 0 ? "%s SCU, worth %s" : "%s SCU", f[0], p); }
+    else snprintf(b, sizeof b, "Tap + for each SCU you take aboard; hold it for ten.");
+    ui_set_text(M.hd_sum, b);
+    bool sell = any && split(vmfd_get_s(VF_HOLD_SELL), f) >= 3;
+    size_t l = 0;
+    b[0] = 0;
+    if (sell) {
+        price(p, sizeof p, f[1]);
+        l = (size_t)snprintf(b, sizeof b, "Sells best at %s: %s%s", f[0], p, f[2][0] == '1' ? "" : " for part of it");
+        if (split(vmfd_get_s(VF_HOLD_SPLIT), f) >= 3) { price(p, sizeof p, f[1]); snprintf(b + l, sizeof b - l, "\nOver %s stops: %s (%s)", f[0], p, f[2]); }
+    } else if (any) snprintf(b, sizeof b, "Nobody in this system buys it right now.");
+    ui_set_text(M.hd_sell, b);
+    show(M.hd_sell, b[0] != 0);
+    show(M.hd_go, sell);
+}
+
 static void update_trade_system(int st) {
     char f[FMAX][FLEN], b[200];
     int n = 0;
     while (n < 8 && split(vmfd_get_s((uint16_t)(VF_SYSR0 + n)), f) >= 6) n++;
     const char *name = vmfd_get_s(VF_SYSR_NAME);
-    bool sys = name && *name, only = st != 2;
-    int tab = only ? 1 : sys ? s_tr_tab : 0;
-    show(M.tr_tabs, sys && !only);
-    show(M.tr_here, !only);
+    bool sys = name && *name && (st == 2 || st == 3), only = st != 2, hold = vmfd_get_s(VF_HOLD_SUM) != NULL;
+    int tab = s_tr_tab == 2 && hold ? 2 : only ? (sys ? 1 : 2) : sys && s_tr_tab == 1 ? 1 : 0;
+    show(M.tr_tabs, (sys && !only) || (hold && (sys || !only)));
+    show(M.tr_tab[0], !only);
+    show(M.tr_tab[1], sys);
+    show(M.tr_tab[2], hold);
+    // (A small panel gives the hold all its width: the buttons need it.)
+    show(M.tr_here, !only && !(tab == 2 && g_compact));
     show(M.tr_hb, tab == 0);
     show(M.tr_sysl, tab == 1);
-    if (!sys) return;
-    for (int i = 0; i < 2; i++) {
+    show(M.tr_holdl, tab == 2);
+    for (int i = 0; i < 3; i++) {
         lv_obj_t *l = lv_obj_get_child(M.tr_tab[i], 0);
         bool on = i == tab;
         lv_obj_set_style_bg_color(M.tr_tab[i], C(on ? T->accent : T->panel2), 0);
         lv_obj_set_style_bg_opa(M.tr_tab[i], LV_OPA_COVER, 0);
         if (l) lv_obj_set_style_text_color(l, C(on ? T->on_accent : T->text), 0);
     }
-    snprintf(b, sizeof b, g_compact ? "%s" : "All of %s", name);
-    if (lv_obj_get_child(M.tr_tab[1], 0)) ui_set_text(lv_obj_get_child(M.tr_tab[1], 0), ui_up(b));
+    if (tab == 2) update_hold();
+    if (!sys) return;
+    snprintf(b, sizeof b, "All of %s", name);
+    if (!g_compact && lv_obj_get_child(M.tr_tab[1], 0)) ui_set_text(lv_obj_get_child(M.tr_tab[1], 0), ui_up(b));
     if (tab != 1) return;
     if (n) snprintf(b, sizeof b, "Profit, and per hour with getting there. Tap a run to start it.");
     else snprintf(b, sizeof b, vmfd_i(VF_CARGO_SCU, 0) > 0 ? "No run in %s pays with your hold and wallet right now." : "Sit in the ship you're hauling with: its hold isn't known yet.", name);
@@ -1402,21 +1478,24 @@ static void build_trade(void) {
     lv_obj_set_style_pad_right(hr, g_compact ? 5 : 8, 0);
     M.tr_list = list;
     grid_row(list, 5, TR_COLS, M.tr_rows[0], T->text);   // (the others when the page has its size)
-    lv_obj_t *rp = panel(M.tr_body, "best runs", 1, false);
+    lv_obj_t *rp = panel(M.tr_body, g_compact ? "runs" : "runs and hold", 1, false);
     M.tr_tabs = ui_row(rp, 4);
-    static const char *tabs[2] = {"From here", "System"};
-    for (int i = 0; i < 2; i++) {
-        M.tr_tab[i] = ui_nav_btn(M.tr_tabs, tabs[i], tr_tab_cb, (void *)(intptr_t)i, false);
+    static const char *tabs[3] = {"From here", "System", "Hold"}, *small[3] = {"Here", "All", "Hold"};
+    for (int i = 0; i < 3; i++) {
+        M.tr_tab[i] = ui_nav_btn(M.tr_tabs, g_compact ? small[i] : tabs[i], tr_tab_cb, (void *)(intptr_t)i, false);
         lv_obj_set_width(M.tr_tab[i], 1);
         lv_obj_set_flex_grow(M.tr_tab[i], 1);
         lv_obj_set_height(M.tr_tab[i], g_compact ? 24 : 32);
         lv_obj_t *l = lv_obj_get_child(M.tr_tab[i], 0);
+        if (g_compact) lv_obj_set_style_pad_hor(M.tr_tab[i], 0, 0);
+        if (l && g_compact) lv_obj_set_style_text_letter_space(l, 0, 0);
         if (l) { lv_obj_set_style_text_font(l, F.small, 0); lv_label_set_long_mode(l, LV_LABEL_LONG_DOT); lv_obj_set_width(l, LV_PCT(100)); lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0); }
     }
     M.tr_sysl = ui_box(rp);
     lv_obj_t *runs = M.tr_hb = ui_box(rp);
-    for (int i = 0; i < 2; i++) {
-        lv_obj_t *o = i ? runs : M.tr_sysl;
+    M.tr_holdl = ui_box(rp);
+    for (int i = 0; i < 3; i++) {
+        lv_obj_t *o = i == 2 ? M.tr_holdl : i ? runs : M.tr_sysl;
         lv_obj_set_width(o, LV_PCT(100));
         lv_obj_set_height(o, 1);
         lv_obj_set_flex_grow(o, 1);
@@ -1428,6 +1507,15 @@ static void build_trade(void) {
     lv_obj_set_scrollbar_mode(M.tr_sysl, LV_SCROLLBAR_MODE_AUTO);
     lv_obj_set_style_pad_right(M.tr_sysl, g_compact ? 5 : 8, 0);
     M.tr_sysn = wrap_label(M.tr_sysl, F.small, T->dim, "");
+    ui_scrolls(M.tr_holdl);
+    lv_obj_set_scroll_dir(M.tr_holdl, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(M.tr_holdl, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_set_style_pad_right(M.tr_holdl, g_compact ? 5 : 8, 0);
+    M.hd_sum = wrap_label(M.tr_holdl, F.small, T->text, "");
+    M.hd_sell = wrap_label(M.tr_holdl, F.small, T->text, "");
+    M.hd_go = ui_nav_btn(M.tr_holdl, "Guide me there", hold_go_cb, NULL, false);
+    lv_obj_set_size(M.hd_go, LV_PCT(100), g_compact ? 26 : 36);
+    lv_obj_add_flag(M.tr_holdl, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(M.tr_sysl, LV_OBJ_FLAG_HIDDEN);
     static const int pc3[3] = {8, 3, 4};
     lv_obj_t *rh = M.tr_rh = grid_row(runs, 3, pc3, NULL, T->dim);
@@ -1499,9 +1587,10 @@ static void update_trade(void) {
     ui_set_text(M.tr_msg, msg ? msg : "");
     char anyr[FMAX][FLEN];
     bool sysr = st == 3 && split(vmfd_get_s(VF_SYSR0), anyr) >= 6;   // out in space: the system's runs all the same
-    show(M.tr_msg, msg != NULL && !sysr);
-    show(M.tr_body, st == 2 || sysr);
-    if (st == 2 || sysr) update_trade_system(st);
+    bool hold = st != 1 && vmfd_get_s(VF_HOLD_SUM) != NULL;
+    show(M.tr_msg, msg != NULL && !sysr && !(hold && st == 3));
+    show(M.tr_body, st == 2 || sysr || hold);
+    if (st == 2 || sysr || hold) update_trade_system(st);
     const char *w = vmfd_get_s(VF_TRADE_WHERE);
     ui_set_text(M.tr_where, w && *w ? w : "--");
     char b[176];

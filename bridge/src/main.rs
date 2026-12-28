@@ -65,6 +65,9 @@ mod shipmodel;
 mod keybinds;
 mod keyprofile;
 mod ledger;
+mod events;
+mod finds;
+mod hold;
 mod parked;
 mod life;
 mod situation;
@@ -734,6 +737,27 @@ async fn main() -> Result<()> {
                     continue;
                 }
                 // Your answers in your fleet's operation, from the WING page.
+                if let Some(op) = req.action.strip_prefix("starscreen_hold_") {
+                    let dir = paths::data_dir();
+                    let row = |p: &str| op.strip_prefix(p).and_then(|n| n.parse::<usize>().ok());
+                    let ok = if let Some(i) = row("tenup") {
+                        hold::nudge(&dir, i, 10.0);
+                        true
+                    } else if let Some(i) = row("tendown") {
+                        hold::nudge(&dir, i, -10.0);
+                        true
+                    } else if let Some(i) = row("up") {
+                        hold::nudge(&dir, i, 1.0);
+                        true
+                    } else if let Some(i) = row("down") {
+                        hold::nudge(&dir, i, -1.0);
+                        true
+                    } else {
+                        op == "go" && hold::go_best(&dir).is_some()
+                    };
+                    (req.reply)(u8::from(ok));
+                    continue;
+                }
                 if let Some(op) = req.action.strip_prefix("starscreen_run_") {
                     let dir = paths::data_dir();
                     match op {
@@ -1114,6 +1138,7 @@ async fn main() -> Result<()> {
     // StarScreen's own navigation: /showlocation positions and StarMap's places.
     let mut refinery = refinery::Refinery::default();
     mining::start();
+    events::start(paths::data_dir());
     navcore::set_au(args.distance_au);
     let mut nav = navigator::Navigator::start(!args.no_showlocation && !is_demo);
     if args.no_locate_keys || is_demo {
@@ -2198,6 +2223,13 @@ async fn main() -> Result<()> {
                     // These two are about what's on the panels, not only what the game sends.
                     voice::Cmd::Ask(q @ (voice::Question::Wing | voice::Question::Fit | voice::Question::Traded | voice::Question::Earned | voice::Question::Spent | voice::Question::Balance | voice::Question::TradePlan | voice::Question::TradeNext | voice::Question::Belt)) => answer_with(&companion, voice::answer(q, &published.snap), |t| v.say(t)),
                     voice::Cmd::TradeFrom(w) => answer_with(&companion, tradeplan::spoken_from(&paths::data_dir(), &published.snap, w), |t| v.say(t)),
+                    voice::Cmd::Load(a) => answer_with(&companion, hold::answer(&paths::data_dir(), &published.snap, a), |t| v.say(t)),
+                    voice::Cmd::Events(a) => answer_with(&companion, events::answer(a), |t| v.say(t)),
+                    voice::Cmd::Finds(a) => {
+                        let fix = nav.fix();
+                        let t = finds::answer(&paths::data_dir(), a, &live, fix.as_ref(), || nav.command(navigator::Cmd::Locate));
+                        answer_with(&companion, t, |t| v.say(t));
+                    }
                     voice::Cmd::Parked(a) => answer_with(&companion, parked::answer(&paths::data_dir(), a, chrono::Utc::now().timestamp_millis()), |t| v.say(t)),
                     voice::Cmd::Ask(q) => answer_with(&companion, voice::answer(q, &live), |t| v.say(t)),
                     voice::Cmd::OpReady => answer_with(&companion, starglance::ready().into(), |t| v.say(t)),
@@ -2595,13 +2627,29 @@ async fn main() -> Result<()> {
                     money_channel = Some(now);
                     let ch = gamelog::channel(&passphrase::channel_dirs(args.game_dir.as_deref()));
                     ledger::set_channel(&paths::data_dir(), &ch);
+                    if parked::channel() != ch {
+                        finds::channel_changed(&paths::data_dir());
+                    }
                     parked::set_channel(&paths::data_dir(), &ch);
                 }
                 ledger::tick(&paths::data_dir(), &snap, chrono::Utc::now().timestamp_millis());
+                hold::tick(&paths::data_dir(), chrono::Utc::now().timestamp_millis());
                 parked::tick(&paths::data_dir(), &snap, &logbook.handle, nav.fix().as_ref(), chrono::Utc::now().timestamp_millis());
             }
         }
         refinery.publish(&mut snap);
+        if !is_demo {
+            hold::publish(&paths::data_dir(), &mut snap);
+            for (name, how, q, note) in std::mem::take(&mut *finds::FROM_APP.lock().expect("finds app")) {
+                if !finds::log(&paths::data_dir(), &name, &how, q, &note, &snap, nav.fix().as_ref()) {
+                    nav.command(navigator::Cmd::Locate);
+                }
+            }
+            if let Some(say) = finds::tick(&paths::data_dir(), nav.fix().as_ref()) {
+                *voice::SAY_LATER.lock().expect("say later") = Some(say);
+            }
+        }
+        events::publish(&mut snap);
         // Where VerseGuide's destination is, and the PlanetFab pictures of the body you're on.
         {
             use fields_gen::id;

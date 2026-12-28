@@ -1,0 +1,17 @@
+{
+  "note": "The yearly events of the 'verse. 'dates' holds what RSI has announced (UTC, checked by hand); 'start' and 'days' are when it's usually held, going by last time. StarScreen reads this file from GitHub once a day, so new dates need no new release.",
+  "checked": "2026-12-28",
+  "events": [
+    {"key": "red", "name": "Red Festival", "start": "02-06", "days": 14, "by_year": {"2027": "02-06", "2028": "01-26", "2029": "02-13"}, "about": "Old Earth's new year: red and gold, and red envelopes of credits hidden about by the Banu.", "dates": []},
+    {"key": "coramor", "name": "Coramor", "start": "02-11", "days": 12, "about": "The holiday of love, for Yuri Ilyin, who was lost looking for Corazon Tan.", "dates": []},
+    {"key": "stella", "name": "Stella Fortuna", "start": "03-12", "days": 18, "about": "A festival of luck, and of those who take a chance.", "dates": []},
+    {"key": "invictus", "name": "Invictus Launch Week", "say": ["invictus", "fleet week", "defense con", "defensecon"], "start": "05-14", "days": 13, "about": "The Navy shows its ships and signs up recruits. Ships to try for free.", "dates": []},
+    {"key": "alien", "name": "Alien Week", "start": "06-17", "days": 19, "about": "First Contact Day and the ships and people of other species.", "dates": []},
+    {"key": "foundation", "name": "Foundation Festival", "start": "07-29", "days": 12, "about": "A month for helping others: old hands show new pilots the ropes.", "dates": []},
+    {"key": "showdown", "name": "Ship Showdown", "start": "08-26", "days": 7, "about": "Pilots vote for the best ship there is.", "dates": []},
+    {"key": "pirate", "name": "Pirate Week", "start": "09-15", "days": 7, "about": "A week for outlaws and those who fly like them.", "dates": []},
+    {"key": "vara", "name": "Day of the Vara", "start": "10-21", "days": 19, "about": "Masks, costumes and frights.", "dates": []},
+    {"key": "iae", "name": "Intergalactic Aerospace Expo", "say": ["iae", "aerospace expo", "the expo"], "start": "11-13", "days": 14, "about": "Every maker shows its ships, and you can try them for free.", "dates": []},
+    {"key": "luminalia", "name": "Luminalia", "start": "12-10", "days": 32, "about": "Lamps lit and gifts given, a festival of the Banu that Humans took up. The day itself is 22 December.", "dates": [["2026-12-10T16:00:00Z", "2027-01-11T20:00:00Z"]]}
+  ]
+}
