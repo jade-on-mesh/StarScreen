@@ -95,6 +95,7 @@ mod lore;
 mod lorebook;
 mod loot;
 mod radio;
+mod hail;
 mod stations;
 mod themes;
 mod wifi;
@@ -1203,6 +1204,7 @@ async fn main() -> Result<()> {
     let mut hit_watch = hitframe::Watch::default();
     hitframe::load(&data_dir);
     let mut brief_at = std::time::Instant::now();
+    let mut arrivals = hail::Arrivals::default();
     let (mut radio_on_since, mut radio_page_shown): (Option<std::time::Instant>, bool) = (None, false);
     let mut director = (!args.no_situation).then(situation::Director::new);
     let (mut voice_state, mut voice_text, mut voice_seq) = (0u8, String::new(), 0i32);
@@ -1454,6 +1456,7 @@ async fn main() -> Result<()> {
                     }
                     if !is_demo {
                         ledger::hear(&paths::data_dir(), &e, chrono::Utc::now().timestamp_millis());
+                        arrivals.hear(&e, &logbook.handle, chrono::Utc::now().timestamp_millis());
                         parked::hear(&paths::data_dir(), &e, &logbook.handle, logbook.geid, chrono::Utc::now().timestamp_millis());
                     }
                     if comms.note_log(&e, now) {
@@ -2071,21 +2074,24 @@ async fn main() -> Result<()> {
                             wire::Value::Str(p) if !p.is_empty() => p.clone(),
                             _ => orglogo::boot(&data_dir).rsi_handle,
                         };
-                        let song = song.to_owned();
+                        // ("For my crew": the station hears who it's for first, if you've switched that on.)
+                        let (song, who) = hail::split(song);
+                        let settings = radio::load(&data_dir);
+                        if let (Some(c), Some(hail::Who::Mine)) = (&companion, &who) {
+                            if settings.hail && hail::clean_crew(&settings.crew).is_empty() && companion::may_ask_crew() {
+                                let _ = c.tx.send(companion::Req::AskCrew(song));
+                                continue;
+                            }
+                        }
                         let say_tx = companion.as_ref().map(|c| c.tx.clone());
                         tracing::info!("radio: requesting \"{song}\" for {user} (StarScreen build {} {})", env!("CARGO_PKG_VERSION"), option_env!("SS_BUILD").unwrap_or("dev"));
                         std::thread::spawn(move || {
-                            let outcome = radio::request_outcome(&song, &user).unwrap_or_else(|e| radio::Outcome {
-                                queued: false,
-                                asked: song.clone(),
-                                song: song.clone(),
-                                reply: format!("{e:#}"),
-                            });
+                            let (outcome, told) = hail::request(&settings, &song, who.as_ref(), &user);
                             tracing::info!("radio request: {} ({})", if outcome.queued { "queued" } else { "not queued" }, outcome.reply);
                             match say_tx {
                                 // She puts it in her own words.
                                 Some(tx) => {
-                                    let _ = tx.send(companion::Req::SongDone(outcome));
+                                    let _ = tx.send(companion::Req::SongDone(outcome, told));
                                 }
                                 None => {
                                     let line = if outcome.queued {
@@ -2093,6 +2099,7 @@ async fn main() -> Result<()> {
                                     } else {
                                         format!("The People's Radio didn't take the request: {}", outcome.reply)
                                     };
+                                    let line = told.iter().fold(line, |l, t| format!("{l} {}", t.line()));
                                     *voice::SAY_LATER.lock().expect("say later") = Some(line);
                                 }
                             }
@@ -2835,6 +2842,15 @@ async fn main() -> Result<()> {
         }
         published.planet[7] = itemfinder::PICTURE.lock().expect("item picture").clone();
         snap.put(fields_gen::id::ITEM_PIC_REV, published.planet[7].as_ref().map_or(wire::Value::Absent, |t| wire::Value::I32(t.rev)));
+        // Landed at Levski: The People's Radio hears of it, if you've switched that on.
+        if !is_demo && arrivals.tick(chrono::Utc::now().timestamp_millis()) {
+            // (The name your song requests go under.)
+            let user = match live.get(fields_gen::id::PLAYER) {
+                wire::Value::Str(p) if !p.is_empty() => p.clone(),
+                _ => logbook.handle.clone(),
+            };
+            hail::landed(&data_dir, &user);
+        }
         // The radio: quiet under the companion's voice; what it's playing, for the panels.
         radio::DUCK.store(companion::STATUS.lock().expect("companion").state == 4, std::sync::atomic::Ordering::Relaxed);
         let radio_on = radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);

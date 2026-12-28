@@ -740,6 +740,12 @@ pub fn song_ask(t: &str) -> bool {
 
 /// The song in a request sentence, if it is one.
 pub fn radio_request_text(t: &str) -> Option<String> {
+    // Who it's for ("for my crew") is put aside, then back at the end.
+    let (t, who) = crate::hail::split(t);
+    song_in(&t).map(|s| crate::hail::join(&s, who.as_ref()))
+}
+
+fn song_in(t: &str) -> Option<String> {
     let station = ["the people's radio", "the peoples radio", "people's radio", "peoples radio", "the radio", "the station", "radio"];
     let mut song: Option<&str> = None;
     for st in station {

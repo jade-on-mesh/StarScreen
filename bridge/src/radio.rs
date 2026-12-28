@@ -45,6 +45,10 @@ pub struct Settings {
     pub player_channel: String,
     /// The station picked last (stations.rs's key, or "own" for the address above): what Play starts.
     pub station: String,
+    /// Tell The People's Radio when you land at Levski, and who a song is for (hail.rs).
+    pub hail: bool,
+    /// Your crew, for "play Andromedik for my crew".
+    pub crew: String,
 }
 
 impl Settings {
@@ -74,6 +78,8 @@ impl Default for Settings {
             player: DEFAULT_PLAYER.into(),
             player_channel: DEFAULT_PLAYER_CHANNEL.into(),
             station: String::new(),
+            hail: false,
+            crew: String::new(),
         }
     }
 }
@@ -1218,14 +1224,19 @@ fn request_once(song: &str, user: &str) -> Result<String> {
     r
 }
 
+/// Your name as the station gets it.
+pub fn user_name(user: &str) -> String {
+    let user: String = user.chars().filter(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | ' ')).take(40).collect();
+    if user.trim().is_empty() { "StarScreen listener".to_owned() } else { user.trim().to_owned() }
+}
+
 fn request_once_inner(song: &str, user: &str) -> Result<String> {
     let song: String = song.chars().filter(|c| !c.is_control()).take(120).collect();
     let song = song.trim();
     if song.is_empty() {
         anyhow::bail!("say what to play");
     }
-    let user: String = user.chars().filter(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | ' ')).take(40).collect();
-    let user = if user.trim().is_empty() { "StarScreen listener".to_owned() } else { user.trim().to_owned() };
+    let user = user_name(user);
     let (code, body) = station_page(REQUEST_URL, &[("input", song), ("username", &user)], 400_000)?;
     let why = clean_reply(&body);
     if code == 200 {
@@ -1273,6 +1284,31 @@ fn station_page(url: &str, ask: &[(&str, &str)], most: u64) -> Result<(u16, Stri
         }
     }
     anyhow::bail!("the station didn't answer")
+}
+
+/// Sends a form to a page of the station's website, once: its status and what it says. The page is
+/// looked at first, which gets past the web host's browser check, so the form itself isn't what's
+/// turned away.
+pub fn station_form(url: &str, form: &[(&str, &str)]) -> Result<(u16, String)> {
+    station_page(url, &[], 20_000)?;
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(std::time::Duration::from_secs(10))
+        .timeout_read(std::time::Duration::from_secs(15))
+        .redirects(0)
+        .user_agent(concat!("StarScreen/", env!("CARGO_PKG_VERSION")))
+        .build();
+    let mut req = agent.post(url);
+    if let Some(c) = HOST_COOKIE.lock().expect("radio cookie").clone() {
+        req = req.set("Cookie", &c);
+    }
+    let (code, r) = match req.send_form(form) {
+        Ok(r) => (r.status(), r),
+        Err(ureq::Error::Status(code, r)) => (code, r),
+        Err(e) => anyhow::bail!("couldn't reach the station ({})", e.kind()),
+    };
+    let mut raw = Vec::new();
+    r.into_reader().take(4000).read_to_end(&mut raw)?;
+    Ok((code, String::from_utf8_lossy(&raw).into_owned()))
 }
 
 static HOST_COOKIE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);

@@ -1158,5 +1158,9 @@
   "ev.about.iae": "Every maker shows its ships, and you can try them for free.",
   "ev.about.luminalia": "Lamps lit and gifts given, a festival of the Banu that Humans took up. The day itself is 22 December.",
   "nav.manual": "Manual",
-  "man.lead": "What you can touch and what you can say, page by page. Type in the search box to find one thing."
+  "man.lead": "What you can touch and what you can say, page by page. Type in the search box to find one thing.",
+  "rd.hail": "Let The People's Radio know when I land at Levski",
+  "rd.hail.note": "Sends your pilot name to the station, which may say it on air. Nothing else about where you are is ever sent.",
+  "rd.crew": "Your crew's name",
+  "rd.crew.note": "With the switch on, say \"play Andromedik for my crew\" and the station gets this name too, so a host can say who the song is for."
 }

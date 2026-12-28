@@ -961,6 +961,8 @@ main:has(#loadout:not(.hide)){overflow:visible}
         <button class="btn" id="rd-req-go" type="button">Send request</button>
       </div>
       <p class="dim">The station's DJ reads out who asked. Or say it to the voice companion: "Tell The People's Radio to play…". <span id="rd-req-msg"></span></p>
+      <label class="sw"><input type="checkbox" id="rd-hail"><span><b data-i18n="rd.hail">Let The People's Radio know when I land at Levski</b><span class="dim" data-i18n="rd.hail.note">Sends your pilot name to the station, which may say it on air. Nothing else about where you are is ever sent.</span></span></label>
+      <div class="fields"><label><span data-i18n="rd.crew">Your crew's name</span> <input type="text" id="rd-crew" maxlength="30" autocomplete="off"><span class="dim" data-i18n="rd.crew.note">With the switch on, say "play Andromedik for my crew" and the station gets this name too, so a host can say who the song is for.</span></label></div>
       <div class="fields"><label><span data-i18n="rd.picture">Radio picture on the panels</span> <select id="rd-wave"><option value="bars" data-i18n="rd.wave.bars">Bars: big, the last second or so</option><option value="fine" data-i18n="rd.wave.fine">Fine: like a DJ deck, the last 4 seconds in lows, mids and highs</option><option value="eq" data-i18n="rd.wave.eq">Equaliser: 32 bands, 40 Hz to 16 kHz</option></select></label></div>
       <div class="fields"><label for="rd-vol"><span data-i18n="rd.volume">Volume</span> <span class="row" style="gap:8px;align-items:center"><input type="range" id="rd-vol" min="0" max="100" step="5" style="flex:1"><span id="rd-vol-t" class="dim" style="min-width:3em"></span></span></label></div>
       <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="rd-play" type="button" data-i18n="rd.play">Play</button><button class="btn ghost" id="rd-stop" type="button" data-i18n="rd.stop">Stop</button><span id="rd-msg" class="dim grow"></span></div>
@@ -4294,6 +4296,8 @@ async function rdLoad() {
     $("rd-out").value = r.output || "windows";
     $("rd-url").value = r.url === "https://us1.streamingpulse.com/ssl/7058" ? "" : (r.url || "");
     $("rd-vol").value = r.volume ?? 60;
+    $("rd-hail").checked = !!r.hail;
+    $("rd-crew").value = r.crew || "";
     $("rd-wave").value = ["fine", "eq"].includes(r.wave) ? r.wave : "bars";
   }
   rdStations(r);
@@ -4307,6 +4311,9 @@ $("rd-stop").onclick = () => rdSend({ op: "stop" });
 $("rd-out").onchange = () => rdSend();
 $("rd-wave").onchange = () => api("/api/radio", { wave: $("rd-wave").value }).then(rdLoad);
 $("rd-url").onchange = () => rdSend();
+$("rd-hail").onchange = () => api("/api/radio", { hail: $("rd-hail").checked }).then(rdLoad);
+// (The name comes back as the station will get it: letters, digits, spaces, - and _.)
+$("rd-crew").onchange = () => api("/api/radio", { crew: $("rd-crew").value }).then(() => { rdLoaded = false; return rdLoad(); });
 $("rd-vol").oninput = () => { $("rd-vol-t").textContent = $("rd-vol").value + "%"; };
 $("rd-vol").onchange = () => api("/api/radio", { volume: Number($("rd-vol").value) }).then(rdLoad);
 setInterval(() => { if (!$("options").classList.contains("hide")) rdLoad(); }, 1500);

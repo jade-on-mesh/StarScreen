@@ -101,6 +101,10 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
   of each you have. Open one for what it takes and where the rest is; tap a place to set a course.
 - **Wikelo's trades on the RES page**, the same way: what he gives, what he wants, ticked off as the game's
   log shows you storing, buying or carrying it, or by a tap.
+- **The People's Radio can say your name on air.** Switch on *Let The People's Radio know when I land at
+  Levski* (Options › Radio, off by default), and a host may welcome you when you land there. With it on,
+  "play Andromedik for my crew" (or "for Team Exile") tells the station who the song is for. The station gets
+  your pilot name and your crew's name, nothing else, and nothing while it's off.
 - By voice: "show my loadout", "show crafting", "show Wikelo". (These lists aren't on the 2.8 and 4.0 inch
   CYDs.)
 
@@ -1312,7 +1316,8 @@ page then shows a VerseGuide card. A development bridge doesn't update itself.
 
 - Telemetry goes from the game to the bridge on your PC and to the panels on its USB ports, and
   nowhere else, with one exception you turn on yourself (the next point). Flights are recorded in `%LOCALAPPDATA%\StarScreen\flights` on your PC.
-- Nothing from the game leaves your PC unless you turn on *Tell a cloud brain about my flying* (Options › Voice companion, off by default). Then the cloud brain you chose gets a short summary of your recent sessions, the places you go and how the ship stands, with each thing the companion says, under that service's terms; turn it off and nothing more is sent. The network is used only when you ask: `--fetch-models`
+- The People's Radio gets your pilot name with each song you request. With *Let The People's Radio know when I land at Levski* on (Options › Radio, off by default), it also hears when you've landed there, and your crew's name when a song is for them. The landing is read from Game.log, not from telemetry.
+- Apart from that, nothing from the game leaves your PC unless you turn on *Tell a cloud brain about my flying* (Options › Voice companion, off by default). Then the cloud brain you chose gets a short summary of your recent sessions, the places you go and how the ship stands, with each thing the companion says, under that service's terms; turn it off and nothing more is sent. The network is used only when you ask: `--fetch-models`
   (FleetYards, ships you name, before you play), `--trade` (UEX, the whole market, on a timer),
   `--wing` (your handle and pings, encrypted). The mining helper downloads public game data
   (Star Citizen Wiki API) and prices (UEX), the arrival check the lists of places and ships (UEX), and the radio The People's Radio's schedule; nothing about you is sent. Voice commands use Windows' own speech engine, on your PC. The voice companion, if you set it up, sends what you say (and no game data, unless you turned that option on) to ElevenLabs and the brain you chose.

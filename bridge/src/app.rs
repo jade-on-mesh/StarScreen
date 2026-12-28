@@ -1667,7 +1667,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             let playing = crate::radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);
             json_ok(&stream, &json!({
                 "url": r.url, "name": crate::radio::STATION.lock().expect("radio").clone(), "station": r.current(), "own": r.has_own(),
-                "stations": crate::stations::STATIONS.iter().map(|s| json!({"key": s.key, "short": s.short, "name": s.name, "freq": s.freq})).collect::<Vec<_>>(), "output": r.output, "volume": r.volume, "wave": r.wave, "playing": playing,
+                "stations": crate::stations::STATIONS.iter().map(|s| json!({"key": s.key, "short": s.short, "name": s.name, "freq": s.freq})).collect::<Vec<_>>(), "output": r.output, "volume": r.volume, "wave": r.wave, "hail": r.hail, "crew": r.crew, "playing": playing,
                 "title": crate::radio::TITLE.lock().expect("radio").clone(), "error": crate::radio::ERROR.lock().expect("radio").clone(),
             }))
         }
@@ -1692,6 +1692,12 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             }
             if let Some(v) = body["wave"].as_str() {
                 r.wave = match v { "fine" | "eq" => v.into(), _ => "bars".into() };
+            }
+            if let Some(v) = body["hail"].as_bool() {
+                r.hail = v;
+            }
+            if let Some(v) = body["crew"].as_str() {
+                r.crew = crate::hail::clean_crew(v);
             }
             retune |= r.output != was;
             crate::radio::save(&data_dir(), &r)?;

@@ -240,7 +240,9 @@ pub enum Req {
     /// A missile call was just made (`shout`): listen for the yes.
     HearGo,
     /// How a song request went: she tells the pilot in a line of her own.
-    SongDone(crate::radio::Outcome),
+    SongDone(crate::radio::Outcome, Option<crate::hail::Told>),
+    /// A song for "my crew", which has no name yet: asks for it (once), then sends the song.
+    AskCrew(String),
     /// "What is this place?": the lore of where you are (place, body, system), asked for out loud.
     AboutHere(String, String, String),
     /// The answer to a question, worked out by the bridge: say it, then listen for more.
@@ -440,8 +442,12 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
                 let _ = out.send(Out::WindowsSay(text));
                 Err(e)
             }),
-            Some(Req::SongDone(o)) => {
-                let line = song_line(&cfg, &data_dir, &o);
+            Some(Req::SongDone(o, told)) => {
+                let mut line = song_line(&cfg, &data_dir, &o);
+                // (Always in these words: whether the station heard who it's for isn't hers to guess.)
+                if let Some(t) = told.filter(|t| o.queued || !matches!(t, crate::hail::Told::Heard(_))) {
+                    line = format!("{line} {}", t.line());
+                }
                 speak(&cfg, &line, &stop).map(|_| log_line("ai", &line))
             }
             Some(Req::Fixed(text)) => fixed(&cfg, &data_dir, &text, &stop).or_else(|e| {
@@ -480,6 +486,21 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
                     converse(&cfg, &data_dir, false, Duration::ZERO, ANSWER, &mut mem, &out, &stop).map(|_| ())
                 });
                 SONG_ASKED.store(false, Ordering::Relaxed);
+                last_activity = Instant::now();
+                r
+            }
+            Some(Req::AskCrew(song)) => {
+                *CREW_ASKED.lock().expect("crew") = Some(song);
+                let line = "What's your crew called? The station can say it on air.";
+                log_line("ai", line);
+                let r = speak(&cfg, line, &stop).and_then(|_| {
+                    std::thread::sleep(Duration::from_millis(250));
+                    converse(&cfg, &data_dir, false, Duration::ZERO, ANSWER, &mut mem, &out, &stop).map(|_| ())
+                });
+                // No answer: the song goes in as it is.
+                if let Some(song) = CREW_ASKED.lock().expect("crew").take() {
+                    let _ = out.send(Out::Command(format!("song request {song}")));
+                }
                 last_activity = Instant::now();
                 r
             }
@@ -688,6 +709,15 @@ fn song_line(cfg: &Config, data_dir: &std::path::Path, o: &crate::radio::Outcome
 
 /// Set while it waits for the song after "request a song" (the next thing you say is the request).
 static SONG_ASKED: AtomicBool = AtomicBool::new(false);
+
+/// The song waiting while she asks what your crew is called (your next words are its name).
+static CREW_ASKED: Mutex<Option<String>> = Mutex::new(None);
+
+/// She asks for the crew's name once; after that the radio's settings are the place for it.
+pub fn may_ask_crew() -> bool {
+    static ASKED: AtomicBool = AtomicBool::new(false);
+    !ASKED.swap(true, Ordering::Relaxed)
+}
 
 /// The song out of an answer to "what would you like to hear?" ("play daft punk", "how about one more time").
 fn song_from_answer(t: &str) -> String {
@@ -927,6 +957,30 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, back: Duration,
             mem.save(data_dir);
             return cached(cfg, data_dir, line, stop).map(|_| None);
         }
+    }
+    // "What's your crew called?": your next words are its name, kept in the radio's settings.
+    let waiting = CREW_ASKED.lock().expect("crew").take();
+    if let Some(song) = waiting {
+        let t = crate::voice::fold(&text, "computer");
+        let no = matches!(t.as_str(), "never mind" | "nevermind" | "cancel" | "forget it" | "nothing" | "no" | "nope" | "no thanks" | "skip it" | "i don't have one" | "");
+        let crew = if no { String::new() } else { crate::hail::crew_answer(&text) };
+        let line = if crew.is_empty() {
+            let _ = out.send(Out::Command(format!("song request {song}")));
+            "Just the song, then.".to_owned()
+        } else {
+            let mut s = crate::radio::load(data_dir);
+            s.crew = crew.clone();
+            if let Err(e) = crate::radio::save(data_dir, &s) {
+                tracing::warn!("radio.json: {e:#}");
+            }
+            let _ = out.send(Out::Command(format!("song request {song} for my crew")));
+            format!("{crew}. Sending that to The People's Radio.")
+        };
+        log_line("ai", &line);
+        mem.push(text, line.clone());
+        mem.save(data_dir);
+        speak(cfg, &line, stop)?;
+        return Ok(None);
     }
     // "Request a song": it asks what you'd like, and your next words are the request.
     if SONG_ASKED.swap(false, Ordering::Relaxed) {
@@ -1703,7 +1757,8 @@ fn doing_prompt() -> String {
          digits. The radio has these stations. {stations}. When the pilot asks for a kind of music, a mood or an activity \
          rather than a station, pick the one that suits it best, say its name and play it; if none plays quite that, play the nearest and say so. \
          You can request songs on The People's Radio (not on the others) for the pilot, under their name: when they name a song or \
-         artist, use {{{{do: song request <the song or artist>}}}}, like {{{{do: song request daft punk}}}}; if they want to \
+         artist, use {{{{do: song request <the song or artist>}}}}, like {{{{do: song request daft punk}}}}; if it's for \
+         their crew, add that: {{{{do: song request daft punk for my crew}}}} or {{{{do: song request daft punk for team exile}}}}; if they want to \
          request one but haven't said which, ask what song or artist they'd like. Never say you can't request songs. \
          These are the only things you can do: you have no scanners, sensors or readings of your own, and nothing \
          comes back later. Never say you're scanning, checking, searching or working on something, never ask the pilot \
@@ -1716,6 +1771,12 @@ fn doing_prompt() -> String {
 /// "Play world on fire", "queue up some sub focus" (folded): the song or artist. Not what "play"
 /// means elsewhere, nor "request" for landing.
 pub fn play_ask(t: &str) -> Option<String> {
+    // Who it's for ("for my crew") is put aside, then back at the end.
+    let (t, who) = crate::hail::split(t);
+    song_to_play(&t).map(|s| crate::hail::join(&s, who.as_ref()))
+}
+
+fn song_to_play(t: &str) -> Option<String> {
     let (lead, what) = ["play me ", "play us ", "play ", "queue up ", "queue ", "request "].iter().find_map(|l| t.strip_prefix(l).map(|r| (*l, r)))?;
     let words: Vec<&str> = what.split_whitespace().collect();
     let first = *words.first()?;
