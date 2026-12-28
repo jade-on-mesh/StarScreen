@@ -338,6 +338,56 @@
 0x1037  trade37              str     Commodity here (more rows)
 0x1038  trade38              str     Commodity here (more rows)
 0x1039  trade39              str     Commodity here (more rows)
+0x103A  trade40              str     Commodity here (more rows)
+0x103B  trade41              str     Commodity here (more rows)
+0x103C  trade42              str     Commodity here (more rows)
+0x103D  trade43              str     Commodity here (more rows)
+0x103E  trade44              str     Commodity here (more rows)
+0x103F  trade45              str     Commodity here (more rows)
+0x1040  trade46              str     Commodity here (more rows)
+0x1041  trade47              str     Commodity here (more rows)
+0x1042  trade48              str     Commodity here (more rows)
+0x1043  trade49              str     Commodity here (more rows)
+0x1044  trade50              str     Commodity here (more rows)
+0x1045  trade51              str     Commodity here (more rows)
+0x1046  trade52              str     Commodity here (more rows)
+0x1047  trade53              str     Commodity here (more rows)
+0x1048  trade54              str     Commodity here (more rows)
+0x1049  trade55              str     Commodity here (more rows)
+0x104A  trade56              str     Commodity here (more rows)
+0x104B  trade57              str     Commodity here (more rows)
+0x104C  trade58              str     Commodity here (more rows)
+0x104D  trade59              str     Commodity here (more rows)
+0x104E  trade60              str     Commodity here (more rows)
+0x104F  trade61              str     Commodity here (more rows)
+0x1050  trade62              str     Commodity here (more rows)
+0x1051  trade63              str     Commodity here (more rows)
+0x1052  trade64              str     Commodity here (more rows)
+0x1053  trade65              str     Commodity here (more rows)
+0x1054  trade66              str     Commodity here (more rows)
+0x1055  trade67              str     Commodity here (more rows)
+0x1056  trade68              str     Commodity here (more rows)
+0x1057  trade69              str     Commodity here (more rows)
+0x1058  trade70              str     Commodity here (more rows)
+0x1059  trade71              str     Commodity here (more rows)
+0x105A  trade72              str     Commodity here (more rows)
+0x105B  trade73              str     Commodity here (more rows)
+0x105C  trade74              str     Commodity here (more rows)
+0x105D  trade75              str     Commodity here (more rows)
+0x105E  trade76              str     Commodity here (more rows)
+0x105F  trade77              str     Commodity here (more rows)
+0x1060  trade78              str     Commodity here (more rows)
+0x1061  trade79              str     Commodity here (more rows)
+0x1062  trade80              str     Commodity here (more rows)
+0x1063  trade81              str     Commodity here (more rows)
+0x1064  trade82              str     Commodity here (more rows)
+0x1065  trade83              str     Commodity here (more rows)
+0x1066  trade84              str     Commodity here (more rows)
+0x1067  trade85              str     Commodity here (more rows)
+0x1068  trade86              str     Commodity here (more rows)
+0x1069  trade87              str     Commodity here (more rows)
+0x106A  trade88              str     Commodity here (more rows)
+0x106B  trade89              str     Commodity here (more rows)
 
 # --- flight recorder ----------------------------------------------------------------------------
 0x1100  rec_state            u8      0 off, 1 recording, 2 playing back, 3 paused
@@ -669,6 +719,15 @@
 0x19A4  session_summary      str     The session that ended: "seconds|aUEC earned|contracts|kills|deaths|crashes|ships"
 0x19A5  dist_au              u8      1: panels show distances over 10,000 km in AU (the app's Navigation setting)
 0x19A6  ship_look            u8      How ships are drawn: 0 wire frame, 1 holographic (one choice for every panel)
+0x19D0  sysr_name            str     The star system the runs below are in
+0x19D1  sysr0                str     A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU"
+0x19D2  sysr1                str     A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU"
+0x19D3  sysr2                str     A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU"
+0x19D4  sysr3                str     A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU"
+0x19D5  sysr4                str     A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU"
+0x19D6  sysr5                str     A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU"
+0x19D7  sysr6                str     A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU"
+0x19D8  sysr7                str     A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU"
 
 # --- item finder (Cornerstone's Universal Item Finder, finder.cstone.space) -----------------------
 0x1A00  item_seq             i32     Changes for each item looked up (the panels show its card)

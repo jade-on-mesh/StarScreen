@@ -126,7 +126,7 @@ fn run_minutes(a: &serde_json::Value, b: &serde_json::Value) -> f64 {
 }
 
 /// Commodities the panels can list.
-const ROWS: usize = 40;
+const ROWS: usize = 90;
 
 impl TradeInfo {
     pub fn publish(&self, snap: &mut Snapshot, cargo_scu: Option<i32>) {

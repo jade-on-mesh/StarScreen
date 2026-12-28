@@ -603,6 +603,106 @@ pub mod id {
     pub const TRADE38: u16 = 0x1038;
     /// Commodity here (more rows)
     pub const TRADE39: u16 = 0x1039;
+    /// Commodity here (more rows)
+    pub const TRADE40: u16 = 0x103A;
+    /// Commodity here (more rows)
+    pub const TRADE41: u16 = 0x103B;
+    /// Commodity here (more rows)
+    pub const TRADE42: u16 = 0x103C;
+    /// Commodity here (more rows)
+    pub const TRADE43: u16 = 0x103D;
+    /// Commodity here (more rows)
+    pub const TRADE44: u16 = 0x103E;
+    /// Commodity here (more rows)
+    pub const TRADE45: u16 = 0x103F;
+    /// Commodity here (more rows)
+    pub const TRADE46: u16 = 0x1040;
+    /// Commodity here (more rows)
+    pub const TRADE47: u16 = 0x1041;
+    /// Commodity here (more rows)
+    pub const TRADE48: u16 = 0x1042;
+    /// Commodity here (more rows)
+    pub const TRADE49: u16 = 0x1043;
+    /// Commodity here (more rows)
+    pub const TRADE50: u16 = 0x1044;
+    /// Commodity here (more rows)
+    pub const TRADE51: u16 = 0x1045;
+    /// Commodity here (more rows)
+    pub const TRADE52: u16 = 0x1046;
+    /// Commodity here (more rows)
+    pub const TRADE53: u16 = 0x1047;
+    /// Commodity here (more rows)
+    pub const TRADE54: u16 = 0x1048;
+    /// Commodity here (more rows)
+    pub const TRADE55: u16 = 0x1049;
+    /// Commodity here (more rows)
+    pub const TRADE56: u16 = 0x104A;
+    /// Commodity here (more rows)
+    pub const TRADE57: u16 = 0x104B;
+    /// Commodity here (more rows)
+    pub const TRADE58: u16 = 0x104C;
+    /// Commodity here (more rows)
+    pub const TRADE59: u16 = 0x104D;
+    /// Commodity here (more rows)
+    pub const TRADE60: u16 = 0x104E;
+    /// Commodity here (more rows)
+    pub const TRADE61: u16 = 0x104F;
+    /// Commodity here (more rows)
+    pub const TRADE62: u16 = 0x1050;
+    /// Commodity here (more rows)
+    pub const TRADE63: u16 = 0x1051;
+    /// Commodity here (more rows)
+    pub const TRADE64: u16 = 0x1052;
+    /// Commodity here (more rows)
+    pub const TRADE65: u16 = 0x1053;
+    /// Commodity here (more rows)
+    pub const TRADE66: u16 = 0x1054;
+    /// Commodity here (more rows)
+    pub const TRADE67: u16 = 0x1055;
+    /// Commodity here (more rows)
+    pub const TRADE68: u16 = 0x1056;
+    /// Commodity here (more rows)
+    pub const TRADE69: u16 = 0x1057;
+    /// Commodity here (more rows)
+    pub const TRADE70: u16 = 0x1058;
+    /// Commodity here (more rows)
+    pub const TRADE71: u16 = 0x1059;
+    /// Commodity here (more rows)
+    pub const TRADE72: u16 = 0x105A;
+    /// Commodity here (more rows)
+    pub const TRADE73: u16 = 0x105B;
+    /// Commodity here (more rows)
+    pub const TRADE74: u16 = 0x105C;
+    /// Commodity here (more rows)
+    pub const TRADE75: u16 = 0x105D;
+    /// Commodity here (more rows)
+    pub const TRADE76: u16 = 0x105E;
+    /// Commodity here (more rows)
+    pub const TRADE77: u16 = 0x105F;
+    /// Commodity here (more rows)
+    pub const TRADE78: u16 = 0x1060;
+    /// Commodity here (more rows)
+    pub const TRADE79: u16 = 0x1061;
+    /// Commodity here (more rows)
+    pub const TRADE80: u16 = 0x1062;
+    /// Commodity here (more rows)
+    pub const TRADE81: u16 = 0x1063;
+    /// Commodity here (more rows)
+    pub const TRADE82: u16 = 0x1064;
+    /// Commodity here (more rows)
+    pub const TRADE83: u16 = 0x1065;
+    /// Commodity here (more rows)
+    pub const TRADE84: u16 = 0x1066;
+    /// Commodity here (more rows)
+    pub const TRADE85: u16 = 0x1067;
+    /// Commodity here (more rows)
+    pub const TRADE86: u16 = 0x1068;
+    /// Commodity here (more rows)
+    pub const TRADE87: u16 = 0x1069;
+    /// Commodity here (more rows)
+    pub const TRADE88: u16 = 0x106A;
+    /// Commodity here (more rows)
+    pub const TRADE89: u16 = 0x106B;
     /// 0 off, 1 recording, 2 playing back, 3 paused
     pub const REC_STATE: u16 = 0x1100;
     /// Playback position s (while recording: length so far)
@@ -1221,6 +1321,24 @@ pub mod id {
     pub const DIST_AU: u16 = 0x19A5;
     /// How ships are drawn: 0 wire frame, 1 holographic (one choice for every panel)
     pub const SHIP_LOOK: u16 = 0x19A6;
+    /// The star system the runs below are in
+    pub const SYSR_NAME: u16 = 0x19D0;
+    /// A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU"
+    pub const SYSR0: u16 = 0x19D1;
+    /// A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU"
+    pub const SYSR1: u16 = 0x19D2;
+    /// A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU"
+    pub const SYSR2: u16 = 0x19D3;
+    /// A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU"
+    pub const SYSR3: u16 = 0x19D4;
+    /// A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU"
+    pub const SYSR4: u16 = 0x19D5;
+    /// A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU"
+    pub const SYSR5: u16 = 0x19D6;
+    /// A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU"
+    pub const SYSR6: u16 = 0x19D7;
+    /// A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU"
+    pub const SYSR7: u16 = 0x19D8;
     /// Changes for each item looked up (the panels show its card)
     pub const ITEM_SEQ: u16 = 0x1A00;
     /// The item's name
@@ -1671,6 +1789,56 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1037, "trade37", Ty::Str),
     (0x1038, "trade38", Ty::Str),
     (0x1039, "trade39", Ty::Str),
+    (0x103A, "trade40", Ty::Str),
+    (0x103B, "trade41", Ty::Str),
+    (0x103C, "trade42", Ty::Str),
+    (0x103D, "trade43", Ty::Str),
+    (0x103E, "trade44", Ty::Str),
+    (0x103F, "trade45", Ty::Str),
+    (0x1040, "trade46", Ty::Str),
+    (0x1041, "trade47", Ty::Str),
+    (0x1042, "trade48", Ty::Str),
+    (0x1043, "trade49", Ty::Str),
+    (0x1044, "trade50", Ty::Str),
+    (0x1045, "trade51", Ty::Str),
+    (0x1046, "trade52", Ty::Str),
+    (0x1047, "trade53", Ty::Str),
+    (0x1048, "trade54", Ty::Str),
+    (0x1049, "trade55", Ty::Str),
+    (0x104A, "trade56", Ty::Str),
+    (0x104B, "trade57", Ty::Str),
+    (0x104C, "trade58", Ty::Str),
+    (0x104D, "trade59", Ty::Str),
+    (0x104E, "trade60", Ty::Str),
+    (0x104F, "trade61", Ty::Str),
+    (0x1050, "trade62", Ty::Str),
+    (0x1051, "trade63", Ty::Str),
+    (0x1052, "trade64", Ty::Str),
+    (0x1053, "trade65", Ty::Str),
+    (0x1054, "trade66", Ty::Str),
+    (0x1055, "trade67", Ty::Str),
+    (0x1056, "trade68", Ty::Str),
+    (0x1057, "trade69", Ty::Str),
+    (0x1058, "trade70", Ty::Str),
+    (0x1059, "trade71", Ty::Str),
+    (0x105A, "trade72", Ty::Str),
+    (0x105B, "trade73", Ty::Str),
+    (0x105C, "trade74", Ty::Str),
+    (0x105D, "trade75", Ty::Str),
+    (0x105E, "trade76", Ty::Str),
+    (0x105F, "trade77", Ty::Str),
+    (0x1060, "trade78", Ty::Str),
+    (0x1061, "trade79", Ty::Str),
+    (0x1062, "trade80", Ty::Str),
+    (0x1063, "trade81", Ty::Str),
+    (0x1064, "trade82", Ty::Str),
+    (0x1065, "trade83", Ty::Str),
+    (0x1066, "trade84", Ty::Str),
+    (0x1067, "trade85", Ty::Str),
+    (0x1068, "trade86", Ty::Str),
+    (0x1069, "trade87", Ty::Str),
+    (0x106A, "trade88", Ty::Str),
+    (0x106B, "trade89", Ty::Str),
     (0x1100, "rec_state", Ty::U8),
     (0x1101, "rec_pos_s", Ty::F32),
     (0x1102, "rec_len_s", Ty::F32),
@@ -1980,6 +2148,15 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x19A4, "session_summary", Ty::Str),
     (0x19A5, "dist_au", Ty::U8),
     (0x19A6, "ship_look", Ty::U8),
+    (0x19D0, "sysr_name", Ty::Str),
+    (0x19D1, "sysr0", Ty::Str),
+    (0x19D2, "sysr1", Ty::Str),
+    (0x19D3, "sysr2", Ty::Str),
+    (0x19D4, "sysr3", Ty::Str),
+    (0x19D5, "sysr4", Ty::Str),
+    (0x19D6, "sysr5", Ty::Str),
+    (0x19D7, "sysr6", Ty::Str),
+    (0x19D8, "sysr7", Ty::Str),
     (0x1A00, "item_seq", Ty::I32),
     (0x1A01, "item_name", Ty::Str),
     (0x1A02, "item_kind", Ty::Str),

@@ -305,6 +305,56 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_TRADE37                0x1037  /* str: Commodity here (more rows) */
 #define VF_TRADE38                0x1038  /* str: Commodity here (more rows) */
 #define VF_TRADE39                0x1039  /* str: Commodity here (more rows) */
+#define VF_TRADE40                0x103A  /* str: Commodity here (more rows) */
+#define VF_TRADE41                0x103B  /* str: Commodity here (more rows) */
+#define VF_TRADE42                0x103C  /* str: Commodity here (more rows) */
+#define VF_TRADE43                0x103D  /* str: Commodity here (more rows) */
+#define VF_TRADE44                0x103E  /* str: Commodity here (more rows) */
+#define VF_TRADE45                0x103F  /* str: Commodity here (more rows) */
+#define VF_TRADE46                0x1040  /* str: Commodity here (more rows) */
+#define VF_TRADE47                0x1041  /* str: Commodity here (more rows) */
+#define VF_TRADE48                0x1042  /* str: Commodity here (more rows) */
+#define VF_TRADE49                0x1043  /* str: Commodity here (more rows) */
+#define VF_TRADE50                0x1044  /* str: Commodity here (more rows) */
+#define VF_TRADE51                0x1045  /* str: Commodity here (more rows) */
+#define VF_TRADE52                0x1046  /* str: Commodity here (more rows) */
+#define VF_TRADE53                0x1047  /* str: Commodity here (more rows) */
+#define VF_TRADE54                0x1048  /* str: Commodity here (more rows) */
+#define VF_TRADE55                0x1049  /* str: Commodity here (more rows) */
+#define VF_TRADE56                0x104A  /* str: Commodity here (more rows) */
+#define VF_TRADE57                0x104B  /* str: Commodity here (more rows) */
+#define VF_TRADE58                0x104C  /* str: Commodity here (more rows) */
+#define VF_TRADE59                0x104D  /* str: Commodity here (more rows) */
+#define VF_TRADE60                0x104E  /* str: Commodity here (more rows) */
+#define VF_TRADE61                0x104F  /* str: Commodity here (more rows) */
+#define VF_TRADE62                0x1050  /* str: Commodity here (more rows) */
+#define VF_TRADE63                0x1051  /* str: Commodity here (more rows) */
+#define VF_TRADE64                0x1052  /* str: Commodity here (more rows) */
+#define VF_TRADE65                0x1053  /* str: Commodity here (more rows) */
+#define VF_TRADE66                0x1054  /* str: Commodity here (more rows) */
+#define VF_TRADE67                0x1055  /* str: Commodity here (more rows) */
+#define VF_TRADE68                0x1056  /* str: Commodity here (more rows) */
+#define VF_TRADE69                0x1057  /* str: Commodity here (more rows) */
+#define VF_TRADE70                0x1058  /* str: Commodity here (more rows) */
+#define VF_TRADE71                0x1059  /* str: Commodity here (more rows) */
+#define VF_TRADE72                0x105A  /* str: Commodity here (more rows) */
+#define VF_TRADE73                0x105B  /* str: Commodity here (more rows) */
+#define VF_TRADE74                0x105C  /* str: Commodity here (more rows) */
+#define VF_TRADE75                0x105D  /* str: Commodity here (more rows) */
+#define VF_TRADE76                0x105E  /* str: Commodity here (more rows) */
+#define VF_TRADE77                0x105F  /* str: Commodity here (more rows) */
+#define VF_TRADE78                0x1060  /* str: Commodity here (more rows) */
+#define VF_TRADE79                0x1061  /* str: Commodity here (more rows) */
+#define VF_TRADE80                0x1062  /* str: Commodity here (more rows) */
+#define VF_TRADE81                0x1063  /* str: Commodity here (more rows) */
+#define VF_TRADE82                0x1064  /* str: Commodity here (more rows) */
+#define VF_TRADE83                0x1065  /* str: Commodity here (more rows) */
+#define VF_TRADE84                0x1066  /* str: Commodity here (more rows) */
+#define VF_TRADE85                0x1067  /* str: Commodity here (more rows) */
+#define VF_TRADE86                0x1068  /* str: Commodity here (more rows) */
+#define VF_TRADE87                0x1069  /* str: Commodity here (more rows) */
+#define VF_TRADE88                0x106A  /* str: Commodity here (more rows) */
+#define VF_TRADE89                0x106B  /* str: Commodity here (more rows) */
 #define VF_REC_STATE              0x1100  /* u8: 0 off, 1 recording, 2 playing back, 3 paused */
 #define VF_REC_POS_S              0x1101  /* f32: Playback position s (while recording: length so far) */
 #define VF_REC_LEN_S              0x1102  /* f32: Length of the flight played back */
@@ -614,6 +664,15 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_SESSION_SUMMARY        0x19A4  /* str: The session that ended: "seconds|aUEC earned|contracts|kills|deaths|crashes|ships" */
 #define VF_DIST_AU                0x19A5  /* u8: 1: panels show distances over 10,000 km in AU (the app's Navigation setting) */
 #define VF_SHIP_LOOK              0x19A6  /* u8: How ships are drawn: 0 wire frame, 1 holographic (one choice for every panel) */
+#define VF_SYSR_NAME              0x19D0  /* str: The star system the runs below are in */
+#define VF_SYSR0                  0x19D1  /* str: A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU" */
+#define VF_SYSR1                  0x19D2  /* str: A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU" */
+#define VF_SYSR2                  0x19D3  /* str: A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU" */
+#define VF_SYSR3                  0x19D4  /* str: A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU" */
+#define VF_SYSR4                  0x19D5  /* str: A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU" */
+#define VF_SYSR5                  0x19D6  /* str: A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU" */
+#define VF_SYSR6                  0x19D7  /* str: A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU" */
+#define VF_SYSR7                  0x19D8  /* str: A best run anywhere in the system: "From → To|commodities|profit|minutes, getting there included|per hour|SCU" */
 #define VF_ITEM_SEQ               0x1A00  /* i32: Changes for each item looked up (the panels show its card) */
 #define VF_ITEM_NAME              0x1A01  /* str: The item's name */
 #define VF_ITEM_KIND              0x1A02  /* str: Its kind and maker, e.g. "FPS ranged weapon, Klaus & Werner" */
@@ -689,5 +748,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_ALERT_QUIET            0x1B7F  /* i32: Seconds warnings stay quiet for (absent: they aren't) */
 #define VF_PORTRAIT_REV           0x1B80  /* i32: Your portrait's pictures (picture kind 16): changes with a new build */
 
-#define VMFD_FIELD_COUNT 682
+#define VMFD_FIELD_COUNT 741
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

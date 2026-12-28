@@ -725,7 +725,11 @@ async fn main() -> Result<()> {
                     match op {
                         "done" => tradeplan::enough(&dir),
                         "stop" => tradeplan::stop(&dir),
-                        _ => {}
+                        op => {
+                            if let Some(i) = op.strip_prefix("sys").and_then(|n| n.parse().ok()) {
+                                tradeplan::start_system(&dir, i);
+                            }
+                        }
                     }
                     (req.reply)(1);
                     continue;
@@ -975,6 +979,7 @@ async fn main() -> Result<()> {
     let mut body_saved: Vec<face::Saved> = Vec::new();
     let mut body_sex_at: Option<std::time::Instant> = None;
     // The last ship you sat in and its hold (SCU), for trade runs on foot.
+    let mut hold_known = (String::new(), 0i32, Instant::now());
     let mut last_hold: Option<(String, i32)> = std::fs::read(paths::data_dir().join("last_ship.json"))
         .ok()
         .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
@@ -2178,6 +2183,7 @@ async fn main() -> Result<()> {
                     }
                     // These two are about what's on the panels, not only what the game sends.
                     voice::Cmd::Ask(q @ (voice::Question::Wing | voice::Question::Fit | voice::Question::Traded | voice::Question::Earned | voice::Question::Spent | voice::Question::Balance | voice::Question::TradePlan | voice::Question::TradeNext | voice::Question::Belt)) => answer_with(&companion, voice::answer(q, &published.snap), |t| v.say(t)),
+                    voice::Cmd::TradeFrom(w) => answer_with(&companion, tradeplan::spoken_from(&paths::data_dir(), &published.snap, w), |t| v.say(t)),
                     voice::Cmd::Parked(a) => answer_with(&companion, parked::answer(&paths::data_dir(), a, chrono::Utc::now().timestamp_millis()), |t| v.say(t)),
                     voice::Cmd::Ask(q) => answer_with(&companion, voice::answer(q, &live), |t| v.say(t)),
                     voice::Cmd::OpReady => answer_with(&companion, starglance::ready().into(), |t| v.say(t)),
@@ -2372,7 +2378,19 @@ async fn main() -> Result<()> {
         let model = class.as_deref().map(|c| model_for(c).unwrap_or_else(|| generic.clone()));
         if let Some(t) = &mut trade {
             // The hold the runs are for: this ship's, or on foot the last one you sat in.
-            let here = model.as_ref().and_then(|m| m.cargo_scu).filter(|c| *c > 0);
+            // The game's files and UEX know holds FleetYards doesn't (a Zeus Mk II CL).
+            let seat = match snap.get(fields_gen::id::VEH_NAME) {
+                wire::Value::Str(n) if !n.is_empty() && class.is_some() => n.clone(),
+                _ => String::new(),
+            };
+            let ask_for = if !seat.is_empty() { seat.clone() } else if last_hold.is_none() { plan::last_ship() } else { String::new() };
+            if !ask_for.is_empty() && (hold_known.0 != ask_for || (hold_known.1 == 0 && hold_known.2.elapsed().as_secs() > 10)) {
+                hold_known = (ask_for.clone(), tradeplan::hold_of(&ask_for).scu as i32, Instant::now());
+            }
+            if seat.is_empty() && last_hold.is_none() && hold_known.1 > 0 {
+                last_hold = Some((hold_known.0.clone(), hold_known.1));
+            }
+            let here = Some(hold_known.1).filter(|c| *c > 0 && !seat.is_empty() && hold_known.0 == seat).or_else(|| model.as_ref().and_then(|m| m.cargo_scu).filter(|c| *c > 0));
             if let Some(c) = here {
                 let name = match snap.get(fields_gen::id::VEH_NAME) {
                     wire::Value::Str(n) if !n.is_empty() => n.clone(),
@@ -2394,6 +2412,9 @@ async fn main() -> Result<()> {
                 tradeplan::publish(&paths::data_dir(), &mut snap);
             }
             snap.put(fields_gen::id::TRD_HOLD_SHIP, from.map_or(wire::Value::Absent, wire::Value::Str));
+            if !is_demo && published.link == LinkState::Live {
+                tradeplan::publish_system(&paths::data_dir(), &mut snap);
+            }
         }
         if let Some(w) = &mut wing {
             w.feed(&args.wing_handle, now);

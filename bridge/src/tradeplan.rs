@@ -42,11 +42,13 @@ pub struct Ask {
     /// Only routes that end where they start.
     pub round: bool,
     pub illegal: bool,
+    /// Only routes that load up at `from` (else flying off empty to a better start counts too).
+    pub loaded: bool,
 }
 
 impl Default for Ask {
     fn default() -> Self {
-        Ask { from: None, scu: 0, budget: None, legs: 3, systems: vec!["Stanton".into()], hourly: true, round: false, illegal: false }
+        Ask { from: None, scu: 0, budget: None, legs: 3, systems: vec!["Stanton".into()], hourly: true, round: false, illegal: false, loaded: false }
     }
 }
 
@@ -276,7 +278,7 @@ pub fn best(m: &Market, ask: &Ask, hold: &Hold, drive: Drive, now_s: f64, top: u
         let mut p = Path_ { at: i, start: i, money: ask.budget, ..Default::default() };
         match from {
             Some(f) if f != i => {
-                if ask.round {
+                if ask.round || ask.loaded {
                     continue;
                 }
                 // Nothing worth taking from here, or better elsewhere: fly there empty first.
@@ -775,36 +777,151 @@ pub fn shown(routes: &[Route]) -> J {
     .unwrap_or(J::Null)
 }
 
-/// "Plan me a trade route": from where you are, for the ship you were last in and what's in your wallet.
+/// Where a trade route asked for should start.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Want {
+    /// UEX's terminal, when a place was named.
+    pub from: Option<i64>,
+    /// The best anywhere in a system ("" for the one you're in), not from one place.
+    pub system: Option<&'static str>,
+}
+
+/// When a trade route was last asked for: "what about from Area18?" is about that.
+static ASKED: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+
+/// "What would be a good trade route", "any profitable runs from Area 18", "best runs in the system"
+/// (folded). Not one about a commodity by name: that's for the market questions.
+pub fn asked(t: &str) -> Option<Want> {
+    let has = |ws: &[&str]| ws.iter().any(|w| t.contains(w));
+    if has(&["how does", "how do ", "what is a trade", "what's a trade", "popular", " made", "did i", "what's next", "next stop"]) || ["start ", "stop ", "cancel ", "skip ", "next "].iter().any(|w| t.starts_with(w)) {
+        return None;
+    }
+    let about = has(&["trade route", "trade run", "trading route", "trading run", "cargo route", "cargo run", "hauling route", "profitable route", "profitable run", "profitable trade", "best run", "best route", "what should i trade", "what should i haul", "what to haul", "what can i trade", "what to trade", "something to haul", "something to trade"]);
+    let mut last = ASKED.lock().expect("asked");
+    let after = last.is_some_and(|i| i.elapsed() < std::time::Duration::from_secs(120)) && ["what about", "how about", "and ", "from ", "are you sure", "is there"].iter().any(|w| t.starts_with(w));
+    if !about && !after {
+        return None;
+    }
+    let squash = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+    let hay = squash(t);
+    let (from, commodity) = crate::trade::market(|m| {
+        let mut best: Option<(usize, i64)> = None;
+        for x in m.terminals.iter().filter(|x| num(x, "is_available_live") > 0.0) {
+            for k in ["displayname", "nickname", "city_name", "space_station_name", "outpost_name"] {
+                let n = squash(text(x, k));
+                if n.len() >= 5 && hay.contains(&n) && best.is_none_or(|b| n.len() > b.0) {
+                    best = Some((n.len(), num(x, "id") as i64));
+                }
+            }
+        }
+        let words = format!(" {t} ");
+        let good = m.prices.iter().any(|p| { let n = text(p, "commodity_name").to_lowercase(); n.len() > 2 && words.contains(&format!(" {n} ")) });
+        (best.map(|b| b.1), good)
+    })
+    .unwrap_or_default();
+    if commodity || (!about && from.is_none()) {
+        return None;
+    }
+    let named = ["stanton", "pyro", "nyx"].into_iter().find(|s| t.split_whitespace().any(|w| w == *s)).map(|s| match s { "stanton" => "Stanton", "pyro" => "Pyro", _ => "Nyx" });
+    let system = if from.is_some() { None } else { named.or(has(&["system", "anywhere", "best runs", "best trade runs", "best trade routes", "best routes", "profitable runs", "profitable routes", "profitable trade runs", "profitable trade routes", "most profitable"]).then_some("")) };
+    // (Named after "from here" it's here all the same.)
+    let system = system.filter(|_| !has(&["from here", "around here"]));
+    *last = Some(std::time::Instant::now());
+    Some(Want { from, system })
+}
+
+fn wallet(snap: &Snapshot) -> Option<f64> {
+    match snap.get(id::UEC) {
+        Value::I64(n) if *n > 0 => Some(*n as f64),
+        _ => None,
+    }
+}
+
+/// The star system you're in, by the game or Navigation.
+fn system_now(snap: &Snapshot) -> String {
+    match snap.get(id::LOC_SYSTEM) {
+        Value::Str(s) if !s.is_empty() => s.clone(),
+        _ => {
+            let s = crate::navigator::VIEW.lock().expect("nav view").system.clone();
+            if s.is_empty() { "Stanton".into() } else { s }
+        }
+    }
+}
+
+/// The ship the goods go in and its hold: the one you're in, else the last with one.
+fn hauler(snap: &Snapshot) -> (String, u32) {
+    let name = match snap.get(id::TRD_HOLD_SHIP) {
+        Value::Str(s) if !s.is_empty() => s.split('|').next().unwrap_or("").to_owned(),
+        _ => crate::plan::last_ship(),
+    };
+    let scu = match snap.get(id::CARGO_SCU) {
+        Value::I32(n) if *n > 0 => *n as u32,
+        _ => hold_of(&name).scu,
+    };
+    (name, scu)
+}
+
+/// "Plan me a trade route": from where you are.
 pub fn spoken(dir: &Path, snap: &Snapshot) -> String {
+    spoken_from(dir, snap, Want::default())
+}
+
+/// A trade route from where you are, from a place you named, or the best runs in a system; for the
+/// ship you were last in and what's in your wallet.
+pub fn spoken_from(dir: &Path, snap: &Snapshot, want: Want) -> String {
     if crate::trade::market(|_| ()).is_none() {
         return "I don't have any market prices. Switch on trade prices in the app's options, and give it a minute.".into();
     }
-    let ship = crate::plan::last_ship();
-    let scu = match snap.get(id::CARGO_SCU) {
-        Value::I32(n) if *n > 0 => *n as u32,
-        _ => hold_of(&ship).scu,
-    };
+    let (ship, scu) = hauler(snap);
     if scu == 0 {
         return "I don't know your ship's hold yet. Sit in the ship you're hauling with, then ask me again.".into();
     }
-    let here = crate::trade::here();
-    let system = crate::navigator::VIEW.lock().expect("nav view").system.clone();
-    let ask = Ask {
-        from: here.as_ref().map(|h| h.0),
-        scu,
-        budget: match snap.get(id::UEC) {
-            Value::I64(n) if *n > 0 => Some(*n as f64),
-            _ => None,
-        },
-        systems: vec![if system.is_empty() { "Stanton".into() } else { system }],
-        ..Default::default()
-    };
-    let Some(r) = find(dir, &ask, &ship).and_then(|r| r.into_iter().next()) else {
-        return "I can't find a trade route that pays from here.".into();
+    let round = |x: f64| crate::logbook::group((x / 1000.0).round() as i64 * 1000);
+    let here = crate::trade::here().map(|h| h.0);
+    let mut ask = Ask { from: want.from.or(here), scu, budget: wallet(snap), systems: vec![system_now(snap)], ..Default::default() };
+    if let Some(sys) = want.system {
+        if !sys.is_empty() {
+            if !ask.systems[0].eq_ignore_ascii_case(sys) {
+                ask.from = None;
+            }
+            ask.systems = vec![sys.to_owned()];
+        }
+        ask.legs = 1;
+        let rs = find(dir, &ask, &ship).unwrap_or_default();
+        if rs.is_empty() {
+            return format!("I can't find a run in {} that pays with {scu} SCU and what's in your wallet.", ask.systems[0]);
+        }
+        let l: Vec<String> = rs
+            .iter()
+            .take(3)
+            .filter_map(|r| {
+                let g = r.legs.last()?;
+                let goods = g.loads.iter().map(|l| format!("{} {}", l.scu, l.name)).collect::<Vec<_>>().join(" and ");
+                let (a, b) = crate::trade::market(|m| (m.name_of(g.from), m.name_of(g.to)))?;
+                Some(format!("{goods} from {a} to {b}, about {} in {:.0} minutes", round(r.profit), r.minutes))
+            })
+            .collect();
+        return format!("The best in {} for {scu} SCU: {}. Say start the trade run for the first.", ask.systems[0], l.join("; "));
+    }
+    // A place named can be in another system.
+    if let Some(sys) = want.from.and_then(|f| crate::trade::market(|m| m.terminal(f).map(|t| text(t, "star_system_name").to_owned())).flatten()).filter(|s| !s.is_empty()) {
+        ask.systems = vec![sys];
+    }
+    let start = ask.from.and_then(|f| crate::trade::market(|m| m.name_of(f))).filter(|n| !n.is_empty());
+    // Something to take from there, if anything pays; else where to go for it.
+    let mut lead = String::new();
+    let mut r = None;
+    if ask.from.is_some() {
+        r = find(dir, &Ask { loaded: true, ..ask.clone() }, &ship).and_then(|r| r.into_iter().next());
+        if r.is_none() {
+            lead = format!("Nothing at {} is worth hauling right now, so it starts elsewhere. ", start.clone().unwrap_or_default());
+        }
+    }
+    let Some(r) = r.or_else(|| find(dir, &ask, &ship).and_then(|r| r.into_iter().next())).or_else(|| find(dir, &Ask { from: None, ..ask.clone() }, &ship).and_then(|r| r.into_iter().next())) else {
+        return format!("I can't find a trade route in {} that pays with {scu} SCU and what's in your wallet.", ask.systems[0]);
     };
     let st = crate::trade::market(|m| stops(&r, m)).unwrap_or_default();
-    let mut l = String::new();
+    let mut l = lead;
     for s in st.iter().take(4) {
         let part = |sell: bool| s.todo.iter().filter(|t| t.sell == sell).map(|t| format!("{:.0} {}", t.scu, t.name)).collect::<Vec<_>>().join(" and ");
         let (sell, buy) = (part(true), part(false));
@@ -815,7 +932,85 @@ pub fn spoken(dir: &Path, snap: &Snapshot) -> String {
             _ => String::new(),
         };
     }
-    format!("{l}About {} aUEC in {:.0} minutes. Say start the trade run and I'll take you round.", crate::logbook::group((r.profit / 1000.0).round() as i64 * 1000), r.minutes)
+    format!("{l}About {} aUEC in {:.0} minutes. Say start the trade run and I'll take you round.", round(r.profit), r.minutes)
+}
+
+// ---- The best runs in the system, for the TRADE page ----
+
+#[derive(Default)]
+struct Sys {
+    key: String,
+    at: Option<std::time::Instant>,
+    busy: bool,
+    name: String,
+    routes: Vec<Route>,
+    rows: Vec<String>,
+}
+static SYS: Mutex<Option<Sys>> = Mutex::new(None);
+const SYS_ROWS: usize = 8;
+
+/// A run in one row for the panels; at most 63 bytes.
+fn row(r: &Route, m: &Market) -> Option<String> {
+    let l = r.legs.last()?;
+    let fit = |s: String, n: usize| crate::trade::fit_name(&s, n).replace('|', "/");
+    let goods = l.loads.iter().map(|x| x.name.as_str()).collect::<Vec<_>>().join(", ");
+    let scu: u32 = l.loads.iter().map(|x| x.scu).sum();
+    let tail = format!("|{:.0}|{:.0}|{:.0}|{scu}", r.profit, r.minutes, r.hourly());
+    let mut n = 18;
+    loop {
+        let s = format!("{} → {}|{}{tail}", fit(m.name_of(l.from), n), fit(m.name_of(l.to), n), fit(goods.clone(), 14));
+        if s.len() <= 63 || n <= 6 {
+            return Some(s);
+        }
+        n -= 1;
+    }
+}
+
+/// Keeps the list current, worked out aside: when you move, your hold or wallet changes, or every
+/// few minutes for the prices.
+pub fn publish_system(dir: &Path, snap: &mut Snapshot) {
+    let system = system_now(snap);
+    let (ship, scu) = hauler(snap);
+    let money = wallet(snap);
+    let here = crate::trade::here().map(|h| h.0);
+    // The wallet to about a tenth: every purchase isn't a new list.
+    let key = format!("{system}|{here:?}|{ship}|{scu}|{:?}", money.map(|m| (m.max(1.0).log10() * 20.0) as i64));
+    let mut g = SYS.lock().expect("system runs");
+    let s = g.get_or_insert_with(Sys::default);
+    let old = s.at.is_none_or(|t| t.elapsed().as_secs() > if s.rows.is_empty() { 30 } else { 300 });
+    if !s.busy && (s.key != key || old) && s.at.is_none_or(|t| t.elapsed().as_secs() >= 3) {
+        s.busy = true;
+        s.at = Some(std::time::Instant::now());
+        let dir = dir.to_path_buf();
+        std::thread::spawn(move || {
+            let ask = Ask { from: here, scu, budget: money, legs: 1, systems: vec![system.clone()], ..Default::default() };
+            let mut hold = hold_of(&ship);
+            if hold.scu < scu {
+                hold.grids.clear();
+            }
+            let d = crate::plan::drive_for(&dir, &ship);
+            // (Where you are may be no terminal of this system's: then from anywhere.)
+            let routes = crate::trade::market(|m| {
+                let r = best(m, &ask, &hold, &|x| d.seconds(x), now_s(), SYS_ROWS);
+                if r.is_empty() && ask.from.is_some() { best(m, &Ask { from: None, ..ask.clone() }, &hold, &|x| d.seconds(x), now_s(), SYS_ROWS) } else { r }
+            })
+            .unwrap_or_default();
+            let rows = crate::trade::market(|m| routes.iter().filter_map(|r| row(r, m)).collect::<Vec<_>>()).unwrap_or_default();
+            let mut g = SYS.lock().expect("system runs");
+            let s = g.get_or_insert_with(Sys::default);
+            (s.key, s.name, s.routes, s.rows, s.busy) = (key, system, routes, rows, false);
+        });
+    }
+    snap.put(id::SYSR_NAME, if s.name.is_empty() { Value::Absent } else { Value::Str(s.name.clone()) });
+    for i in 0..SYS_ROWS {
+        snap.put(id::SYSR0 + i as u16, s.rows.get(i).cloned().map_or(Value::Absent, Value::Str));
+    }
+}
+
+/// One of those, tapped on a panel: that's the run you're on now.
+pub fn start_system(dir: &Path, i: usize) -> bool {
+    let r = SYS.lock().expect("system runs").as_ref().and_then(|s| s.routes.get(i).cloned());
+    r.is_some_and(|r| start(dir, &r))
 }
 
 /// "What's next on the trade run?"
@@ -857,6 +1052,35 @@ mod tests {
     }
 
     const HULL_A: Grid = [2, 4, 2, 2, 4, 2];
+
+    #[test]
+    fn a_trade_route_is_heard_however_its_asked() {
+        // As asked on 27 December ("tell me" was taken for Tellurium).
+        let here = Some(Want::default());
+        let sys = |s| Some(Want { from: None, system: Some(s) });
+        for (t, w) in [
+            ("i don't know but tell me what a good trade route would be", here),
+            ("what should i haul", here),
+            ("what's a good trade route starting from here", here),
+            ("what are the most profitable runs in the system", sys("")),
+            ("best trade runs in pyro", sys("Pyro")),
+            ("start the trade run", None),
+            ("what's next on the trade run", None),
+            ("how does a trade route work", None),
+            ("tell me about area 18", None),
+        ] {
+            *ASKED.lock().unwrap() = None;
+            assert_eq!(asked(t), w, "{t}");
+        }
+    }
+
+    #[test]
+    fn a_run_fits_a_panels_row() {
+        let m = market();
+        let r = Route { legs: vec![Leg { from: 1, to: 2, minutes: 9.0, loads: vec![Load { name: "Distilled Spirits of the Verse".into(), scu: 4608, ..Default::default() }] }], profit: 123_456_789.0, minutes: 131.0, cost: 1.0 };
+        let l = row(&r, &m).unwrap();
+        assert!(l.len() <= 63 && l.split('|').count() == 6 && l.ends_with("|4608"), "{l}");
+    }
 
     #[test]
     fn never_flies_empty_and_mixes_loads() {

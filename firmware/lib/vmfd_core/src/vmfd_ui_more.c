@@ -293,11 +293,7 @@ static void hitring_draw_cb(lv_event_t *e) {
 // ---- Page state ----------------------------------------------------------------------------------------
 
 #define RD_STATIONS 16   // the most radio stations shown
-#ifdef VMFD_LV_BUILTIN_MEM
-enum { TRADE_ROWS = 14 };
-#else
-enum { TRADE_ROWS = 40 };
-#endif
+enum { TRADE_ROWS = 90, TRADE_SEEN = 20 };   // what a terminal can trade; rows on screen at most
 static struct {
     // combat
     lv_obj_t *t_none, *t_body, *t_name, *t_maker, *t_holo, *t_range, *t_close, *t_aspect, *t_hull, *t_sub[6], *t_note;
@@ -312,7 +308,7 @@ static struct {
     lv_obj_t *m_needs, *m_brief_h, *m_brief, *m_en_h, *m_en[3], *m_opens;
     lv_obj_t *op, *cpw, *r_box, *r_where, *r_head[4], *r_list[4], *r_none, *r_lhead, *r_loot;   // the resources, big
     // trade
-    lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[TRADE_ROWS][5], *tr_list, *tr_routes[6][3], *tr_body, *tr_rh, *tr_hh, *tr_chain, *tr_run, *tr_run_t, *tr_run_do;
+    lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[TRADE_SEEN][5], *tr_list, *tr_here, *tr_hb, *tr_tabs, *tr_tab[2], *tr_sysl, *tr_sys[8][3], *tr_sysn, *tr_routes[6][3], *tr_body, *tr_rh, *tr_hh, *tr_chain, *tr_run, *tr_run_t, *tr_run_do;
     // wing
     lv_obj_t *w_msg, *w_state, *w_cards[6], *w_handle[6], *w_seen[6], *w_ship[6], *w_place[6], *w_bars[6], *w_hull[6], *w_shd[6],
         *w_bell[6], *w_pingall, *w_note;
@@ -1165,11 +1161,57 @@ static void refresh_cb(lv_event_t *e) {
     ui_toast("Fetching prices", SEV_NONE);
 }
 
-// Every commodity a terminal trades: rows are made as they're needed. The smallest boards keep to
-// the fourteen biggest.
+// Every commodity a terminal trades, up to ninety: only the rows in view exist (a board has little
+// memory to spare), and a finger moves the list through them, a flick carrying it on.
 static const int TR_COLS[5] = {7, 3, 4, 3, 3};
 static const char *trade_row_field(int i) {
     return vmfd_get_s((uint16_t)(i < 8 ? VF_TRADE0 + i : i < 14 ? VF_TRADE8 + (i - 8) : VF_TRADE14 + (i - 14)));
+}
+
+static int16_t s_tr_top, s_tr_n, s_tr_fit, s_tr_dy, s_tr_v;
+static uint8_t s_tr_tab;   // best runs: 0 from here, 1 in the system
+static void update_trade(void);
+static void tr_move(int d) {
+    int last = s_tr_n > s_tr_fit ? s_tr_n - s_tr_fit : 0, t = s_tr_top + d;
+    t = t < 0 ? 0 : t > last ? last : t;
+    if (t == s_tr_top) return;
+    s_tr_top = (int16_t)t;
+    update_trade();
+    lv_obj_invalidate(M.tr_list);
+}
+static void tr_drag_cb(lv_event_t *e) {
+    lv_event_code_t c = lv_event_get_code(e);
+    if (c == LV_EVENT_PRESSED) { s_tr_dy = s_tr_v = 0; return; }
+    if (!M.tr_rows[0][0]) return;
+    int h = lv_obj_get_height(lv_obj_get_parent(M.tr_rows[0][0])) + lv_obj_get_style_pad_row(M.tr_list, 0);
+    if (h < 6) return;
+    if (c == LV_EVENT_PRESSING) {
+        lv_point_t v;
+        lv_indev_get_vect(lv_indev_active(), &v);
+        s_tr_dy += v.y;
+        s_tr_v = (int16_t)((s_tr_v + v.y) / 2);
+        int n = s_tr_dy / h;
+        if (!n) return;
+        s_tr_dy -= n * h;
+        tr_move(-n);
+    } else if (LV_ABS(s_tr_v) > h / 4) {
+        tr_move(-s_tr_v * 6 / h);
+    }
+}
+// Where in the list the rows in view are, at its right edge.
+static void tr_bar_cb(lv_event_t *e) {
+    if (s_tr_n <= s_tr_fit || s_tr_fit < 1) return;
+    lv_area_t o;
+    lv_obj_get_coords(lv_event_get_target(e), &o);
+    int H = lv_area_get_height(&o), h = H * s_tr_fit / s_tr_n;
+    if (h < 14) h = 14;
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.bg_color = C(T->accent);
+    d.radius = 2;
+    lv_area_t b = {o.x2 - 3, o.y1 + (H - h) * s_tr_top / (s_tr_n - s_tr_fit), o.x2, 0};
+    b.y2 = b.y1 + h - 1;
+    lv_draw_rect(lv_event_get_layer(e), &d, &b);
 }
 
 static void price(char *out, size_t n, const char *v) {
@@ -1195,6 +1237,98 @@ static lv_obj_t *grid_row(lv_obj_t *parent, int ncols, const int *pct, lv_obj_t 
 }
 
 static void wing_op_cb(lv_event_t *e);
+
+// Best runs: from the terminal you're at, or anywhere in the system you're in (the bridge works
+// both out). Kept while the panel's on.
+static void tr_tab_cb(lv_event_t *e) {
+    s_tr_tab = (uint8_t)(intptr_t)lv_event_get_user_data(e);
+    update_trade();
+}
+static void tr_sys_cb(lv_event_t *e) {
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    const char *on = vmfd_get_s(VF_RUN_STOP);
+    char f[FMAX][FLEN];
+    // (A run that's done doesn't stand in the way.)
+    if (on && split(on, f) >= 5 && f[3][0] != '1') { ui_toast("Stop the run you're on first", SEV_NONE); return; }
+    char act[32];
+    snprintf(act, sizeof act, "starscreen_run_sys%d", i);
+    vmfd_send_action(act, 0);
+    ui_toast("Run started: Navigation is set", SEV_OK);
+}
+
+static const int TR_COLS3[3] = {8, 3, 4};
+
+static void update_trade_system(int st) {
+    char f[FMAX][FLEN], b[200];
+    int n = 0;
+    while (n < 8 && split(vmfd_get_s((uint16_t)(VF_SYSR0 + n)), f) >= 6) n++;
+    const char *name = vmfd_get_s(VF_SYSR_NAME);
+    bool sys = name && *name, only = st != 2;
+    int tab = only ? 1 : sys ? s_tr_tab : 0;
+    show(M.tr_tabs, sys && !only);
+    show(M.tr_here, !only);
+    show(M.tr_hb, tab == 0);
+    show(M.tr_sysl, tab == 1);
+    if (!sys) return;
+    for (int i = 0; i < 2; i++) {
+        lv_obj_t *l = lv_obj_get_child(M.tr_tab[i], 0);
+        bool on = i == tab;
+        lv_obj_set_style_bg_color(M.tr_tab[i], C(on ? T->accent : T->panel2), 0);
+        lv_obj_set_style_bg_opa(M.tr_tab[i], LV_OPA_COVER, 0);
+        if (l) lv_obj_set_style_text_color(l, C(on ? T->on_accent : T->text), 0);
+    }
+    snprintf(b, sizeof b, g_compact ? "%s" : "All of %s", name);
+    if (lv_obj_get_child(M.tr_tab[1], 0)) ui_set_text(lv_obj_get_child(M.tr_tab[1], 0), ui_up(b));
+    if (tab != 1) return;
+    if (n) snprintf(b, sizeof b, "Profit, and per hour with getting there. Tap a run to start it.");
+    else snprintf(b, sizeof b, vmfd_i(VF_CARGO_SCU, 0) > 0 ? "No run in %s pays with your hold and wallet right now." : "Sit in the ship you're hauling with: its hold isn't known yet.", name);
+    ui_set_text(M.tr_sysn, b);
+    for (int i = 0; i < 8; i++) {
+        bool on = i < n;
+        if (!on) { if (M.tr_sys[i][0]) show(lv_obj_get_parent(M.tr_sys[i][0]), false); continue; }
+        if (!M.tr_sys[i][0]) {
+            lv_obj_t *r = lv_button_create(M.tr_sysl);
+            lv_obj_remove_style_all(r);
+            lv_obj_set_size(r, LV_PCT(100), LV_SIZE_CONTENT);
+            lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
+            lv_obj_set_style_pad_column(r, 4, 0);
+            lv_obj_set_style_pad_ver(r, g_compact ? 3 : 5, 0);
+            lv_obj_set_style_border_width(r, 1, 0);
+            lv_obj_set_style_border_side(r, LV_BORDER_SIDE_BOTTOM, 0);
+            lv_obj_set_style_border_color(r, C(T->line), 0);
+            lv_obj_set_style_bg_color(r, C(T->panel2), LV_STATE_PRESSED);
+            lv_obj_set_style_bg_opa(r, LV_OPA_COVER, LV_STATE_PRESSED);
+            lv_obj_add_event_cb(r, tr_sys_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+            for (int c = 0; c < 3; c++) {
+                lv_obj_t *l = M.tr_sys[i][c] = ui_label(r, F.small, c == 2 ? T->ok : T->text, "");
+                lv_obj_set_flex_grow(l, (uint8_t)TR_COLS3[c]);
+                lv_obj_set_width(l, 1);
+                one_line(l);
+                if (c) lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, 0);
+                else {
+                    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+                    lv_obj_set_height(l, LV_SIZE_CONTENT);
+                }
+            }
+        }
+        show(lv_obj_get_parent(M.tr_sys[i][0]), true);
+        split(vmfd_get_s((uint16_t)(VF_SYSR0 + i)), f);
+        // "From → To|goods|profit|minutes|per hour|SCU"
+        char *to = strstr(f[0], "\xE2\x86\x92");
+        if (to) { *to = 0; to += 3; while (*to == ' ') to++; }
+        for (size_t k = strlen(f[0]); k && f[0][k - 1] == ' '; ) f[0][--k] = 0;
+        snprintf(b, sizeof b, "%s %s\n%s\n" LV_SYMBOL_RIGHT " %s, %s min", f[5], f[1], f[0], to ? to : "", f[3]);
+        ui_set_text(M.tr_sys[i][0], b);
+        for (int c = 0; c < 2; c++) {
+            const char *v = f[c ? 4 : 2];
+            char full[24], sh[16];
+            const char *forms[2] = {full, sh};
+            price(full, sizeof full, v);
+            snprintf(sh, sizeof sh, atol(v) >= 1000000 ? "%.1fM" : "%.0fk", atol(v) / (atol(v) >= 1000000 ? 1e6 : 1e3));
+            text_fit(M.tr_sys[i][1 + c], forms, atol(v) >= 10000 ? 2 : 1);
+        }
+    }
+}
 
 static void build_trade(void) {
     int gap = UI_PAD;
@@ -1246,6 +1380,7 @@ static void build_trade(void) {
     lv_obj_set_flex_flow(M.tr_body, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(M.tr_body, gap, 0);
     lv_obj_t *here = panel(M.tr_body, "here", 1, false);
+    M.tr_here = lv_obj_get_parent(here);
     // The name gets the room: prices and stock are a few digits.
     // Prices are per SCU; stock is what it sells, wanted what it buys.
     lv_obj_t *hr = M.tr_hh = grid_row(here, 5, TR_COLS, NULL, T->dim);
@@ -1258,14 +1393,42 @@ static void build_trade(void) {
     lv_obj_set_height(list, 1);
     lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(list, lv_obj_get_style_pad_row(here, 0), 0);
-    ui_scrolls(list);
-    lv_obj_set_scroll_dir(list, LV_DIR_VER);
-    lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_add_flag(list, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_PRESS_LOCK | LV_OBJ_FLAG_USER_1);
+    lv_obj_add_event_cb(list, tr_bar_cb, LV_EVENT_DRAW_POST, NULL);
+    static const lv_event_code_t ev[] = {LV_EVENT_PRESSED, LV_EVENT_PRESSING, LV_EVENT_RELEASED};
+    for (int k = 0; k < 3; k++) lv_obj_add_event_cb(list, tr_drag_cb, ev[k], NULL);
+    s_tr_top = 0;
     lv_obj_set_style_pad_right(list, g_compact ? 5 : 8, 0);
     lv_obj_set_style_pad_right(hr, g_compact ? 5 : 8, 0);
     M.tr_list = list;
-    for (int i = 0; i < 8; i++) grid_row(list, 5, TR_COLS, M.tr_rows[i], T->text);
-    lv_obj_t *runs = panel(M.tr_body, "best runs", 1, false);
+    grid_row(list, 5, TR_COLS, M.tr_rows[0], T->text);   // (the others when the page has its size)
+    lv_obj_t *rp = panel(M.tr_body, "best runs", 1, false);
+    M.tr_tabs = ui_row(rp, 4);
+    static const char *tabs[2] = {"From here", "System"};
+    for (int i = 0; i < 2; i++) {
+        M.tr_tab[i] = ui_nav_btn(M.tr_tabs, tabs[i], tr_tab_cb, (void *)(intptr_t)i, false);
+        lv_obj_set_width(M.tr_tab[i], 1);
+        lv_obj_set_flex_grow(M.tr_tab[i], 1);
+        lv_obj_set_height(M.tr_tab[i], g_compact ? 24 : 32);
+        lv_obj_t *l = lv_obj_get_child(M.tr_tab[i], 0);
+        if (l) { lv_obj_set_style_text_font(l, F.small, 0); lv_label_set_long_mode(l, LV_LABEL_LONG_DOT); lv_obj_set_width(l, LV_PCT(100)); lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0); }
+    }
+    M.tr_sysl = ui_box(rp);
+    lv_obj_t *runs = M.tr_hb = ui_box(rp);
+    for (int i = 0; i < 2; i++) {
+        lv_obj_t *o = i ? runs : M.tr_sysl;
+        lv_obj_set_width(o, LV_PCT(100));
+        lv_obj_set_height(o, 1);
+        lv_obj_set_flex_grow(o, 1);
+        lv_obj_set_flex_flow(o, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_style_pad_row(o, lv_obj_get_style_pad_row(rp, 0), 0);
+    }
+    ui_scrolls(M.tr_sysl);
+    lv_obj_set_scroll_dir(M.tr_sysl, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(M.tr_sysl, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_set_style_pad_right(M.tr_sysl, g_compact ? 5 : 8, 0);
+    M.tr_sysn = wrap_label(M.tr_sysl, F.small, T->dim, "");
+    lv_obj_add_flag(M.tr_sysl, LV_OBJ_FLAG_HIDDEN);
     static const int pc3[3] = {8, 3, 4};
     lv_obj_t *rh = M.tr_rh = grid_row(runs, 3, pc3, NULL, T->dim);
     static const char *h3[3] = {"Run", "aUEC/SCU", "Full hold"};
@@ -1334,8 +1497,11 @@ static void update_trade(void) {
         default: break;
     }
     ui_set_text(M.tr_msg, msg ? msg : "");
-    show(M.tr_msg, msg != NULL);
-    show(M.tr_body, st == 2);
+    char anyr[FMAX][FLEN];
+    bool sysr = st == 3 && split(vmfd_get_s(VF_SYSR0), anyr) >= 6;   // out in space: the system's runs all the same
+    show(M.tr_msg, msg != NULL && !sysr);
+    show(M.tr_body, st == 2 || sysr);
+    if (st == 2 || sysr) update_trade_system(st);
     const char *w = vmfd_get_s(VF_TRADE_WHERE);
     ui_set_text(M.tr_where, w && *w ? w : "--");
     char b[176];
@@ -1362,9 +1528,26 @@ static void update_trade(void) {
         int w = lv_obj_get_content_width(l);
         narrow = w > 0 && sz.x > w;
     }
-    for (int i = 0; i < TRADE_ROWS; i++) {
+    // How many there are, and how many rows the list has room for.
+    s_tr_n = 0;
+    while (s_tr_n < TRADE_ROWS) {
+        const char *t = trade_row_field(s_tr_n);
+        if (!t || !*t) break;
+        s_tr_n++;
+    }
+    {
+        lv_obj_t *r0 = lv_obj_get_parent(M.tr_rows[0][0]);
+        lv_obj_remove_flag(r0, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_update_layout(M.tr_list);
+        int gap = lv_obj_get_style_pad_row(M.tr_list, 0), h = lv_obj_get_height(r0) + gap, H = lv_obj_get_content_height(M.tr_list) + gap;
+        s_tr_fit = (int16_t)(h > 6 && H > h ? H / h : 1);
+        if (s_tr_fit > TRADE_SEEN) s_tr_fit = TRADE_SEEN;
+        int last = s_tr_n > s_tr_fit ? s_tr_n - s_tr_fit : 0;
+        if (s_tr_top > last) s_tr_top = (int16_t)last;
+    }
+    for (int i = 0; i < TRADE_SEEN; i++) {
         char f[FMAX][FLEN];
-        int n = split(trade_row_field(i), f);
+        int n = i < s_tr_fit ? split(trade_row_field(s_tr_top + i), f) : 0;
         if (!M.tr_rows[i][0]) {
             if (n < 5) break;
             grid_row(M.tr_list, 5, TR_COLS, M.tr_rows[i], T->text);

@@ -94,6 +94,8 @@ pub enum Cmd {
     OpDone,
     /// Ask The People's Radio to play this (an artist or a song).
     RadioRequest(&'static str),
+    /// A trade route from a place, or the best in a system.
+    TradeFrom(crate::tradeplan::Want),
     /// Where your ships are, or to be led to one.
     Parked(crate::parked::Ask),
 }
@@ -101,7 +103,7 @@ pub enum Cmd {
 impl Cmd {
     /// Whether it's a question, whose answer is said out loud.
     pub fn answers(&self) -> bool {
-        matches!(self, Cmd::Status | Cmd::WhereAmI | Cmd::Ask(_) | Cmd::Parked(_) | Cmd::ListWatches | Cmd::Timers(_))
+        matches!(self, Cmd::Status | Cmd::WhereAmI | Cmd::Ask(_) | Cmd::Parked(_) | Cmd::TradeFrom(_) | Cmd::ListWatches | Cmd::Timers(_))
     }
 }
 
@@ -394,6 +396,8 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         ("what's my balance", Ask(Question::Balance)),
         ("how much did i make trading", Ask(Question::Traded)),
         ("what have i made trading", Ask(Question::Traded)),
+        ("what are the best runs in the system", TradeFrom(crate::tradeplan::Want { from: None, system: Some("") })),
+        ("best runs in the system", TradeFrom(crate::tradeplan::Want { from: None, system: Some("") })),
         ("plan a trade route", Ask(Question::TradePlan)),
         ("plan me a trade route", Ask(Question::TradePlan)),
         ("find me a trade route", Ask(Question::TradePlan)),
@@ -656,6 +660,10 @@ pub fn command_by_text(text: &str, wake: &str) -> Option<(&'static str, Cmd)> {
     // A song request: "tell the people's radio to play daft punk", "play neural link on the radio".
     if let Some(song) = radio_request_text(&t) {
         return Some(("a request to The People's Radio", Cmd::RadioRequest(Box::leak(song.into_boxed_str()))));
+    }
+    // A trade route, however it's asked for: "any profitable runs from Area 18?"
+    if let Some(w) = crate::tradeplan::asked(&t) {
+        return Some(("a trade route", Cmd::TradeFrom(w)));
     }
     // Your ships by name: "where did I park my Zeus".
     if let Some(a) = crate::parked::ask(&t) {

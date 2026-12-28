@@ -94,7 +94,6 @@ fn edits(a: &str, b: &str) -> usize {
 /// or two off.
 pub fn commodity_in(names: &[(i64, String, String)], text: &str) -> Option<String> {
     let tw = words(text);
-    let w = format!(" {} ", tw.join(" "));
     // 3 said exactly, 2 by its code, 1 a letter or two off; 0 not said.
     let fit = |nw: &[String], code: &str| -> u8 {
         if nw.is_empty() || nw.len() > tw.len() {
@@ -103,7 +102,8 @@ pub fn commodity_in(names: &[(i64, String, String)], text: &str) -> Option<Strin
         if tw.windows(nw.len()).any(|win| win.iter().zip(nw).all(|(a, b)| a == b)) {
             return 3;
         }
-        if code.len() >= 4 && w.contains(&format!(" {} ", code.to_lowercase())) {
+        // (In capitals only: spoken, "tell" is a word, not Tellurium's code.)
+        if code.len() >= 4 && text.split(|c: char| !c.is_alphanumeric()).any(|x| x == code) {
             return 2;
         }
         if tw.windows(nw.len()).any(|win| win.iter().zip(nw).all(|(a, b)| a == b || (b.len() >= 6 && edits(a, b) <= 2))) {

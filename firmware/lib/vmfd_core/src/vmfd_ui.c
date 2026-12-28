@@ -645,6 +645,7 @@ static void grow_cut_lines(lv_obj_t *o) {
     for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++) {
         lv_obj_t *c = lv_obj_get_child(o, i);
         if (lv_obj_has_flag(c, LV_OBJ_FLAG_HIDDEN) || lv_obj_check_type(c, &lv_button_class)) continue;
+        if (lv_obj_has_flag(c, LV_OBJ_FLAG_USER_1)) continue;   // a list whose rows are all one line
         if (!lv_obj_check_type(c, &lv_label_class)) { grow_cut_lines(c); continue; }
         if (!label_is_cut(c)) continue;
         int lh = lv_font_get_line_height(lv_obj_get_style_text_font(c, 0));
