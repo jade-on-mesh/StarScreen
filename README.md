@@ -93,14 +93,15 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
-## Coming next (not in a release yet)
+## New in 2.0.17
 
 - **A manual**: everything you can do by touch and by voice, page by page, with pictures. It's in the app
   under **Manual**, with a search box, and [here](docs/MANUAL.md). Every phrase the voice commands know is
   listed in it too.
 - **Request a song from a panel.** RADIO has a **Request** button: type part of a song or an artist, and
   tap one of the songs The People's Radio has (twice, so nothing goes on the air by accident). The page
-  also says which show is on, until when, and what's next.
+  also says which show is on, until when, and what's next. (Not the 2.8 and 4.0 inch CYDs: they haven't the
+  memory for the search, nor for the path below.)
 - **Your money on the TRADE page.** A **Money** tab: your balance, what came in and went out today, two
   weeks of bars, and the newest changes with what they were for.
 - **The path you flew on the LOG page**, seen from above, over each flight's debrief. It fills in as you
