@@ -645,8 +645,7 @@ pub struct Outcome {
 
 pub fn request_outcome(song: &str, user: &str) -> Result<Outcome> {
     let (reply, used) = request_full(song, user)?;
-    let r = reply.to_lowercase();
-    let queued = !not_found(&reply) && (r.contains("submitted") || r.contains("queued") || r.contains("added to"));
+    let queued = took_it(&reply);
     Ok(Outcome { queued, asked: clean_song(song), song: used, reply })
 }
 
@@ -657,7 +656,239 @@ fn request_full(song: &str, user: &str) -> Result<(String, String)> {
 }
 
 fn request_full_inner(song: &str, user: &str) -> Result<(String, Option<String>)> {
-    request_with(song, |s| request_once(s, user))
+    request_looked_up(song, |s| request_once(s, user), search_once)
+}
+
+/// The station took the request.
+fn took_it(reply: &str) -> bool {
+    let r = reply.to_lowercase();
+    !not_found(reply) && !r.contains("failed to submit") && (r.contains("submitted") || r.contains("queued") || r.contains("added to"))
+}
+
+/// A song in the station's library.
+#[derive(Clone, Debug, PartialEq)]
+struct Track {
+    artist: String,
+    title: String,
+    /// Asked for lately: the station's own page won't offer it again yet.
+    lately: bool,
+}
+
+/// Looks the song up in the station's library first (`find` asks for nothing), by sound as much as by
+/// spelling, then asks the desk for exactly that one, once. The desk's own search only knows a name
+/// as it's spelled: speech gives "andromedic" for Andromedik and "black lolita" for Blacklolita.
+fn request_looked_up(song: &str, ask: impl Fn(&str) -> Result<String>, find: impl Fn(&str) -> Result<Vec<Track>>) -> Result<(String, Option<String>)> {
+    let mut found = look_up(song, find);
+    let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0) as usize;
+    for i in 0..found.len().min(3) {
+        let t = found.swap_remove(at.wrapping_add(i) % found.len());
+        let r = ask(&desk_words(&t))?;
+        if took_it(&r) {
+            return Ok(("Request submitted.".into(), Some(now_queued(&r).unwrap_or_else(|| format!("{} - {}", t.artist, t.title)))));
+        }
+    }
+    request_with(song, ask)
+}
+
+/// "Artist Title" as the desk searches it, or its longest stretch without a quote mark (the desk's
+/// page can trip over those).
+fn desk_words(t: &Track) -> String {
+    let all = format!("{} {}", t.artist, t.title);
+    let best = all.split(['\'', '"', '\\', '%']).max_by_key(|p| p.trim().chars().count()).unwrap_or(&all);
+    best.trim().chars().take(100).collect::<String>().trim().to_owned()
+}
+
+/// The song the desk says it queued: with several matches it lists them all, then takes one itself
+/// ("Playing: Artist - Title Request submitted.").
+fn now_queued(reply: &str) -> Option<String> {
+    let rest = &reply[reply.rfind("Playing: ")? + 9..];
+    let end = ["Request submitted", "Failed to submit"].iter().filter_map(|w| rest.find(w)).min().unwrap_or(rest.len());
+    let t = rest[..end].trim();
+    (!t.is_empty()).then(|| t.to_owned())
+}
+
+/// How a name sounds, near enough: "Andromedik" and "andromedic" are the same.
+fn sound(text: &str) -> String {
+    let c: Vec<char> = text.replace('&', " and ").to_lowercase().chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < c.len() {
+        let next = c.get(i + 1).copied().unwrap_or(' ');
+        let (s, n) = match c[i] {
+            'p' if next == 'h' => ("f".to_owned(), 2),
+            'c' if next == 'k' || next == 'h' => ("k".to_owned(), 2),
+            'c' if "eiy".contains(next) => ("s".to_owned(), 1),
+            'c' | 'q' => ("k".to_owned(), 1),
+            'z' => ("s".to_owned(), 1),
+            'x' => ("ks".to_owned(), 1),
+            'y' => ("i".to_owned(), 1),
+            'á' | 'à' | 'â' | 'ä' | 'ã' | 'å' => ("a".to_owned(), 1),
+            'é' | 'è' | 'ê' | 'ë' => ("e".to_owned(), 1),
+            'í' | 'ï' | 'î' => ("i".to_owned(), 1),
+            'ó' | 'ö' | 'ô' | 'ø' | 'õ' => ("o".to_owned(), 1),
+            'ú' | 'ü' | 'û' => ("u".to_owned(), 1),
+            'ñ' => ("n".to_owned(), 1),
+            ch if ch.is_alphanumeric() => (ch.to_string(), 1),
+            _ => (String::new(), 1),
+        };
+        for ch in s.chars() {
+            if ch.is_ascii_digit() || !out.ends_with(ch) {
+                out.push(ch);
+            }
+        }
+        i += n;
+    }
+    out
+}
+
+/// How alike two sounds are, 0 to 1.
+fn alike(a: &str, b: &str) -> f32 {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let most = a.len().max(b.len());
+    if most == 0 {
+        return 0.0;
+    }
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.iter().enumerate() {
+        let mut diag = row[0];
+        row[0] = i + 1;
+        for (j, y) in b.iter().enumerate() {
+            let v = (diag + usize::from(x != y)).min(row[j] + 1).min(row[j + 1] + 1);
+            diag = row[j + 1];
+            row[j + 1] = v;
+        }
+    }
+    1.0 - row[b.len()] as f32 / most as f32
+}
+
+/// How well `want` is heard somewhere in `text`: the best run of whole words, 0 when it isn't close.
+fn heard_in(want: &str, text: &str) -> f32 {
+    let key = sound(want);
+    let n = want.split_whitespace().count();
+    let w: Vec<&str> = text.split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '&')).filter(|x| !x.is_empty()).collect();
+    let mut best = 0f32;
+    for from in 0..w.len() {
+        for len in 1..=(n + 2).min(w.len() - from) {
+            best = best.max(alike(&key, &sound(&w[from..from + len].join(" "))));
+        }
+    }
+    // A short name has to be right.
+    let least = if key.chars().count() < 6 { 0.99 } else { 0.8 };
+    if best >= least { best } else { 0.0 }
+}
+
+/// How well a track answers what was asked for.
+fn track_fits(want: &str, t: &Track) -> f32 {
+    let one = |x: &str| {
+        let bare = x.strip_prefix("the ").unwrap_or(x);
+        let all = heard_in(bare, &t.artist).max(heard_in(bare, &t.title));
+        // "around the world daft punk"
+        all.max(heard_in(bare, &format!("{} {}", t.title, t.artist))).max(heard_in(bare, &format!("{} {}", t.artist, t.title)))
+    };
+    let both = want.rsplit_once(" by ").map_or(0.0, |(title, by)| {
+        let (a, b) = (heard_in(title, &t.title), one(by));
+        if a > 0.0 && b > 0.0 { (a + b) / 2.0 } else { 0.0 }
+    });
+    both.max(one(want))
+}
+
+/// What to type in the library's search box, which finds any part of an artist or a title: the words
+/// as said, then the start of each longer word, also as it could be spelled.
+fn search_words(want: &str) -> Vec<String> {
+    let mut v: Vec<String> = Vec::new();
+    let mut add = |s: String| {
+        if s.chars().count() >= 3 && !v.contains(&s) {
+            v.push(s);
+        }
+    };
+    let bare = |x: &str| x.strip_prefix("the ").unwrap_or(x).to_owned();
+    match want.rsplit_once(" by ") {
+        Some((title, by)) => {
+            add(bare(title));
+            add(want.to_owned());
+            add(bare(by));
+        }
+        None => add(bare(want)),
+    }
+    let mut words: Vec<&str> = want.split_whitespace().filter(|w| w.chars().count() >= 4 && w.chars().all(char::is_alphanumeric)).collect();
+    words.sort_by_key(|w| std::cmp::Reverse(w.chars().count()));
+    for w in words.into_iter().take(2) {
+        let n = w.chars().count();
+        let stem: String = w.chars().take((n * 3 / 5).max(4)).collect();
+        add(stem.clone());
+        for (a, b) in [("c", "k"), ("k", "c"), ("ph", "f"), ("f", "ph")] {
+            if stem.contains(a) {
+                add(stem.replace(a, b));
+            }
+        }
+        add(w.chars().take(4).collect());
+    }
+    v.truncate(7);
+    v
+}
+
+/// The tracks in the station's library that answer a request best; none when nothing does or the
+/// library can't be read.
+fn look_up(song: &str, find: impl Fn(&str) -> Result<Vec<Track>>) -> Vec<Track> {
+    let want = clean_song(song).to_lowercase();
+    let mut best: Vec<Track> = Vec::new();
+    let mut score = 0f32;
+    for q in search_words(&want) {
+        let got = match find(&q) {
+            Ok(g) => g,
+            Err(e) => {
+                tracing::info!("radio library: {e:#}");
+                break;
+            }
+        };
+        for t in got.into_iter().filter(|t| is_song(&format!("{} - {}", t.artist, t.title))) {
+            let f = track_fits(&want, &t);
+            if f <= 0.0 || f < score - 0.005 || best.contains(&t) {
+                continue;
+            }
+            if f > score + 0.005 {
+                best.clear();
+                score = f;
+            }
+            best.push(t);
+        }
+        if score > 0.99 {
+            break;
+        }
+    }
+    // A song of that very name before one that only has the words in it.
+    let key = sound(want.rsplit_once(" by ").map_or(want.as_str(), |x| x.0));
+    let named = |t: &Track| sound(t.title.split(['(', '[']).next().unwrap_or("")) == key;
+    if best.iter().any(named) {
+        best.retain(named);
+    }
+    if best.iter().any(|t| !t.lately) {
+        best.retain(|t| !t.lately);
+    }
+    tracing::info!("radio library: {} for \"{want}\"{}", best.len(), best.first().map(|t| format!(", such as {} - {}", t.artist, t.title)).unwrap_or_default());
+    best
+}
+
+const LIBRARY_URL: &str = "https://thepeoplesradio.space/peoples_embed/StationOps/requests.live.php";
+
+/// The library search behind the station's own request page. It only looks: nothing is asked for.
+fn search_once(words: &str) -> Result<Vec<Track>> {
+    let (_, body) = station_page(LIBRARY_URL, &[("keyword", words)], 2_000_000)?;
+    Ok(tracks_in(&body))
+}
+
+fn tracks_in(html: &str) -> Vec<Track> {
+    let inside = |row: &str, class: &str| -> Option<String> {
+        let mark = format!("class=\"{class}\">");
+        let rest = &row[row.find(&mark)? + mark.len()..];
+        let t = rest[..rest.find("</span>")?].replace("&amp;", "&").replace("&#39;", "'").replace("&#039;", "'").replace("&quot;", "\"");
+        Some(t.trim().to_owned())
+    };
+    html.split("<li ")
+        .skip(1)
+        .filter_map(|row| Some(Track { title: inside(row, "jpl-title")?, artist: inside(row, "jpl-artist")?, lately: row.contains(">REQUESTED<") }))
+        .filter(|t| !t.title.is_empty())
+        .collect()
 }
 
 /// Asks the desk (`ask`) for a song in every way it might know it, until it takes one.
@@ -668,6 +899,12 @@ fn request_with(song: &str, ask: impl Fn(&str) -> Result<String>) -> Result<(Str
         let used = (i > 0).then(|| t.clone());
         // Just an artist: the station lists some of their songs. Ask for one of those, and only a
         // song (not a fun fact, a station ID or an advert); theirs, when an artist was named too.
+        // The desk may have taken one of them already: asking again would queue a second song.
+        if let Some(song) = now_queued(&r) {
+            if took_it(&r) {
+                return Ok(("Request submitted.".into(), Some(song)));
+            }
+        }
         let mut choices = song_choices(&r);
         if !choices.is_empty() {
             if let Some((_, by)) = whole.rsplit_once(" by ") {
@@ -846,6 +1083,19 @@ fn request_once_inner(song: &str, user: &str) -> Result<String> {
     }
     let user: String = user.chars().filter(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | ' ')).take(40).collect();
     let user = if user.trim().is_empty() { "StarScreen listener".to_owned() } else { user.trim().to_owned() };
+    let (code, body) = station_page(REQUEST_URL, &[("input", song), ("username", &user)], 400_000)?;
+    let why = clean_reply(&body);
+    if code == 200 {
+        return Ok(why);
+    }
+    if why == "Request sent to The People's Radio." {
+        anyhow::bail!("{}", refusal(code))
+    }
+    anyhow::bail!("{why}")
+}
+
+/// A page of the station's website: its status and what it says.
+fn station_page(url: &str, ask: &[(&str, &str)], most: u64) -> Result<(u16, String)> {
     let agent = ureq::AgentBuilder::new()
         .timeout_connect(std::time::Duration::from_secs(10))
         .timeout_read(std::time::Duration::from_secs(20))
@@ -855,37 +1105,29 @@ fn request_once_inner(song: &str, user: &str) -> Result<String> {
     // "humans_…" cookie and reloads. StarScreen sets that cookie and asks again, as a browser
     // would, and keeps it for the next request.
     for attempt in 0..2 {
-        let mut req = agent.get(REQUEST_URL).query("input", song).query("username", &user);
+        let mut req = agent.get(url);
+        for (k, v) in ask {
+            req = req.query(k, v);
+        }
         if let Some(c) = HOST_COOKIE.lock().expect("radio cookie").clone() {
             req = req.set("Cookie", &c);
         }
-        let mut body = String::new();
-        let (ok, code) = match req.call() {
-            Ok(r) => {
-                r.into_reader().take(4000).read_to_string(&mut body)?;
-                (true, 200)
-            }
-            Err(ureq::Error::Status(code, r)) => {
-                let _ = r.into_reader().take(4000).read_to_string(&mut body);
-                (false, code)
-            }
+        let (code, r) = match req.call() {
+            Ok(r) => (200, r),
+            Err(ureq::Error::Status(code, r)) => (code, r),
             Err(e) => anyhow::bail!("couldn't reach the station ({})", e.kind()),
         };
-        if let Some(c) = host_check_cookie(&body) {
-            *HOST_COOKIE.lock().expect("radio cookie") = Some(c);
-            if attempt == 0 {
-                continue;
-            }
+        let mut raw = Vec::new();
+        let read = r.into_reader().take(most).read_to_end(&mut raw);
+        if code == 200 {
+            read?;
+        }
+        let body = String::from_utf8_lossy(&raw).into_owned();
+        let Some(c) = host_check_cookie(&body) else { return Ok((code, body)) };
+        *HOST_COOKIE.lock().expect("radio cookie") = Some(c);
+        if attempt == 1 {
             anyhow::bail!("the station's website is checking for a browser and didn't let StarScreen through");
         }
-        let why = clean_reply(&body);
-        if ok {
-            return Ok(why);
-        }
-        if why == "Request sent to The People's Radio." {
-            anyhow::bail!("{}", refusal(code))
-        }
-        anyhow::bail!("{why}")
     }
     anyhow::bail!("the station didn't answer")
 }
@@ -931,7 +1173,7 @@ fn clean_reply(body: &str) -> String {
     if out.is_empty() || out.contains("Error Connecting To WebProxy Service") {
         "Request sent to The People's Radio.".into()
     } else {
-        out.chars().take(1500).collect()
+        out // (Long lists end with the song the desk took: none of it is cut.)
     }
 }
 
@@ -1306,6 +1548,71 @@ mod tests {
         assert_eq!(join_tries("chase and status"), ["chase & status"]);
         assert!(ways_to_ask("voodoo people by the prodigy").len() <= 8);
         assert_eq!(request_with("nonsense", |_| Ok("Song not found.".to_owned())).unwrap().0, "The People's Radio couldn't find nonsense.");
+    }
+
+    /// Names as speech writes them, against rows from the station's library.
+    #[test]
+    fn looks_a_song_up_by_its_sound() {
+        const ROWS: [(&str, &str); 16] = [
+            ("Andromedik", "Better With You"), ("Andromedik & Used", "Take Me [NCS Release]"), ("Andromida", "Conquer (feat. Fight The Fade)"),
+            ("Approaching Nirvana", "Andromeda"), ("Asena, Cartoon, Jéja", "Howling (Andromedik Remix) [NCS Release]"),
+            ("Hotcaller x Second Degree", "Communication Failure"), ("Slayer", "Raining Blood [Hotcaller Remix]"), ("The Prodigy", "Breathe [Hotcaller Speed-Dial]"),
+            ("Nhato", "Past & Then (Blacklolita Remix)"), ("Chase & Status", "Blind Faith"), ("Kaskade", "Atmosphere"), ("Queen", "Don't Stop Me Now"),
+            ("Orbital", "Impact (The Earth Is Burning)"), ("Daft Punk", "Around the World"), ("Daft Punk", "Harder Better"), ("The Prodigy", "Artist Fun Fact"),
+        ];
+        let find = |q: &str| {
+            let q = q.to_lowercase();
+            Ok(ROWS.iter().filter(|(a, t)| a.to_lowercase().contains(&q) || t.to_lowercase().contains(&q)).map(|(a, t)| Track { artist: (*a).into(), title: (*t).into(), lately: false }).collect::<Vec<_>>())
+        };
+        let got = |s: &str| look_up(s, find).into_iter().map(|t| format!("{} - {}", t.artist, t.title)).collect::<Vec<_>>();
+        let a = got("some Andromedic");
+        assert!(a.len() == 3 && a.iter().all(|x| x.contains("Andromedik")), "{a:?}");
+        assert_eq!(got("hot caller").len(), 3);
+        assert_eq!(got("Black Lolita"), ["Nhato - Past & Then (Blacklolita Remix)"]);
+        assert_eq!(got("andromeda"), ["Approaching Nirvana - Andromeda"]);
+        assert_eq!(got("chase and status"), ["Chase & Status - Blind Faith"]);
+        assert_eq!(got("cascade"), ["Kaskade - Atmosphere"]);
+        assert_eq!(got("the earth is burning"), ["Orbital - Impact (The Earth Is Burning)"]);
+        assert_eq!(got("around the world by daft punk"), ["Daft Punk - Around the World"]);
+        assert_eq!(got("around the world daft punk"), ["Daft Punk - Around the World"]);
+        assert_eq!(got("breathe by the prodigy"), ["The Prodigy - Breathe [Hotcaller Speed-Dial]"]);
+        assert_eq!(got("the prodigy"), ["The Prodigy - Breathe [Hotcaller Speed-Dial]"], "no fun facts");
+        assert!(got("complete nonsense").is_empty());
+        // One request goes in, for that very song.
+        let asked = std::cell::RefCell::new(Vec::new());
+        let desk = |s: &str| {
+            asked.borrow_mut().push(s.to_owned());
+            Ok("Request submitted.Request submitted.".to_owned())
+        };
+        let (_, song) = request_looked_up("don't stop me now by queen", desk, find).unwrap();
+        assert_eq!((song.as_deref(), asked.borrow().as_slice()), (Some("Queen - Don't Stop Me Now"), ["t Stop Me Now".to_owned()].as_slice()));
+        // The library out of reach: the desk alone, as before.
+        assert_eq!(request_looked_up("Zardonic", |_| Ok("Request submitted.".into()), |_| anyhow::bail!("no")).unwrap().0, "Request submitted.");
+    }
+
+    /// The desk lists several songs and takes one itself: it isn't asked for another.
+    #[test]
+    fn one_request_queues_one_song() {
+        let n = std::cell::Cell::new(0);
+        let desk = |_: &str| {
+            n.set(n.get() + 1);
+            Ok("Ambiguous input. Did you mean one of the following? The Prodigy - Spitfire -OR- The Prodigy - Breathe Playing: The Prodigy - Breathe Request submitted.".to_owned())
+        };
+        assert_eq!(request_with("the prodigy", desk).unwrap(), ("Request submitted.".to_owned(), Some("The Prodigy - Breathe".to_owned())));
+        assert_eq!(n.get(), 1);
+        assert!(!took_it("Request submitted.Failed to submit request."));
+        let page = r#"<li class="jp-playlist-current"><span class="jpl-title">Past & Then (Blacklolita Remix)</span>
+<span class="jpl-artist">Nhato</span><div class="rdjbuttonrqd">REQUESTED</div></li>"#;
+        assert_eq!(tracks_in(page), [Track { artist: "Nhato".into(), title: "Past & Then (Blacklolita Remix)".into(), lately: true }]);
+    }
+
+    /// Reads the station's real library (it only looks).
+    #[test]
+    #[ignore]
+    fn the_real_library() {
+        for s in ["andromedic", "hot caller", "black lolita"] {
+            println!("{s}: {:?}", look_up(s, search_once));
+        }
     }
 
     #[test]

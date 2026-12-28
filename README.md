@@ -95,7 +95,8 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 
 ## Coming next (not in a release yet)
 
-- **Fixed: song requests for a title written as one word.** "Hot caller" now finds *Hotcaller*, and "and" finds a title with *&*.
+- **Song requests find names by how they sound.** StarScreen looks the song up in The People's Radio's library first, then asks for exactly that one. "Andromedic" finds *Andromedik*, "hot caller" finds *Hotcaller* and "black lolita" finds *Blacklolita*.
+- **Fixed: one request could queue several songs.** When a request matched more than one song, the station had already picked one and StarScreen asked again.
 
 ## New in 2.0.14
 
