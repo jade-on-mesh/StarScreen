@@ -1088,5 +1088,17 @@
   "mo.more": "{n} older ones are in the spreadsheet.",
   "mo.none": "Nothing yet. It fills in by itself while you play.",
   "belt.every": "Ask on every jump that crosses it",
-  "belt.every_note": "Off, she only asks when you've asked for the belt."
+  "belt.every_note": "Off, she only asks when you've asked for the belt.",
+  "pk.title": "Where your ships are",
+  "pk.note": "Where each one was when you were last in it. Ask \"where did I park my Zeus?\" or \"take me back to my ship\". On open ground, press Locate as you get out and StarScreen can lead you back to the spot. A ship you've since called to another hangar shows its old place until you're in it again.",
+  "pk.none": "No ships seen yet: they're noted as you fly them.",
+  "pk.where": "Where",
+  "pk.left": "Left",
+  "pk.aboard": "You're in it",
+  "pk.lost": "Destroyed: claim it",
+  "pk.rough": "the spot is approximate",
+  "pk.inside": "may be aboard your {ship}",
+  "pk.go": "Guide me there",
+  "pk.going": "Guiding you",
+  "pk.forget": "Forget"
 }

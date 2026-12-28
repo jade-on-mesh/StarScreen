@@ -72,7 +72,7 @@ impl Cmd {
         Some(match op {
             1 => Cmd::Locate,
             2 => Cmd::Pick(arg.max(0) as usize),
-            3 => Cmd::Category(arg.clamp(0, 11) as u8),
+            3 => Cmd::Category(arg.clamp(0, SHIPS as i16) as u8),
             4 => Cmd::Page(arg as i32),
             10 => Cmd::Scroll(arg as i32),
             5 => Cmd::Clear,
@@ -87,6 +87,8 @@ impl Cmd {
 
 /// The picker's category while it lists what a search found (after the twelve on its keys).
 const FIND: u8 = 12;
+/// ...and while it lists where you left your ships.
+const SHIPS: u8 = 13;
 
 /// Commands from the app, picked up on the next tick.
 pub static APP_CMDS: LazyLock<Mutex<Vec<Cmd>>> = LazyLock::new(|| Mutex::new(Vec::new()));
@@ -140,10 +142,19 @@ struct Here {
     placed: Option<String>,
 }
 
+/// A ship StarScreen has no spot for leads to the planet or moon it's on, if that's known.
+fn ship_or_place(t: Target) -> Option<Target> {
+    match t {
+        Target::Poi(n) if n < 0 => crate::parked::target(-n, &DATA.lock().expect("starmap")),
+        t => Some(t),
+    }
+}
+
 const LIST_ROWS: usize = 8;
 /// Closer than this to a place counts as having been there.
 const VISIT_M: f64 = 1500.0;
 const ARRIVE_M: f64 = 1000.0;
+const SHIP_M: f64 = 60.0;
 
 pub struct Navigator {
     /// Recent positions on a body (lat, lon, radius m, unix s), for the compass on foot.
@@ -251,6 +262,15 @@ impl Navigator {
         match_place(&data, place, body, system).or_else(|| match_place(&data, body?, None, system)).map(|p| (p.planet.clone(), p.id))
     }
 
+    /// Where you are on a planet or moon, for the ship you're leaving there. Not where the game's
+    /// name for the place put you: that says no more than the name.
+    pub fn fix(&self) -> Option<crate::parked::Fix> {
+        let h = self.here.as_ref().filter(|h| h.placed.is_none() && h.radius_m > 0.0)?;
+        // Carried on by speed and heading since a /showlocation, or just as it (or VerseGuide) said.
+        let from = if h.estimated { self.last.map(|l| l.at)? } else { h.at };
+        Some(crate::parked::Fix { body: h.body.clone()?, pos: [h.lat, h.lon, h.alt_m], age_s: (showloc::now_unix() - from).max(0.0) as i64, moved: h.estimated })
+    }
+
     pub fn body(&self) -> Option<String> {
         self.here.as_ref().and_then(|h| h.body.clone())
     }
@@ -259,12 +279,12 @@ impl Navigator {
         match c {
             Cmd::Locate => showloc::locate(),
             Cmd::Pick(i) => {
-                if let Some(t) = self.rows.get(i).copied() {
+                if let Some(t) = self.rows.get(i).copied().and_then(ship_or_place) {
                     self.set_dest(Some(t));
                 }
             }
             Cmd::Category(k) => {
-                self.cat = k.min(11);
+                self.cat = if k == SHIPS { k } else { k.min(11) };
                 self.top = 0;
                 self.list_dirty = true;
             }
@@ -287,16 +307,16 @@ impl Navigator {
             }
             Cmd::Clear => self.set_dest(None),
             Cmd::Favourite => {
-                if let Some(Target::Poi(n)) = self.dest {
+                if let Some(Target::Poi(n)) = self.dest.filter(|t| !matches!(t, Target::Poi(n) if *n < 0)) {
                     self.toggle_fav(n);
                 }
             }
-            Cmd::FavouriteOf(Target::Poi(n)) => self.toggle_fav(n),
+            Cmd::FavouriteOf(Target::Poi(n)) if n > 0 => self.toggle_fav(n),
             Cmd::FavouriteOf(_) => {}
             Cmd::OpenList => self.list_dirty = true,
             Cmd::Layer => self.layer = (self.layer + 1) % 2,
             Cmd::TogglePois => self.pois_on = !self.pois_on,
-            Cmd::Set(t) => self.set_dest(Some(t)),
+            Cmd::Set(t) => self.set_dest(ship_or_place(t)),
         }
     }
 
@@ -708,11 +728,13 @@ impl Navigator {
         self.put("route.active", json!(true));
         self.put("route.to.name", json!(name));
         self.put("route.distance_text", json!(nc::fmt_dist(d)));
-        self.arrived = d < ARRIVE_M;
+        // (A ship on open ground is only found when you can see it.)
+        let open = matches!(t, Target::Poi(n) if n < 0 && data.poi(n).is_some_and(|p| !p.kind.contains(", at ")));
+        self.arrived = d < if open { SHIP_M } else { ARRIVE_M };
         self.put("route.arrived", json!(self.arrived));
         if self.arrived {
             if let Target::Poi(n) = t {
-                if !self.mine.visited.contains(&n) {
+                if n > 0 && !self.mine.visited.contains(&n) {
                     self.mine.visited.push(n);
                     self.mine.save();
                 }
@@ -853,6 +875,28 @@ impl Navigator {
         }
     }
 
+    /// Where you left each ship, the newest first.
+    fn list_ships(&mut self, h: Option<&Here>, data: &Data) {
+        let all = crate::parked::rows();
+        self.total = all.len();
+        self.top = self.top.min(self.total.saturating_sub(LIST_ROWS));
+        let mut rows = Vec::new();
+        self.rows.clear();
+        for (n, name, at) in all.into_iter().skip(self.top).take(LIST_ROWS) {
+            let t = Target::Poi(-n);
+            let near = h.filter(|h| Self::system_of(t, data).is_some_and(|s| s.eq_ignore_ascii_case(&h.system)));
+            let dist = near.and_then(|h| self.distance_to(h, t, data)).map(|d| nc::fmt_dist(d.0)).unwrap_or_else(|| "--".into());
+            // 2: nowhere Navigation can lead to.
+            let led = if crate::parked::target(n, data).is_some() { 0 } else { 2 };
+            let clean = |s: &str, n: usize| truncate_utf8(&s.replace('|', "/"), n).to_owned();
+            rows.push(truncate_utf8(&format!("{}|{dist}|{}|{led}", clean(&name, 27), clean(&at, 20)), 62).to_owned());
+            self.rows.push(t);
+        }
+        self.list_hint.clear();
+        self.list_title = if self.total == 0 { "No ships seen yet: fly one first".into() } else { format!("Your ships {}-{} of {}", self.top + 1, self.top + rows.len(), self.total) };
+        self.list_rows = rows.join("\n");
+    }
+
     /// The picker's list for the current category and page.
     fn make_list(&mut self, live: &Snapshot, _now: f64, data: &Data) {
         self.list_dirty = false;
@@ -930,6 +974,7 @@ impl Navigator {
                     cands.extend(data.pois.iter().filter(|p| !raw_name(&p.name) && starmap::matches(p, &words)).map(|p| Target::Poi(p.id)));
                 }
             }
+            SHIPS => {}
             6 => cands.extend(self.mine.favourites.iter().map(|&n| Target::Poi(n))),
             _ => cands.extend(
                 data.containers
@@ -937,6 +982,9 @@ impl Navigator {
                     .filter(|c| system.as_ref().is_none_or(|s| c.body.system.eq_ignore_ascii_case(s)) && !c.body.kind.eq_ignore_ascii_case("star"))
                     .map(|c| Target::Body(c.id)),
             ),
+        }
+        if self.cat == SHIPS {
+            return self.list_ships(h.as_ref(), data);
         }
         let mut seen = std::collections::HashSet::new();
         cands.retain(|t| seen.insert(*t));
@@ -1348,7 +1396,7 @@ fn mission_words(text: &str) -> Vec<String> {
 
 /// `system` is the star system the game says you're in: a place in another system never matches
 /// (a room at a Nyx station once "placed" you on Hurston by a shared name).
-fn match_place<'a>(data: &'a Data, place: &str, body: Option<&str>, system: Option<&str>) -> Option<&'a Poi> {
+pub(crate) fn match_place<'a>(data: &'a Data, place: &str, body: Option<&str>, system: Option<&str>) -> Option<&'a Poi> {
     let norm = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
     let want = norm(place);
     if want.len() < 4 {

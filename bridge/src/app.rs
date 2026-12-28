@@ -1349,6 +1349,8 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             crate::overlay::renew(&data_dir());
             json_ok(&stream, &json!({"base": format!("http://127.0.0.1:{PORT}/overlay/"), "key": crate::overlay::key(&data_dir()), "kinds": crate::overlay::KINDS}))
         }
+        ("GET", "/api/ships") => json_ok(&stream, &crate::parked::report(&data_dir())),
+        ("POST", "/api/ships") => json_ok(&stream, &json!({"ok": crate::parked::forget(&data_dir(), body["forget"].as_i64().unwrap_or(0))})),
         ("GET", "/api/ledger") => json_ok(&stream, &crate::ledger::report(&data_dir(), req.param("days").and_then(|d| d.parse().ok()).unwrap_or(7))),
         ("GET", "/api/ledger.csv") => respond(&stream, "200 OK", "text/csv; charset=utf-8", format!("\u{feff}{}", crate::ledger::csv(&data_dir())).as_bytes()),
         ("POST", "/api/ledger") => json_ok(&stream, &json!({"ok": crate::ledger::label(&data_dir(), body["ms"].as_i64().unwrap_or(0), body["kind"].as_str().unwrap_or(""), body["what"].as_str().unwrap_or(""))})),

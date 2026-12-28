@@ -37,7 +37,7 @@ static struct {
     lv_obj_t *n_sys, *n_body, *n_place, *n_juris, *n_arm, *n_cs, *n_uec, *c_title, *c_giver, *c_obj, *c_prog, *c_time, *c_none;
     lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_steer, *g_st_title, *g_planet, *g_surf, *g_lat, *g_lon, *g_alt, *g_ltime, *g_sun,
         *g_route, *g_src, *g_cs, *g_compass, *g_pic, *g_loc, *g_dst, *g_credit, *g_card, *g_zone, *g_fit, *g_arrive, *g_belt, *g_here, *g_layer, *g_pois, *g_rd;
-    lv_obj_t *pk, *g_stat, *g_stat_p, *pk_list, *pk_title, *pk_cats[12], *pk_rows[8], *pk_name[8], *pk_dist[8], *pk_fav, *pk_layer, *pk_pois;
+    lv_obj_t *pk, *g_stat, *g_stat_p, *pk_list, *pk_title, *pk_cats[12], *pk_ships, *pk_rows[8], *pk_name[8], *pk_dist[8], *pk_fav, *pk_layer, *pk_pois;
     lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off, *p_region, *p_up, *p_cig;
     lv_obj_t *v_body, *v_inj, *qt_spare;
     lv_obj_t *h_mode1, *h_mode2, *h_spd_bar, *h_spd, *h_g, *h_ab, *h_h, *h_ab_bar, *h_decoy, *h_noise, *h_dsq, *h_nsq;
@@ -2869,6 +2869,9 @@ static void pick_row_cb(lv_event_t *e) {
     if (s_pk_moved) return;   // the end of a scroll, not a tap
     int i = (int)(intptr_t)lv_event_get_user_data(e);
     if (i >= vmfd_i(VF_NAV_LIST_N, 0)) return;
+    // A ship left where Navigation can't lead: its row ends in 2.
+    const char *row = vmfd_get_s((uint16_t)(VF_NAV_LIST0 + i)), *end = row ? strrchr(row, '|') : NULL;
+    if (end && end[1] == '2') { ui_toast("No position for that ship", SEV_NONE); return; }
     vmfd_send_nav(2, (int16_t)i);
     pick_show(false);
     ui_toast("Destination set", SEV_OK);
@@ -3192,9 +3195,10 @@ static void build_picker(void) {
     lv_label_set_long_mode(W.pk_title, LV_LABEL_LONG_DOT);
     lv_obj_set_flex_grow(W.pk_title, 1);
     lv_obj_set_width(W.pk_title, 1);
-    lv_obj_t *find = small_btn(head, "", find_open_cb, NULL, 11);
+    W.pk_ships = small_btn(head, "Ships", pick_cat_cb, (void *)(intptr_t)13, g_w < 400 ? 27 : 18);
+    lv_obj_t *find = small_btn(head, "", find_open_cb, NULL, g_w < 400 ? 13 : 11);
     lv_obj_add_event_cb(find, glass_draw_cb, LV_EVENT_DRAW_MAIN_END, NULL);
-    small_btn(head, "Close", pick_close_cb, NULL, 18);
+    small_btn(head, "Close", pick_close_cb, NULL, g_w < 400 ? 27 : 18);
     lv_obj_t *cats = ui_row(pk, gap);
     lv_obj_set_width(cats, LV_PCT(100));
     lv_obj_set_flex_flow(cats, LV_FLEX_FLOW_ROW_WRAP);
@@ -3298,6 +3302,7 @@ static void pick_update(void) {
     ui_set_text(W.pk_title, ui_up(t && *t ? t : "Destination"));
     int cat = vmfd_i(VF_NAV_LIST_CAT, 0), n = vmfd_i(VF_NAV_LIST_N, 0);
     for (int i = 0; i < 12; i++) btn_sel(W.pk_cats[i], i == cat);
+    btn_sel(W.pk_ships, cat == 13);
     for (int i = 0; i < 8; i++) {
         const char *row = i < n ? vmfd_get_s((uint16_t)(VF_NAV_LIST0 + i)) : NULL;
         char name[64] = "", dist[64] = "";

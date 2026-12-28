@@ -76,6 +76,45 @@ pub fn ground_warning(alt: f32, vsi: f32, speed: f32, gear_down: bool, brake_g: 
     (0, tti)
 }
 
+/// Told from telemetry: are you inside a jump point's wormhole? The game has no word for it (the
+/// quantum drive reads idle all the way through), but it flies the ship itself in there: the speed
+/// it sends stays the same to the last bit while the G it sends jumps about, which no flying can
+/// do. In recorded trips the way in is a jolt of over 200 G and the freeze lasts about 94 seconds.
+/// The nearest thing to it is flying flat out at a speed limit, for a second or two and under 20 G.
+#[derive(Default)]
+struct Worm {
+    speed: f32,
+    since: Option<Instant>,
+    g: f32,
+    /// How often G changed since the speed froze, and the most it was.
+    changes: u32,
+    peak: f32,
+    inside: bool,
+}
+
+impl Worm {
+    /// `gateway`: the game says you're at a jump point's gateway.
+    fn see(&mut self, speed: Option<f32>, g: Option<f32>, gateway: bool, now: Instant) -> bool {
+        let (Some(v), Some(g)) = (speed.filter(|v| *v > 1.0), g) else {
+            *self = Worm::default();
+            return false;
+        };
+        match self.since {
+            Some(t) if v.to_bits() == self.speed.to_bits() => {
+                if g.to_bits() != self.g.to_bits() {
+                    self.changes += 1;
+                    self.g = g;
+                    self.peak = self.peak.max(g);
+                }
+                let s = now.duration_since(t).as_secs_f32();
+                self.inside |= (s >= 0.4 && self.changes >= 4 && self.peak > 40.0) || (gateway && s >= 5.0 && self.changes >= 40 && self.peak > 3.0);
+            }
+            _ => *self = Worm { speed: v, since: Some(now), g, peak: 0.0, changes: 0, inside: false },
+        }
+        self.inside
+    }
+}
+
 #[derive(Default)]
 pub struct FlightCalc {
     file: PathBuf,
@@ -84,8 +123,7 @@ pub struct FlightCalc {
     brake_dirty: bool,
     h2: VecDeque<(Instant, f32)>,
     qt_state_was: u8,
-    /// This travel is a jump point's wormhole, not a quantum jump.
-    jumping: bool,
+    worm: Worm,
     qt_fuel_at_spool: Option<f32>,
     last_jump_use: Option<f32>,
     soon_seq: i32,
@@ -149,15 +187,12 @@ impl FlightCalc {
         if qt == 4 && self.qt_state_was != 4 {
             self.qt_fuel_at_spool = qf;
             self.soon_told = false;
-            // A jump point: travel starts with no aligning first and no destination, from the
-            // jump point's own space, where the game names only the system.
-            let depth = u(snap, id::LOC_DEPTH).unwrap_or(9);
-            self.jumping = self.qt_state_was != 3 && depth <= 1 && s(snap, id::QT_DEST).is_empty();
         }
-        if qt != 4 {
-            self.jumping = false;
-        }
-        snap.put(id::QT_JUMP, if qt == 4 { Value::Bool(self.jumping) } else { Value::Absent });
+        // A jump point's wormhole is never quantum travel.
+        let gateway = [id::LOC_BODY, id::LOC_PLACE, id::LOC_L2].iter().any(|&i| s(snap, i).ends_with("Gateway"));
+        let flying = b(snap, id::VEH_PRESENT) && qt != 4;
+        let inside = self.worm.see(f(snap, id::SPEED).filter(|_| flying), f(snap, id::G_CUR), gateway, now);
+        snap.put(id::QT_JUMP, if inside { Value::Bool(true) } else { Value::Absent });
         if qt != 4 && self.qt_state_was == 4 {
             if let (Some(a), Some(b)) = (self.qt_fuel_at_spool.take(), qf) {
                 if a - b > 0.001 {
@@ -364,24 +399,70 @@ mod tests {
     use std::time::Duration;
 
     #[test]
-    fn a_jump_point_is_told_from_a_quantum_jump() {
-        // As in a real Reliant flight: quantum travel aligns first and has a destination; the jump
-        // point's wormhole starts straight from idle, located only in the system.
-        let run = |steps: &[(u8, u8, &str)]| -> Value {
+    fn a_wormhole_is_told_from_everything_else() {
+        // (quantum state, speed, G) every 50 ms; is it a wormhole at the end?
+        let run = |place: &str, steps: &[(u8, f32, f32)]| -> bool {
             let mut fc = FlightCalc::default();
             let mut snap = Snapshot::empty();
             let t = Instant::now();
-            for (i, (qt, depth, dest)) in steps.iter().enumerate() {
+            snap.put(id::VEH_PRESENT, Value::Bool(true));
+            snap.put(id::LOC_BODY, Value::Str(place.into()));
+            for (i, (qt, v, g)) in steps.iter().enumerate() {
                 snap.put(id::QT_STATE, Value::U8(*qt));
-                snap.put(id::LOC_DEPTH, Value::U8(*depth));
-                snap.put(id::QT_DEST, if dest.is_empty() { Value::Absent } else { Value::Str(dest.to_string()) });
-                fc.apply(&mut snap, t + Duration::from_millis(100 * i as u64));
+                snap.put(id::SPEED, Value::F32(*v));
+                snap.put(id::G_CUR, Value::F32(*g));
+                fc.apply(&mut snap, t + Duration::from_millis(50 * i as u64));
             }
-            snap.get(id::QT_JUMP).clone()
+            matches!(snap.get(id::QT_JUMP), Value::Bool(true))
         };
-        assert_eq!(run(&[(2, 1, ""), (4, 1, "")]), Value::Bool(true));
-        assert_eq!(run(&[(2, 3, ""), (3, 3, "Stanton Gateway"), (4, 3, "Stanton Gateway")]), Value::Bool(false));
-        assert_eq!(run(&[(2, 1, ""), (4, 1, ""), (2, 3, "")]), Value::Absent);
+        let frozen = |n: usize, qt: u8, v: f32, peak: f32| -> Vec<(u8, f32, f32)> { (0..n).map(|i| (qt, v, peak * (0.2 + 0.8 * ((i * 7 % 10) as f32 / 9.0)))).collect() };
+        // As recorded in a Zeus on 27 December: the drive idle, 57.94 m/s throughout, 204 G on the way in.
+        let mut trip = vec![(2, 64.8, 3.1), (2, 63.05, 3.1)];
+        trip.extend(frozen(20, 2, 57.94, 204.0));
+        assert!(run("Stanton Gateway", &trip), "within a second of going in");
+        trip.push((2, 160.6, 2.6));
+        assert!(!run("Nyx Gateway", &trip), "and out of it");
+        // Quantum travel towards a jump point, straight from idle and with no destination named (the
+        // same evening): this used to show the wormhole.
+        assert!(!run("", &[&[(2u8, 999.0f32, 0.0f32)][..], &frozen(200, 4, 999.2, 0.0)[..]].concat()));
+        assert!(!run("", &frozen(200, 4, 999.2, 60.0)), "whatever the G: the drive is travelling");
+        // Flat out at the speed limit by the gateway (Reliant, 1150 m/s): up to 17 G, 2.6 s at most.
+        assert!(!run("Stanton Gateway", &frozen(52, 2, 1150.0, 16.8)));
+        // Drifting: the speed stays, and so does the G. Standing still under thrust: no speed.
+        assert!(!run("Stanton Gateway", &frozen(400, 2, 249.7, 0.0)));
+        assert!(!run("Stanton Gateway", &frozen(400, 2, 0.0, 90.0)));
+        // Joined halfway through (StarScreen started late), without the jolt.
+        assert!(run("Nyx Gateway", &frozen(140, 2, 57.94, 25.0)));
+    }
+
+    /// When the panels would have shown the wormhole in the flights in $FLIGHTS.
+    #[test]
+    #[ignore]
+    fn wormholes_in_real_flights() {
+        let Ok(dir) = std::env::var("FLIGHTS") else { return };
+        let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "vmfr")).collect();
+        files.sort();
+        for p in files {
+            let (mut fc, t0, mut first, mut on, mut old) = (FlightCalc::default(), Instant::now(), 0, None::<i64>, 0);
+            println!("{}", p.file_name().unwrap().to_string_lossy());
+            crate::recorder::each_frame(&p, |s, ms| {
+                if first == 0 {
+                    first = ms;
+                }
+                let mut s = s.clone();
+                fc.apply(&mut s, t0 + Duration::from_millis((ms - first) as u64));
+                let now = matches!(s.get(id::QT_JUMP), Value::Bool(true));
+                old += i32::from(now);
+                match (on, now) {
+                    (None, true) => on = Some(ms),
+                    (Some(a), false) => {
+                        println!("   wormhole {:.1} s to {:.1} s, {}", (a - first) as f32 / 1000.0, (ms - first) as f32 / 1000.0, super::s(&s, id::LOC_SYSTEM));
+                        on = None;
+                    }
+                    _ => {}
+                }
+            });
+        }
     }
 
     #[test]

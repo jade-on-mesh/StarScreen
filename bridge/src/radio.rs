@@ -699,10 +699,10 @@ fn request_with(song: &str, ask: impl Fn(&str) -> Result<String>) -> Result<(Str
 /// The song or artist alone, out of the way it was asked for: "to hear the cantina band" and
 /// "a song by the cantina band" are both "the cantina band".
 pub fn clean_song(song: &str) -> String {
-    const LEADS: [&str; 45] = [
+    const LEADS: [&str; 49] = [
         "i'd like to ", "i would like to ", "i want to ", "i wanna ", "i'd love to ", "can you ", "could you ", "can we ", "can i ", "please ", "let's ", "to ", "hear ", "listen to ", "request ", "play me ", "play us ", "play ", "put on ", "queue up ",
         "queue ", "get me ", "how about ", "i'd like ", "i want ", "a song request for ", "a request for ", "for ", "the song called ", "a song called ", "the song ", "the track ", "song called ", "a song by ", "a track by ", "a tune by ", "some songs by ", "songs by ",
-        "song by ", "music by ", "something by ", "anything by ", "something from ", "anything from ", "some ",
+        "song by ", "music by ", "something by ", "anything by ", "something from ", "anything from ", "a track from ", "a song from ", "music from ", "songs from ", "some ",
     ];
     const TAILS: [&str; 14] = [
         " please", " for me", " for us", " next", " now", " thanks", " on the people's radio", " from the people's radio", " to the people's radio", " on tpr", " on the radio", " from the radio", " on the station", " again",

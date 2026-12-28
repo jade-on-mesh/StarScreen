@@ -787,13 +787,13 @@ pub mod id {
     pub const NAV_QT_LOW: u16 = 0x160B;
     /// Destinations in the picker's list now (0..8)
     pub const NAV_LIST_N: u16 = 0x160C;
-    /// Picker category: 0 near, 1 mission, 2 outposts, 3 caves, 4 wrecks, 5 other, 6 favourites, 7 bodies
+    /// Picker category: 0 near, 1 mission, 2 outposts, 3 caves, 4 wrecks, 5 other, 6 favourites, 7 bodies, 8-11 services, 12 a search, 13 your ships
     pub const NAV_LIST_CAT: u16 = 0x160D;
     /// Picker heading, e.g. "Near you 1-8 of 112"
     pub const NAV_LIST_TITLE: u16 = 0x160E;
     /// Locate button: 0 not available, 1 ready, 2 asking the game, 3 no answer
     pub const NAV_LOCATE: u16 = 0x160F;
-    /// Picker row: "name|distance|kind|fav" (fav 1 = a favourite)
+    /// Picker row: "name|distance|kind|fav" (fav 1 = a favourite, 2 = no way to lead there)
     pub const NAV_LIST0: u16 = 0x1610;
     /// Picker row
     pub const NAV_LIST1: u16 = 0x1611;
@@ -1005,7 +1005,7 @@ pub mod id {
     pub const QT_SPARE_S: u16 = 0x1842;
     /// Changes a minute before a quantum jump ends (the panels buzz)
     pub const QT_SOON_SEQ: u16 = 0x1843;
-    /// Travelling through a jump point wormhole, not a quantum jump
+    /// Inside a jump point's wormhole (told from the flight itself: qt_state reads idle in there)
     pub const QT_JUMP: u16 = 0x1844;
     /// The bridge's own ground warning: 0 none, 1 too low, 2 sink rate, 3 pull up
     pub const GND_WARN: u16 = 0x1848;

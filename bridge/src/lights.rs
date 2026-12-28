@@ -186,7 +186,7 @@ pub fn pick(c: &Config, snap: &Snapshot) -> Option<Scene> {
     };
     let in_veh = matches!(snap.get(id::VEH_PRESENT), Value::Bool(true));
     let danger = matches!(snap.get(id::THREAT_LEVEL), Value::U8(2));
-    let jumping = matches!(snap.get(id::QT_STATE), Value::U8(4));
+    let jumping = matches!(snap.get(id::QT_STATE), Value::U8(4)) || matches!(snap.get(id::QT_JUMP), Value::Bool(true));
     let landed = matches!(snap.get(id::LANDED), Value::Bool(true));
     let low_fuel = in_veh && (f(id::H2_FUEL).is_some_and(|v| v > 0.0 && v <= 0.15) || f(id::QT_FUEL).is_some_and(|v| v > 0.0 && v <= 1.0 / 6.0));
     let order: [(bool, &Rule); 5] = [

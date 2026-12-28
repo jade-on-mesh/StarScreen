@@ -442,10 +442,10 @@
 0x160A  nav_dest_sun         str     Day or night at the destination, e.g. "Night, sunrise in 40 min"
 0x160B  nav_qt_low           bool    Too low for quantum travel here
 0x160C  nav_list_n           u8      Destinations in the picker's list now (0..8)
-0x160D  nav_list_cat         u8      Picker category: 0 near, 1 mission, 2 outposts, 3 caves, 4 wrecks, 5 other, 6 favourites, 7 bodies
+0x160D  nav_list_cat         u8      Picker category: 0 near, 1 mission, 2 outposts, 3 caves, 4 wrecks, 5 other, 6 favourites, 7 bodies, 8-11 services, 12 a search, 13 your ships
 0x160E  nav_list_title       str     Picker heading, e.g. "Near you 1-8 of 112"
 0x160F  nav_locate           u8      Locate button: 0 not available, 1 ready, 2 asking the game, 3 no answer
-0x1610  nav_list0            str     Picker row: "name|distance|kind|fav" (fav 1 = a favourite)
+0x1610  nav_list0            str     Picker row: "name|distance|kind|fav" (fav 1 = a favourite, 2 = no way to lead there)
 0x1611  nav_list1            str     Picker row
 0x1612  nav_list2            str     Picker row
 0x1613  nav_list3            str     Picker row
@@ -557,7 +557,7 @@
 0x1841  qt_jumps_left        f32     Jumps like the last one the quantum fuel still allows
 0x1842  qt_spare_s           f32     Contract deadline minus quantum arrival, seconds (negative: late)
 0x1843  qt_soon_seq          i32     Changes a minute before a quantum jump ends (the panels buzz)
-0x1844  qt_jump              bool    Travelling through a jump point wormhole, not a quantum jump
+0x1844  qt_jump              bool    Inside a jump point's wormhole (told from the flight itself: qt_state reads idle in there)
 0x1848  gnd_warn             u8      The bridge's own ground warning: 0 none, 1 too low, 2 sink rate, 3 pull up
 0x1849  gnd_tti_s            f32     Seconds to the ground at this descent rate
 0x184A  gnd_brake_g          f32     How hard this ship can brake a descent, G (learned from your flying)

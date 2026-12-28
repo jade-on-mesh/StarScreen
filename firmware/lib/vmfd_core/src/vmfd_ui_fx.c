@@ -747,7 +747,7 @@ static void draw_wormhole(lv_layer_t *layer) {
     int w = g_w, h = g_h, cx = w / 2, cy = h * 46 / 100;
     float m = (float)(w < h ? w : h);
     uint32_t t = vmfd_millis();
-    if (!s_worm_t0) s_worm_t0 = t;
+    if (!s_worm_t0) s_worm_t0 = t | 1;
     fill(layer, 0, 0, w - 1, h - 1, 0x010508, LV_OPA_COVER);
     // Where the tube's centre is at depth z (0 near, 1 far): it winds as it goes.
     float tt = t * 0.001f;
@@ -1563,8 +1563,10 @@ void fx_tick(void) {
     if ((s_mode == M_BOOT || s_mode == M_TRANS || s_mode == M_FLASH) && !s_forced && now - s_t0 >= s_dur) set_mode(M_IDLE, 0);
     // The quantum tunnel: on while travelling (unless tapped away), a white flash on the way out.
     {
-        bool qt = live && veh && vmfd_i(VF_QT_STATE, 0) == 4;
+        // (In a jump point's wormhole the quantum drive reads idle: the bridge says when you're in one.)
+        bool worm = vmfd_b(VF_QT_JUMP), qt = live && veh && (worm || vmfd_i(VF_QT_STATE, 0) == 4);
         if (!qt) { s_tunnel_skip = false; s_qt_total = 0; }
+        if (!worm && !s_forced) s_worm_t0 = 0;
         if (qt && !s_tunnel_skip && cinematics_on() && fx_on() && s_mode == M_IDLE && !ui_holo_leaving()) set_mode(M_TUNNEL, 0);
         if (s_mode == M_TUNNEL && !qt) {
             set_mode(M_FLASH, 260);

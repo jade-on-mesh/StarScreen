@@ -65,6 +65,7 @@ mod shipmodel;
 mod keybinds;
 mod keyprofile;
 mod ledger;
+mod parked;
 mod life;
 mod situation;
 #[cfg(windows)]
@@ -1071,6 +1072,9 @@ async fn main() -> Result<()> {
     if let Some(d) = &flights_dir {
         tracing::info!("flights are recorded in {}", d.display());
     }
+    if !is_demo {
+        parked::read_flights(paths::data_dir(), flights_dir.clone().unwrap_or_else(recorder::default_dir));
+    }
     let mut rec = recorder::Recorder::new(flights_dir);
     let mut career = career::Career::new(&paths::data_dir());
     let mut trade = if args.trade && !is_demo { Some(trade::Trade::start()) } else { None };
@@ -1395,6 +1399,7 @@ async fn main() -> Result<()> {
                     }
                     if !is_demo {
                         ledger::hear(&paths::data_dir(), &e, chrono::Utc::now().timestamp_millis());
+                        parked::hear(&paths::data_dir(), &e, &logbook.handle, logbook.geid, chrono::Utc::now().timestamp_millis());
                     }
                     if comms.note_log(&e, now) {
                         if let Some(say) = comms.spoken.take() {
@@ -2173,6 +2178,7 @@ async fn main() -> Result<()> {
                     }
                     // These two are about what's on the panels, not only what the game sends.
                     voice::Cmd::Ask(q @ (voice::Question::Wing | voice::Question::Fit | voice::Question::Traded | voice::Question::Earned | voice::Question::Spent | voice::Question::Balance | voice::Question::TradePlan | voice::Question::TradeNext | voice::Question::Belt)) => answer_with(&companion, voice::answer(q, &published.snap), |t| v.say(t)),
+                    voice::Cmd::Parked(a) => answer_with(&companion, parked::answer(&paths::data_dir(), a, chrono::Utc::now().timestamp_millis()), |t| v.say(t)),
                     voice::Cmd::Ask(q) => answer_with(&companion, voice::answer(q, &live), |t| v.say(t)),
                     voice::Cmd::OpReady => answer_with(&companion, starglance::ready().into(), |t| v.say(t)),
                     voice::Cmd::OpDone => answer_with(&companion, starglance::objective_done(), |t| v.say(t)),
@@ -2552,9 +2558,12 @@ async fn main() -> Result<()> {
             if !is_demo && !arena::now() {
                 if money_channel.is_none_or(|t| now.duration_since(t).as_secs() >= 20) {
                     money_channel = Some(now);
-                    ledger::set_channel(&paths::data_dir(), &gamelog::channel(&passphrase::channel_dirs(args.game_dir.as_deref())));
+                    let ch = gamelog::channel(&passphrase::channel_dirs(args.game_dir.as_deref()));
+                    ledger::set_channel(&paths::data_dir(), &ch);
+                    parked::set_channel(&paths::data_dir(), &ch);
                 }
                 ledger::tick(&paths::data_dir(), &snap, chrono::Utc::now().timestamp_millis());
+                parked::tick(&paths::data_dir(), &snap, &logbook.handle, nav.fix().as_ref(), chrono::Utc::now().timestamp_millis());
             }
         }
         refinery.publish(&mut snap);

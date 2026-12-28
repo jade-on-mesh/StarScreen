@@ -137,6 +137,8 @@ impl Poi {
 pub struct Data {
     pub containers: Vec<Container>,
     pub pois: Vec<Poi>,
+    /// Your parked ships (parked.rs), with numbers below nought: found by number, not listed as places.
+    pub ships: Vec<Poi>,
     /// Places by body (lower case), as indexes into `pois`.
     pub by_body: HashMap<String, Vec<usize>>,
     pub fetched: Option<SystemTime>,
@@ -203,7 +205,7 @@ impl Data {
         self.containers.iter().find(|c| c.id == id)
     }
     pub fn poi(&self, id: i64) -> Option<&Poi> {
-        self.pois.iter().find(|p| p.id == id)
+        if id < 0 { &self.ships } else { &self.pois }.iter().find(|p| p.id == id)
     }
     pub fn pois_on(&self, body: &str) -> impl Iterator<Item = &Poi> {
         self.by_body.get(&body.to_lowercase()).into_iter().flatten().map(|&i| &self.pois[i])
@@ -213,12 +215,16 @@ impl Data {
         self.containers.iter().find(|c| c.body.system.eq_ignore_ascii_case(system) && c.body.kind.eq_ignore_ascii_case("star"))
     }
     pub(crate) fn index(&mut self) {
+        SHIPS_DUE.store(true, std::sync::atomic::Ordering::Relaxed);
         self.by_body.clear();
         for (i, p) in self.pois.iter().enumerate() {
             self.by_body.entry(p.planet.to_lowercase()).or_default().push(i);
         }
     }
 }
+
+/// The places have changed: your ships have to be put among them again.
+pub static SHIPS_DUE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 pub static DATA: LazyLock<Arc<Mutex<Data>>> = LazyLock::new(|| Arc::new(Mutex::new(Data::default())));
 

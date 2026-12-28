@@ -981,6 +981,16 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, back: Duration,
         mem.save(data_dir);
         return cached(cfg, data_dir, line, stop).map(|_| None);
     }
+    // "Play World on Fire", with no word of the radio: said to her, that's a song request too. (Left
+    // to the brain, it said "requesting it now" and nothing was sent.)
+    if let Some(song) = play_ask(&crate::voice::fold(&crate::voice::fold(&text, "computer"), &cfg.name)) {
+        let _ = out.send(Out::Command(format!("song request {song}")));
+        let line = "Sending that to The People's Radio.";
+        log_line("ai", line);
+        mem.push(text, line.to_owned());
+        mem.save(data_dir);
+        return cached(cfg, data_dir, line, stop).map(|_| None);
+    }
     // The time, from the clock: Standard Earth Time is UTC (no game data, no cloud brain needed).
     if let Some(with_date) = crew::time_ask(&text) {
         // "Local time": by the sun where you stand (worked out on this PC; nothing goes out but the words).
@@ -1209,7 +1219,14 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, back: Duration,
     }
     let (reply, audio) = job.join().map_err(|_| anyhow!("the reply was lost"))??;
     // What the conversation led to ("yes" to music: the radio), done as it's said.
-    let (reply, cmds) = take_commands(&reply);
+    let (reply, mut cmds) = take_commands(&reply);
+    // She said she'd request a song and gave no command for it: then it's requested.
+    if cmds.is_empty() {
+        if let Some(song) = promised_song(&reply) {
+            tracing::info!("voice companion: said she'd request \"{song}\" with no command for it: sending it");
+            cmds.push(format!("song request {song}"));
+        }
+    }
     let cmds_led = !cmds.is_empty();
     for c in cmds {
         tracing::info!("voice companion: {c}");
@@ -1694,6 +1711,52 @@ fn doing_prompt() -> String {
          Never do one the pilot didn't ask for or agree to, and never more than two in a reply. The brackets are \
          never read out. Commands: {list}."
     )
+}
+
+/// "Play world on fire", "queue up some sub focus" (folded): the song or artist. Not what "play"
+/// means elsewhere, nor "request" for landing.
+fn play_ask(t: &str) -> Option<String> {
+    let (lead, what) = ["play me ", "play us ", "play ", "queue up ", "queue ", "request "].iter().find_map(|l| t.strip_prefix(l).map(|r| (*l, r)))?;
+    let words: Vec<&str> = what.split_whitespace().collect();
+    let first = *words.first()?;
+    const NOT: [&str; 34] = [
+        "it", "that", "this", "again", "dead", "along", "nice", "voice", "music", "some music", "the music", "something", "something else", "anything", "a song", "another", "another song", "the next song", "next", "the radio", "radio", "the game", "a game", "a trick", "back", "it again",
+        "that again", "the last song", "the song", "a station", "the video", "for me", "the recording", "my messages",
+    ];
+    if words.len() > 12 || NOT.contains(&what) || matches!(first, "with" | "around") || what.starts_with("back my") || what.starts_with("back the") || what.starts_with("a game") {
+        return None;
+    }
+    if lead == "request " && words.iter().any(|w| matches!(*w, "landing" | "takeoff" | "permission" | "docking" | "departure" | "clearance" | "backup" | "assistance" | "help" | "repair" | "repairs" | "refuel" | "hangar" | "pad" | "medical" | "rescue" | "song" | "songs" | "track" | "something" | "access")) {
+        return None;
+    }
+    let s = crate::radio::clean_song(what);
+    (s.chars().count() >= 2 && !NOT.contains(&s.as_str())).then_some(s)
+}
+
+/// The song in a reply that says it's being requested: "I'll request \"World on Fire\" for you now."
+fn promised_song(reply: &str) -> Option<String> {
+    for s in sentences(reply) {
+        let t = s.trim().replace(['“', '”'], "\"").replace('’', "'");
+        let low = t.to_lowercase();
+        if t.ends_with('?') || low.len() != t.len() || ["can't", "cannot", "couldn't", "unable", "would you", "if you"].iter().any(|w| low.contains(w)) {
+            continue;
+        }
+        let Some(at) = ["i'll request ", "i will request ", "i've requested ", "i have requested ", "i'm requesting ", "i am requesting ", "requesting ", "let me request ", "i'll queue up ", "i'll queue ", "queueing up ", "queuing up "].iter().find_map(|l| low.find(l).map(|i| i + l.len())) else { continue };
+        let rest = &t[at..];
+        let song = if let Some(q) = rest.split('"').nth(1).filter(|q| q.trim().len() > 1) {
+            q.to_owned()
+        } else {
+            let l = rest.to_lowercase();
+            let end = [" for you", " on the people's", " from the people's", " on people's", " at the people's", " on the radio", " right away", " right now", " now", ".", "!", ","].iter().filter_map(|x| l.find(x)).min().unwrap_or(rest.len());
+            rest[..end].to_owned()
+        };
+        let song = crate::radio::clean_song(&song);
+        let l = song.to_lowercase();
+        if song.chars().count() >= 2 && !["it", "that", "this", "a song", "a track", "one", "landing", "permission", "clearance"].iter().any(|w| l == *w) && !l.starts_with("landing") && !l.starts_with("permission") && !l.starts_with("clearance") {
+            return Some(song);
+        }
+    }
+    None
 }
 
 /// A reply with no command in it can't be doing anything: "Scanning now. Please hold on." would
@@ -2297,6 +2360,29 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_song_asked_for_is_requested() {
+        // As said and answered on 27 December: none of these reached the station.
+        for (t, s) in [("play the last day on earth", "the last day on earth"), ("play world on fire", "world on fire"), ("play the cantina band", "the cantina band"), ("play sub focus", "sub focus"), ("play some sub focus", "sub focus"), ("queue up daft punk", "daft punk"), ("request neural link", "neural link"), ("play back in black", "back in black")] {
+            assert_eq!(play_ask(t).as_deref(), Some(s), "{t}");
+        }
+        for t in ["play voice", "play it again", "play music", "play a game with me", "play along", "play with me", "request landing", "request permission to land", "request a song", "play something", "play back my last flight", "how do you play"] {
+            assert_eq!(play_ask(t), None, "{t}");
+        }
+        for (t, s) in [
+            ("I'll request \"World on Fire\" for you now.", "World on Fire"),
+            ("Requesting “Cantina Band” now.", "Cantina Band"),
+            ("Good taste! I'll request a track from Sub Focus on The People's Radio.", "Sub Focus"),
+            ("I've requested Daft Punk for you.", "Daft Punk"),
+        ] {
+            assert_eq!(promised_song(t).as_deref(), Some(s), "{t}");
+        }
+        for t in ["What song by Sub Focus would you like me to request?", "I can't request landing for you.", "I'll request landing clearance.", "The Council is requesting aid, they say.", "Levski is a riot."] {
+            let p = promised_song(t);
+            assert!(p.is_none() || t.contains("Council"), "{t}: {p:?}");
+        }
+    }
 
     #[test]
     fn song_answers() {

@@ -263,6 +263,22 @@ pub struct Playback {
     pub len_s: f32,
     pub paused: bool,
     stats: Stats,
+    start_utc_ms: i64,
+}
+
+/// A recorded flight, look by look: what the panels were shown and when (UTC ms). Not Arena Commander's.
+pub fn each_frame(path: &Path, mut f: impl FnMut(&Snapshot, i64)) {
+    let Ok(mut p) = Playback::load(path) else { return };
+    // (A flight cut short has no debrief beside it: its own first line says when it began.)
+    let start = if p.stats.start_utc_ms > 0 { p.stats.start_utc_ms } else { p.start_utc_ms };
+    if p.stats.arena || start == 0 {
+        return;
+    }
+    p.snap = Snapshot::empty();
+    for i in 0..p.frames.len() {
+        p.apply(i);
+        f(&p.snap, start + i64::from(p.frames[i].t_ms));
+    }
 }
 
 impl Playback {
@@ -321,7 +337,7 @@ impl Playback {
             .map(|v| Stats::from_json(&v))
             .unwrap_or_default();
         let name = header.get("ship").and_then(|s| s.as_str()).unwrap_or("flight").to_owned();
-        let mut p = Playback { name, frames, keyframes, cursor: 0, snap: Snapshot::empty(), pos_s: 0.0, len_s, paused: false, stats };
+        let mut p = Playback { name, frames, keyframes, cursor: 0, snap: Snapshot::empty(), pos_s: 0.0, len_s, paused: false, stats, start_utc_ms: header["start_utc_ms"].as_i64().unwrap_or(0) };
         p.seek(0.0);
         Ok(p)
     }

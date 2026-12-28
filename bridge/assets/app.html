@@ -687,6 +687,10 @@ main:has(#loadout:not(.hide)){overflow:visible}
       <p class="dim" id="sr-none" data-i18n="sr.none">No recorded flights yet.</p>
       <div style="overflow-x:auto"><table class="nowrap-cells hide" id="sr-t"><thead><tr><th data-i18n="sr.ship">Ship</th><th data-i18n="sr.hours">Hours</th><th data-i18n="sr.flights">Flights</th><th data-i18n="sr.flown">Flown</th><th data-i18n="sr.jumps">Jumps</th><th data-i18n="sr.landings">Landings</th><th data-i18n="sr.combat">In combat</th><th data-i18n="sr.kills">Kills</th><th data-i18n="sr.top">Top speed</th><th data-i18n="sr.last">Last flown</th></tr></thead><tbody id="sr-rows"></tbody></table></div>
     </div>
+    <div class="card" id="pk-card"><h2 data-i18n="pk.title">Where your ships are</h2>
+      <p class="dim" data-i18n="pk.note">Where each one was when you were last in it. Ask "where did I park my Zeus?" or "take me back to my ship". On open ground, press Locate as you get out and StarScreen can lead you back to the spot. A ship you've since called to another hangar shows its old place until you're in it again.</p>
+      <p class="dim" id="pk-none" data-i18n="pk.none">No ships seen yet: they're noted as you fly them.</p>
+      <div style="overflow-x:auto"><table class="hide" id="pk-t"><thead><tr><th data-i18n="sr.ship">Ship</th><th data-i18n="pk.where">Where</th><th data-i18n="pk.left">Left</th><th></th></tr></thead><tbody id="pk-rows"></tbody></table></div></div>
     <div class="card" id="iv-card"><h2 data-i18n="iv.title">Loot</h2>
       <p class="dim" data-i18n="iv.note">What you've looted, put away, moved, bought or dropped, and where, as Game.log saw it. The game never writes a full list, so anything stored before your oldest log isn't here. Ask your companion "where did I leave my helmet?" too.</p>
       <div class="row"><input type="text" id="iv-q" placeholder="Find an item or a place" data-i18n-placeholder="iv.ph" style="max-width:320px" autocomplete="off"><span id="iv-n" class="dim"></span></div>
@@ -3792,6 +3796,21 @@ $("tr-stop").onclick = async () => { await api("/api/trade", { do: "stop" }); tr
 document.querySelector('nav button[data-tab="trade"]').addEventListener("click", trLoad);
 setInterval(() => { if (!$("trade").classList.contains("hide") && !document.hidden) trLoad(); }, 5000);
 
+// ---- Where your ships are
+async function pkLoad() {
+  let r; try { r = await api("/api/ships"); } catch (e) { return; }
+  const v = r.ships || [], when = (ms) => new Date(ms).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  $("pk-none").classList.toggle("hide", v.length > 0); $("pk-t").classList.toggle("hide", !v.length);
+  if ($("pk-rows").contains(document.activeElement)) return;
+  $("pk-rows").innerHTML = v.map((s) => {
+    const sub = s.lost ? "" : [s.dist, s.rough && s.exact ? t("pk.rough") : "", s.inside ? t("pk.inside", { ship: s.inside }) : ""].filter(Boolean).join(" · ");
+    return `<tr><td><b>${esc(s.name)}</b></td><td>${esc(s.lost ? t("pk.lost") : s.where)}${sub ? `<div class="dim" style="font-size:12px">${esc(sub)}</div>` : ""}</td><td style="white-space:nowrap">${esc(s.aboard ? t("pk.aboard") : when(s.lost || s.ms))}</td><td style="white-space:nowrap;text-align:right">${s.guide ? `<button class="btn${s.dest ? "" : " ghost"}" data-pk-go="${s.n}">${esc(t(s.dest ? "pk.going" : "pk.go"))}</button> ` : ""}${s.aboard ? "" : `<button class="btn ghost" data-pk-no="${s.n}">${esc(t("pk.forget"))}</button>`}</td></tr>`;
+  }).join("");
+  $("pk-rows").querySelectorAll("[data-pk-go]").forEach((b) => b.onclick = async () => { b.blur(); await api("/api/nav", { op: "set", target: "poi:-" + b.dataset.pkGo }); setTimeout(pkLoad, 700); });
+  $("pk-rows").querySelectorAll("[data-pk-no]").forEach((b) => b.onclick = async () => { b.blur(); await api("/api/ships", { forget: +b.dataset.pkNo }); pkLoad(); });
+}
+document.querySelector('nav button[data-tab="logbook"]').addEventListener("click", pkLoad);
+setInterval(() => { if (!$("logbook").classList.contains("hide") && !document.hidden) pkLoad(); }, 10000);
 // ---- Money: every change of your balance, and what it was for.
 const MO_KINDS = { contract: "mo.k_contract", trade: "mo.k_trade", shop: "mo.k_shop", service: "mo.k_service", refinery: "mo.k_refinery", insurance: "mo.k_insurance", fine: "mo.k_fine", sent: "mo.k_sent", received: "mo.k_received", away: "mo.k_away", other: "mo.k_other" };
 let moSeen = "";

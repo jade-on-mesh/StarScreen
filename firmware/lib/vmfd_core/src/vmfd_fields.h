@@ -397,10 +397,10 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_NAV_DEST_SUN           0x160A  /* str: Day or night at the destination, e.g. "Night, sunrise in 40 min" */
 #define VF_NAV_QT_LOW             0x160B  /* bool: Too low for quantum travel here */
 #define VF_NAV_LIST_N             0x160C  /* u8: Destinations in the picker's list now (0..8) */
-#define VF_NAV_LIST_CAT           0x160D  /* u8: Picker category: 0 near, 1 mission, 2 outposts, 3 caves, 4 wrecks, 5 other, 6 favourites, 7 bodies */
+#define VF_NAV_LIST_CAT           0x160D  /* u8: Picker category: 0 near, 1 mission, 2 outposts, 3 caves, 4 wrecks, 5 other, 6 favourites, 7 bodies, 8-11 services, 12 a search, 13 your ships */
 #define VF_NAV_LIST_TITLE         0x160E  /* str: Picker heading, e.g. "Near you 1-8 of 112" */
 #define VF_NAV_LOCATE             0x160F  /* u8: Locate button: 0 not available, 1 ready, 2 asking the game, 3 no answer */
-#define VF_NAV_LIST0              0x1610  /* str: Picker row: "name|distance|kind|fav" (fav 1 = a favourite) */
+#define VF_NAV_LIST0              0x1610  /* str: Picker row: "name|distance|kind|fav" (fav 1 = a favourite, 2 = no way to lead there) */
 #define VF_NAV_LIST1              0x1611  /* str: Picker row */
 #define VF_NAV_LIST2              0x1612  /* str: Picker row */
 #define VF_NAV_LIST3              0x1613  /* str: Picker row */
@@ -506,7 +506,7 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_QT_JUMPS_LEFT          0x1841  /* f32: Jumps like the last one the quantum fuel still allows */
 #define VF_QT_SPARE_S             0x1842  /* f32: Contract deadline minus quantum arrival, seconds (negative: late) */
 #define VF_QT_SOON_SEQ            0x1843  /* i32: Changes a minute before a quantum jump ends (the panels buzz) */
-#define VF_QT_JUMP                0x1844  /* bool: Travelling through a jump point wormhole, not a quantum jump */
+#define VF_QT_JUMP                0x1844  /* bool: Inside a jump point's wormhole (told from the flight itself: qt_state reads idle in there) */
 #define VF_GND_WARN               0x1848  /* u8: The bridge's own ground warning: 0 none, 1 too low, 2 sink rate, 3 pull up */
 #define VF_GND_TTI_S              0x1849  /* f32: Seconds to the ground at this descent rate */
 #define VF_GND_BRAKE_G            0x184A  /* f32: How hard this ship can brake a descent, G (learned from your flying) */

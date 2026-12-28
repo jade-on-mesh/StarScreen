@@ -2319,7 +2319,7 @@ static uint32_t s_jump_out, s_jump_in, s_holo_seen;
 static bool jump_step(void) {
     static bool was, known;
     uint32_t now = vmfd_millis();
-    bool qt = vmfd_i(VF_QT_STATE, 0) == 4 && vmfd_b(VF_VEH_PRESENT);
+    bool qt = (vmfd_i(VF_QT_STATE, 0) == 4 || vmfd_b(VF_QT_JUMP)) && vmfd_b(VF_VEH_PRESENT);
     if (known && qt != was && g_settings.reserved[2]) {
         if (qt) { s_jump_out = now | 1; s_jump_in = 0; }
         else { s_jump_in = now | 1; s_jump_out = 0; }

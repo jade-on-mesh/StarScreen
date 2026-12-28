@@ -94,12 +94,14 @@ pub enum Cmd {
     OpDone,
     /// Ask The People's Radio to play this (an artist or a song).
     RadioRequest(&'static str),
+    /// Where your ships are, or to be led to one.
+    Parked(crate::parked::Ask),
 }
 
 impl Cmd {
     /// Whether it's a question, whose answer is said out loud.
     pub fn answers(&self) -> bool {
-        matches!(self, Cmd::Status | Cmd::WhereAmI | Cmd::Ask(_) | Cmd::ListWatches | Cmd::Timers(_))
+        matches!(self, Cmd::Status | Cmd::WhereAmI | Cmd::Ask(_) | Cmd::Parked(_) | Cmd::ListWatches | Cmd::Timers(_))
     }
 }
 
@@ -376,6 +378,15 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         ("how much did i make today", Ask(Question::Earned)),
         ("how much have i made today", Ask(Question::Earned)),
         ("how much have i earned today", Ask(Question::Earned)),
+        ("where did i park", Parked(crate::parked::Ask::Where(""))),
+        ("where did i park my ship", Parked(crate::parked::Ask::Where(""))),
+        ("where did i leave my ship", Parked(crate::parked::Ask::Where(""))),
+        ("where's my ship", Parked(crate::parked::Ask::Where(""))),
+        ("where is my ship", Parked(crate::parked::Ask::Where(""))),
+        ("where are my ships", Parked(crate::parked::Ask::All)),
+        ("take me to my ship", Parked(crate::parked::Ask::Go(""))),
+        ("take me back to my ship", Parked(crate::parked::Ask::Go(""))),
+        ("find my ship", Parked(crate::parked::Ask::Go(""))),
         ("where did my money go", Ask(Question::Spent)),
         ("what did i spend today", Ask(Question::Spent)),
         ("how much did i spend today", Ask(Question::Spent)),
@@ -645,6 +656,10 @@ pub fn command_by_text(text: &str, wake: &str) -> Option<(&'static str, Cmd)> {
     // A song request: "tell the people's radio to play daft punk", "play neural link on the radio".
     if let Some(song) = radio_request_text(&t) {
         return Some(("a request to The People's Radio", Cmd::RadioRequest(Box::leak(song.into_boxed_str()))));
+    }
+    // Your ships by name: "where did I park my Zeus".
+    if let Some(a) = crate::parked::ask(&t) {
+        return Some(("where a ship is", Cmd::Parked(a)));
     }
     if crate::timers::about(&t) {
         return Some(("a timer", Cmd::Timers(Box::leak(t.into_boxed_str()))));
