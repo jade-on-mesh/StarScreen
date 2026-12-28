@@ -93,7 +93,7 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
-## Coming next (not in a release yet)
+## New in 2.0.14
 
 - **Fixed: song requests that were never sent.** Told just "play World on Fire", Nova said she was requesting it and nothing went out. Now a plain *play* and a song or artist sends the request, and if she says she's requesting something, it's really requested.
 - **Fixed: the wormhole on ordinary quantum jumps.** Travelling to a jump point could show the wormhole, and going through one showed nothing. The game doesn't say when you're in a wormhole, so StarScreen now tells from the flight itself.
