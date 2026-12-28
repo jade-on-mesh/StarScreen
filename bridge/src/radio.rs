@@ -647,52 +647,118 @@ pub fn request_outcome(song: &str, user: &str) -> Result<Outcome> {
     let (reply, used) = request_full(song, user)?;
     let r = reply.to_lowercase();
     let queued = !not_found(&reply) && (r.contains("submitted") || r.contains("queued") || r.contains("added to"));
-    Ok(Outcome { queued, asked: song.trim().to_owned(), song: used, reply })
+    Ok(Outcome { queued, asked: clean_song(song), song: used, reply })
 }
 
 /// The station's answer, and the song that answer is about.
 fn request_full(song: &str, user: &str) -> Result<(String, String)> {
-    let used = song.trim().to_owned();
+    let used = clean_song(song);
     request_full_inner(song, user).map(|(r, u)| (r, u.unwrap_or(used)))
 }
 
 fn request_full_inner(song: &str, user: &str) -> Result<(String, Option<String>)> {
-    let first = request_once(song, user)?;
-    // Just an artist: the station lists some of their songs. Ask for one of those, and only a
-    // song (not a fun fact, a station ID or an advert).
-    let choices = song_choices(&first);
-    if !choices.is_empty() {
-        let pick = &choices[(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0) as usize) % choices.len()];
-        // The station searches song titles: ask for the title, then the whole "Artist - Title".
-        if let Some((_, title)) = pick.split_once(" - ") {
-            let r = request_once(title.trim(), user)?;
-            if !not_found(&r) && song_choices(&r).is_empty() {
-                return Ok((r, Some(pick.clone())));
+    request_with(song, |s| request_once(s, user))
+}
+
+/// Asks the desk (`ask`) for a song in every way it might know it, until it takes one.
+fn request_with(song: &str, ask: impl Fn(&str) -> Result<String>) -> Result<(String, Option<String>)> {
+    let whole = clean_song(song);
+    for (i, t) in ways_to_ask(song).into_iter().enumerate() {
+        let r = ask(&t)?;
+        let used = (i > 0).then(|| t.clone());
+        // Just an artist: the station lists some of their songs. Ask for one of those, and only a
+        // song (not a fun fact, a station ID or an advert); theirs, when an artist was named too.
+        let mut choices = song_choices(&r);
+        if !choices.is_empty() {
+            if let Some((_, by)) = whole.rsplit_once(" by ") {
+                let by = by.trim_start_matches("the ").to_lowercase();
+                if choices.iter().any(|c| c.to_lowercase().contains(&by)) {
+                    choices.retain(|c| c.to_lowercase().contains(&by));
+                }
+            }
+            let pick = &choices[(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0) as usize) % choices.len()];
+            // The station searches song titles: ask for the title, then the whole "Artist - Title".
+            if let Some((_, title)) = pick.split_once(" - ") {
+                let r = ask(title.trim())?;
+                if !not_found(&r) && song_choices(&r).is_empty() && !r.to_lowercase().starts_with("ambiguous") {
+                    return Ok((r, Some(pick.clone())));
+                }
+            }
+            return ask(pick).map(|r| (r, Some(pick.clone())));
+        }
+        if r.to_lowercase().starts_with("ambiguous") {
+            return Ok((format!("The People's Radio found nothing but station extras for {whole}; try a song title."), None));
+        }
+        if !not_found(&r) {
+            return Ok((r, used));
+        }
+    }
+    Ok((format!("The People's Radio couldn't find {whole}."), None))
+}
+
+/// The song or artist alone, out of the way it was asked for: "to hear the cantina band" and
+/// "a song by the cantina band" are both "the cantina band".
+pub fn clean_song(song: &str) -> String {
+    const LEADS: [&str; 45] = [
+        "i'd like to ", "i would like to ", "i want to ", "i wanna ", "i'd love to ", "can you ", "could you ", "can we ", "can i ", "please ", "let's ", "to ", "hear ", "listen to ", "request ", "play me ", "play us ", "play ", "put on ", "queue up ",
+        "queue ", "get me ", "how about ", "i'd like ", "i want ", "a song request for ", "a request for ", "for ", "the song called ", "a song called ", "the song ", "the track ", "song called ", "a song by ", "a track by ", "a tune by ", "some songs by ", "songs by ",
+        "song by ", "music by ", "something by ", "anything by ", "something from ", "anything from ", "some ",
+    ];
+    const TAILS: [&str; 14] = [
+        " please", " for me", " for us", " next", " now", " thanks", " on the people's radio", " from the people's radio", " to the people's radio", " on tpr", " on the radio", " from the radio", " on the station", " again",
+    ];
+    let mut s = song.split_whitespace().collect::<Vec<_>>().join(" ");
+    s = s.trim_matches(['"', '.', '!', '?', ',']).to_owned();
+    loop {
+        let low = s.to_lowercase();
+        // Lower case can change a word's length in some languages: then it's left as it is.
+        let cut = if low.len() != s.len() {
+            None
+        } else if let Some(l) = LEADS.iter().find(|l| low.starts_with(**l) && low.len() > l.len() + 1) {
+            Some(s[l.len()..].trim().to_owned())
+        } else {
+            TAILS.iter().find(|t| low.ends_with(**t) && low.len() > t.len() + 1).map(|t| s[..s.len() - t.len()].trim().to_owned())
+        };
+        match cut {
+            Some(c) => s = c,
+            None => return s,
+        }
+    }
+}
+
+/// What to ask the station for, the likeliest first, at most six.
+fn ways_to_ask(song: &str) -> Vec<String> {
+    fn add(v: &mut Vec<String>, s: &str) {
+        let s = s.trim();
+        if s.chars().count() >= 2 && !v.iter().any(|x| x.eq_ignore_ascii_case(s)) {
+            v.push(s.to_owned());
+        }
+        // "The Prodigy": the station's search may only know "Prodigy".
+        if s.get(..4).is_some_and(|t| t.eq_ignore_ascii_case("the ")) && s.len() > 5 {
+            let r = s[4..].trim();
+            if !v.iter().any(|x| x.eq_ignore_ascii_case(r)) {
+                v.push(r.to_owned());
             }
         }
-        return request_once(pick, user).map(|r| (r, Some(pick.clone())));
     }
-    if first.to_lowercase().starts_with("ambiguous") {
-        return Ok((format!("The People's Radio found nothing but station extras for {}; try a song title.", song.trim()), None));
-    }
-    if !not_found(&first) {
-        return Ok((first, None));
-    }
-    // "The Prodigy": the station's search may only know "Prodigy".
-    let t = song.trim();
-    if let Some(rest) = t.strip_prefix("the ").or_else(|| t.strip_prefix("The ")).or_else(|| t.strip_prefix("THE ")) {
-        if !rest.trim().is_empty() {
-            return request_full_inner(rest, user);
-        }
+    let whole = clean_song(song);
+    let mut v = Vec::new();
+    add(&mut v, &whole);
+    // "Voodoo People by The Prodigy": the title, then the artist.
+    if let Some((title, by)) = whole.rsplit_once(" by ") {
+        add(&mut v, title);
+        add(&mut v, by);
     }
     // Speech often runs a name together ("subfocus" for Sub Focus): try it as two words.
-    for v in split_tries(song) {
-        let r = request_once(&v, user)?;
-        if !not_found(&r) {
-            return Ok((r, Some(v.clone())));
-        }
+    v.extend(split_tries(&whole));
+    // And just as it was said, in case a word taken off belongs to the title.
+    let said = song.trim();
+    if !v.iter().any(|x| x.eq_ignore_ascii_case(said)) {
+        v.truncate(5);
+        v.push(said.to_owned());
     }
-    Ok((format!("The People's Radio couldn't find {}.", song.trim()), None))
+    v.truncate(6);
+    v
 }
 
 /// The songs in the station's "Ambiguous input. Did you mean one of the following? A -OR- B -OR- C"
@@ -1171,6 +1237,35 @@ pub const ANNOUNCE: &[&str] = &[
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_song_out_of_the_words() {
+        for t in ["to hear the cantina band", "a song by the cantina band", "I'd like to hear something by the cantina band please", "the cantina band on the people's radio", "\"the cantina band.\"", "request a song by the cantina band"] {
+            assert_eq!(clean_song(t).to_lowercase(), "the cantina band", "{t}");
+        }
+        assert_eq!(clean_song("Around the World"), "Around the World");
+        assert_eq!(clean_song("Stand by Me"), "Stand by Me");
+        assert_eq!(clean_song("some"), "some");
+        assert_eq!(ways_to_ask("to hear the cantina band"), ["the cantina band", "cantina band", "to hear the cantina band"]);
+        assert_eq!(ways_to_ask("voodoo people by the prodigy"), ["voodoo people by the prodigy", "voodoo people", "the prodigy", "prodigy"]);
+        assert_eq!(ways_to_ask("for whom the bell tolls").last().unwrap(), "for whom the bell tolls");
+        assert_eq!(ways_to_ask("subfocus")[0], "subfocus");
+        // A station that lists it without "the".
+        let desk = |s: &str| Ok(if s == "cantina band" { "Song has been submitted.".to_owned() } else { "Song not found.".to_owned() });
+        assert_eq!(request_with("to hear the cantina band", desk).unwrap(), ("Song has been submitted.".to_owned(), Some("cantina band".to_owned())));
+        // One that lists several of the artist's songs: one of theirs.
+        let desk = |s: &str| {
+            Ok(match s {
+                "mad about me" => "Ambiguous input. Did you mean one of the following? Someone Else - Mad About Me -OR- The Cantina Band - Mad About Me",
+                "Mad About Me" => "Ambiguous input. Did you mean one of the following? Someone Else - Mad About Me -OR- The Cantina Band - Mad About Me",
+                "The Cantina Band - Mad About Me" => "Submitted.",
+                _ => "Song not found.",
+            }
+            .to_owned())
+        };
+        assert_eq!(request_with("mad about me by the cantina band", desk).unwrap(), ("Submitted.".to_owned(), Some("The Cantina Band - Mad About Me".to_owned())));
+        assert_eq!(request_with("nonsense", |_| Ok("Song not found.".to_owned())).unwrap().0, "The People's Radio couldn't find nonsense.");
+    }
+
     #[test]
     fn picks_songs_from_the_stations_choices() {
         let r = "Ambiguous input. Did you mean one of the following? The Prodigy - Spitfire (Sj Ocean Tribute Remix) -OR- The Prodigy - Artist Fun Fact -OR- The Prodigy - Voodoo People (Jet Remix)";

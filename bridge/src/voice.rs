@@ -679,13 +679,18 @@ pub fn radio_request_text(t: &str) -> Option<String> {
             song = song.or(Some(r));
         }
     }
-    for lead in ["song request ", "radio request ", "request the song ", "make a request for "] {
-        if let Some(r) = t.strip_prefix(lead) {
+    // Named without the station: "i'd like to request a song by the cantina band".
+    let bare = ["i'd like to ", "i would like to ", "i want to ", "i wanna ", "i "].iter().find_map(|l| t.strip_prefix(l)).unwrap_or(t);
+    for lead in [
+        "song request ", "radio request ", "request the song ", "make a request for ", "request a song by ", "request a song from ", "request a song called ", "request a track by ", "request something by ", "request anything by ", "request some ",
+        "request to hear ", "play a song by ", "play a song called ", "play the song ", "play something by ", "play anything by ", "play something from ", "hear something by ", "hear a song by ", "hear the song ", "put on something by ",
+    ] {
+        if let Some(r) = bare.strip_prefix(lead) {
             song = song.or(Some(r));
         }
     }
-    let s = song?.trim().trim_start_matches("some ").trim();
-    (s.len() >= 2 && !matches!(s, "music" | "something" | "a song" | "the radio")).then(|| s.to_owned())
+    let s = crate::radio::clean_song(song?);
+    (s.len() >= 2 && !matches!(s.as_str(), "music" | "something" | "a song" | "song" | "songs" | "the radio" | "people's radio" | "the people's radio")).then_some(s)
 }
 
 /// One or more commands in a sentence: the whole of it, or its parts joined by "and" / "then"

@@ -687,13 +687,7 @@ static SONG_ASKED: AtomicBool = AtomicBool::new(false);
 
 /// The song out of an answer to "what would you like to hear?" ("play daft punk", "how about one more time").
 fn song_from_answer(t: &str) -> String {
-    let mut s = t.trim();
-    for lead in ["can you play ", "could you play ", "please play ", "play ", "how about ", "something by ", "anything by ", "some ", "i'd like ", "i want ", "let's hear ", "put on "] {
-        if let Some(r) = s.strip_prefix(lead) {
-            s = r.trim();
-        }
-    }
-    s.to_owned()
+    crate::radio::clean_song(t)
 }
 
 /// Whether what it said wants an answer: it ends on a question.

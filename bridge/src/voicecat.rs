@@ -572,6 +572,11 @@ mod tests {
         assert_eq!(song("Tell The People's Radio to play Extra Terra").as_deref(), Some("extra terra"));
         assert_eq!(song("computer, play neural link on the radio").as_deref(), Some("neural link"));
         assert_eq!(song("ask the radio to play some daft punk please").as_deref(), Some("daft punk"));
+        for t in ["Request to hear The Cantina Band on The People's Radio", "I'd like to request a song by The Cantina Band", "Request a song by the Cantina Band from The People's Radio", "I request a song by The Cantina Band", "Play something by the Cantina Band"] {
+            assert_eq!(song(t).as_deref(), Some("the cantina band"), "{t}");
+        }
+        assert_eq!(song("request landing"), None);
+        assert_eq!(song("request a song from the radio"), None);
         assert_eq!(song("radio on"), None);
         assert_eq!(song("play some music"), None);
     }
