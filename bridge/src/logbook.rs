@@ -138,7 +138,7 @@ pub fn region_of(shard: &str) -> String {
 }
 
 /// "arma_barrel_comp_s2" -> "Arma barrel comp S2" (until the game's own names are read).
-fn tidy_item(s: &str) -> String {
+pub fn tidy_item(s: &str) -> String {
     let words: Vec<String> = s
         .split('_')
         .filter(|w| !w.is_empty())

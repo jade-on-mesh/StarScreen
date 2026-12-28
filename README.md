@@ -93,6 +93,11 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## Coming next (not in a release yet)
+
+- **Fixed: song requests with the words around them.** Asking Nova "to hear The Cantina Band" searched the station for "to hear the cantina band". She now takes the song or artist out of however you ask, and tries it without "the", by title and by artist before saying it isn't there.
+- **Money** (the app's new tab). Every change of your aUEC and what it was for: contracts, cargo, shops, fines and more, with sums for the day, week and month and a spreadsheet to save. What the game doesn't explain, you can name yourself. *How much money did I make today? Where did my money go?*
+
 ## New in 2.0.13
 
 - **STR - Space Travel Radio joins the radio**: ambient, chillout and space pop for Star Citizens since 2013, from the FaL-Clan in Germany ([spacetravelradio.de](https://www.spacetravelradio.de/)). Touch its logo, or say *play STR* or *play Space Travel Radio*. It's at 1701.0 in the 'verse for now.

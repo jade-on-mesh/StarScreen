@@ -248,6 +248,7 @@ main:has(#loadout:not(.hide)){overflow:visible}
   <button data-tab="navigate" data-i18n="nav.navigate">Navigation</button>
   <button data-tab="refinery" data-i18n="nav.refinery">Resources</button>
   <button data-tab="trade" data-i18n="nav.trade">Trade</button>
+  <button data-tab="money" data-i18n="nav.money">Money</button>
   <button data-tab="loadout" data-i18n="nav.loadout">Loadout lab</button>
   <button data-tab="wall" data-i18n="nav.wall">Wall layout</button>
   <button data-tab="themes" data-i18n="nav.themes">Themes</button>
@@ -402,6 +403,19 @@ main:has(#loadout:not(.hide)){overflow:visible}
       <p class="dim" data-i18n="tr.book_note">From the game's log, kept on this PC. The prices you paid and got replace UEX's for a month, wherever yours are newer. Cargo you didn't buy (mined, salvaged or looted) counts as earned, not as profit.</p>
       <div class="plan-wrap" id="tr-sums"></div>
       <div id="tr-deals" style="margin-top:10px"></div></div>
+  </section>
+  <section id="money" class="hide">
+    <h1 data-i18n="nav.money">Money</h1>
+    <p class="lead" data-i18n="mo.lead">Every change of your aUEC, and what it was for.</p>
+    <div class="card"><div class="row" style="gap:12px;align-items:center;flex-wrap:wrap"><h2 class="grow" id="mo-bal"></h2>
+        <label><span data-i18n="mo.show">Show</span> <select id="mo-days"><option value="1" data-i18n="mo.d1">Today</option><option value="7" selected data-i18n="mo.d7">Last 7 days</option><option value="30" data-i18n="mo.d30">Last 30 days</option><option value="0" data-i18n="mo.d0">All of it</option></select></label></div>
+      <div class="plan-wrap" id="mo-sums" style="margin-top:8px"></div>
+      <div id="mo-kinds" style="margin-top:14px"></div>
+      <h3 style="margin:18px 0 6px" data-i18n="mo.fortnight">The last two weeks</h3>
+      <div id="mo-chart" role="img" data-i18n-aria-label="mo.chart" aria-label="aUEC in and out, each of the last 14 days"></div></div>
+    <div class="card"><div class="row" style="align-items:center"><h2 class="grow" data-i18n="mo.list">In and out</h2><button type="button" class="btn ghost" id="mo-csv" data-i18n="mo.csv">Save as a spreadsheet</button></div>
+      <p class="dim" data-i18n="mo.note">The game sends your balance; its log says what a change was for. Where it doesn't, pick what it was: the game never says for refuelling, repairs, refinery orders or rentals. What changed while StarScreen wasn't running is one line. Kept on this PC.</p>
+      <div id="mo-list"></div></div>
   </section>
   <section id="refinery" class="hide">
     <h1 data-i18n="nav.refinery">Resources</h1>
@@ -3776,6 +3790,30 @@ $("tr-done").onclick = async () => { await api("/api/trade", { do: "done" }); tr
 $("tr-stop").onclick = async () => { await api("/api/trade", { do: "stop" }); trLoad(); };
 document.querySelector('nav button[data-tab="trade"]').addEventListener("click", trLoad);
 setInterval(() => { if (!$("trade").classList.contains("hide") && !document.hidden) trLoad(); }, 5000);
+
+// ---- Money: every change of your balance, and what it was for.
+const MO_KINDS = { contract: "mo.k_contract", trade: "mo.k_trade", shop: "mo.k_shop", service: "mo.k_service", refinery: "mo.k_refinery", insurance: "mo.k_insurance", fine: "mo.k_fine", sent: "mo.k_sent", received: "mo.k_received", away: "mo.k_away", other: "mo.k_other" };
+let moSeen = "";
+async function moLoad(force) {
+  let r; try { r = await api("/api/ledger?days=" + $("mo-days").value); } catch (e) { return; }
+  // Nothing new, or you're picking what something was: left as it is.
+  const now = JSON.stringify(r); if (!force && (now === moSeen || $("mo-list").contains(document.activeElement))) return; moSeen = now;
+  const n = trNum, sign = (x) => (x > 0 ? "+" : "") + n(x);
+  $("mo-bal").textContent = r.balance == null ? t("mo.no_balance") : t("mo.balance", { n: n(r.balance) }) + (r.channel && r.channel !== "LIVE" ? " · " + r.channel : "");
+  const box = (k, v, c) => `<div style="min-width:150px"><div class="plan-lbl">${esc(t(k))}</div><div class="plan-big ${c}">${v}</div></div>`;
+  $("mo-sums").innerHTML = box("mo.in", n(r.in), "ok") + box("mo.out", n(r.out), "warn") + box("mo.net", sign(r.in - r.out), "");
+  const top = Math.max(1, ...r.kinds.map((k) => Math.max(k.in, k.out)));
+  $("mo-kinds").innerHTML = r.kinds.slice().sort((a, b) => b.in + b.out - a.in - a.out).map((k) => `<div class="row" style="gap:10px;padding:4px 0;align-items:center"><span style="min-width:150px">${esc(t(MO_KINDS[k.kind] || "mo.k_other"))}</span><span class="grow">${[["in", "ok"], ["out", "warn"]].filter(([d]) => k[d]).map(([d, c]) => `<span class="${c}" style="display:block;height:8px;margin:2px 0;border-radius:3px;background:currentColor;width:${Math.max(0.5, k[d] / top * 100)}%"></span>`).join("")}</span><span style="min-width:120px;text-align:right">${k.in ? `<div class="ok">+${n(k.in)}</div>` : ""}${k.out ? `<div class="warn">−${n(k.out)}</div>` : ""}</span></div>`).join("");
+  const hi = Math.max(1, ...r.days.map((d) => Math.max(d.in, d.out)));
+  $("mo-chart").innerHTML = `<div style="display:flex;gap:6px;align-items:flex-end;height:110px;border-bottom:1px solid var(--line)">${r.days.map((d) => { const day = new Date(d.ms).toLocaleDateString([], { month: "short", day: "numeric" }); const bar = (v, c) => `<span class="${c}" style="flex:1;border-radius:3px 3px 0 0;background:currentColor;height:${v ? Math.max(2, v / hi * 100) : 0}%"></span>`; return `<div title="${esc(day)}: +${n(d.in)} −${n(d.out)}" style="flex:1;height:100%;display:flex;gap:2px;align-items:flex-end">${bar(d.in, "ok")}${bar(d.out, "warn")}</div>`; }).join("")}</div><div class="dim" style="display:flex;gap:6px;font-size:11px">${r.days.map((d, i) => `<span style="flex:1;text-align:center">${(r.days.length - 1 - i) % 2 ? "" : new Date(d.ms).getDate()}</span>`).join("")}</div>`;
+  const opts = (k) => Object.entries(MO_KINDS).map(([v, l]) => `<option value="${v}"${v === k ? " selected" : ""}>${esc(t(l))}</option>`).join("");
+  $("mo-list").innerHTML = r.entries.length ? r.entries.map((e) => `<div class="row" style="border-top:1px solid var(--line);padding:6px 0;gap:10px;align-items:center;flex-wrap:wrap"><span class="dim" style="min-width:110px">${esc(new Date(e.ms).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }))}</span><select data-mo="${e.ms}" style="width:190px;padding:6px 10px" aria-label="${esc(t("mo.what"))}">${opts(e.kind)}</select><span class="grow" style="min-width:140px">${esc(e.what)}${e.place ? ` <span class="dim">${esc(e.place)}</span>` : ""}</span><span style="text-align:right"><b class="${e.amount > 0 ? "ok" : "warn"}">${sign(e.amount)}</b><div class="dim" style="font-size:12px">${n(e.balance)}</div></span></div>`).join("") + (r.n > r.entries.length ? `<p class="dim">${esc(t("mo.more", { n: r.n - r.entries.length }))}</p>` : "") : `<p class="dim">${esc(t("mo.none"))}</p>`;
+  $("mo-list").querySelectorAll("[data-mo]").forEach((s) => s.onchange = async () => { const e = r.entries.find((x) => x.ms === +s.dataset.mo); await api("/api/ledger", { ms: e.ms, kind: s.value, what: e.what }); moLoad(true); });
+}
+$("mo-days").onchange = () => moLoad(true);
+$("mo-csv").onclick = async () => { const r = await fetch("/api/ledger.csv", { headers: { "x-key": KEY } }); if (!r.ok) return; const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = "StarScreen money.csv"; document.body.appendChild(a); a.click(); a.remove(); };
+document.querySelector('nav button[data-tab="money"]').addEventListener("click", () => moLoad(true));
+setInterval(() => { if (!$("money").classList.contains("hide") && !document.hidden) moLoad(); }, 5000);
 
 // ---- Asteroid belts: which jumps cross the Aaron Halo, and where to drop out.
 const BELT_HOW = { "Yela's ring": "belt.how.yela", "Glaciem Ring": "belt.how.glaciem", "Keeger Belt": "belt.how.keeger", "Akiro Cluster": "belt.how.akiro" };

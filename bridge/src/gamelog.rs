@@ -537,6 +537,11 @@ pub fn reason_words(r: &str) -> String {
     }
 }
 
+/// Which game wrote the newest log: "LIVE", "PTU"...
+pub fn channel(dirs: &[PathBuf]) -> String {
+    newest_log(dirs).and_then(|p| p.parent().and_then(|d| d.file_name()).map(|n| n.to_string_lossy().into_owned())).unwrap_or_default()
+}
+
 fn newest_log(dirs: &[PathBuf]) -> Option<PathBuf> {
     dirs.iter()
         .map(|d| d.join("Game.log"))

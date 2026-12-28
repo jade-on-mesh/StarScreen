@@ -64,6 +64,7 @@ mod shipfinder;
 mod shipmodel;
 mod keybinds;
 mod keyprofile;
+mod ledger;
 mod life;
 mod situation;
 #[cfg(windows)]
@@ -1007,6 +1008,7 @@ async fn main() -> Result<()> {
         None => None,
     };
     let cig = cigstatus::start();
+    let mut money_channel: Option<std::time::Instant> = None;
     let (history_tx, history_rx) = std::sync::mpsc::channel::<usize>();
     let (mut mic_told, mut silence_told) = (None::<std::time::Instant>, false);
     let mut stash: Option<std::sync::Arc<std::sync::Mutex<inventory::Book>>> = None;
@@ -1374,6 +1376,9 @@ async fn main() -> Result<()> {
                     if let gamelog::LogEvent::Arena(a) = e {
                         arena::set(a);
                         continue;
+                    }
+                    if !is_demo {
+                        ledger::hear(&paths::data_dir(), &e, chrono::Utc::now().timestamp_millis());
                     }
                     if comms.note_log(&e, now) {
                         if let Some(say) = comms.spoken.take() {
@@ -2157,7 +2162,7 @@ async fn main() -> Result<()> {
                         }
                     }
                     // These two are about what's on the panels, not only what the game sends.
-                    voice::Cmd::Ask(q @ (voice::Question::Wing | voice::Question::Fit | voice::Question::Traded | voice::Question::TradePlan | voice::Question::TradeNext | voice::Question::Belt)) => answer_with(&companion, voice::answer(q, &published.snap), |t| v.say(t)),
+                    voice::Cmd::Ask(q @ (voice::Question::Wing | voice::Question::Fit | voice::Question::Traded | voice::Question::Earned | voice::Question::Spent | voice::Question::Balance | voice::Question::TradePlan | voice::Question::TradeNext | voice::Question::Belt)) => answer_with(&companion, voice::answer(q, &published.snap), |t| v.say(t)),
                     voice::Cmd::Ask(q) => answer_with(&companion, voice::answer(q, &live), |t| v.say(t)),
                     voice::Cmd::OpReady => answer_with(&companion, starglance::ready().into(), |t| v.say(t)),
                     voice::Cmd::OpDone => answer_with(&companion, starglance::objective_done(), |t| v.say(t)),
@@ -2493,6 +2498,13 @@ async fn main() -> Result<()> {
         }
         if published.link == LinkState::Live {
             refinery.watch(&snap);
+            if !is_demo && !arena::now() {
+                if money_channel.is_none_or(|t| now.duration_since(t).as_secs() >= 20) {
+                    money_channel = Some(now);
+                    ledger::set_channel(&paths::data_dir(), &gamelog::channel(&passphrase::channel_dirs(args.game_dir.as_deref())));
+                }
+                ledger::tick(&paths::data_dir(), &snap, chrono::Utc::now().timestamp_millis());
+            }
         }
         refinery.publish(&mut snap);
         // Where VerseGuide's destination is, and the PlanetFab pictures of the body you're on.

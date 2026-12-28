@@ -191,7 +191,7 @@ impl Refinery {
 
     /// The panel's answer: 10 no; 11-14 yes, done in 1, 2, 4 or 8 hours.
     pub fn answer(&mut self, op: u8) {
-        let Some((station, _, _)) = self.asking.take() else { return };
+        let Some((station, spent, _)) = self.asking.take() else { return };
         let minutes = match op {
             11 => 60,
             12 => 120,
@@ -199,6 +199,9 @@ impl Refinery {
             14 => 480,
             _ => return,
         };
+        if !cfg!(test) {
+            crate::ledger::refinery(&crate::paths::data_dir(), spent);
+        }
         BOOK.lock().expect("refinery").add(&station, "", minutes, "from a panel");
     }
 

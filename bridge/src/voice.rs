@@ -158,6 +158,10 @@ pub enum Question {
     Fit,
     /// What your cargo trades made; a trade route; what's next on the one you're on.
     Traded,
+    /// Money in and out, from the ledger.
+    Earned,
+    Spent,
+    Balance,
     TradePlan,
     TradeNext,
     /// How to get into an asteroid belt.
@@ -365,6 +369,15 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         ("wing report", Ask(Question::Wing)),
         ("will my ship fit there", Ask(Question::Fit)),
         ("what did i make trading today", Ask(Question::Traded)),
+        ("how much money did i make today", Ask(Question::Earned)),
+        ("how much did i make today", Ask(Question::Earned)),
+        ("how much have i made today", Ask(Question::Earned)),
+        ("how much have i earned today", Ask(Question::Earned)),
+        ("where did my money go", Ask(Question::Spent)),
+        ("what did i spend today", Ask(Question::Spent)),
+        ("how much did i spend today", Ask(Question::Spent)),
+        ("how much money do i have", Ask(Question::Balance)),
+        ("what's my balance", Ask(Question::Balance)),
         ("how much did i make trading", Ask(Question::Traded)),
         ("what have i made trading", Ask(Question::Traded)),
         ("plan a trade route", Ask(Question::TradePlan)),
@@ -969,6 +982,9 @@ pub fn answer(q: Question, s: &Snapshot) -> String {
         Question::LocalTime => crate::crew::time_answer("local time", false, &crate::navigator::local_time()),
         Question::Alerts => crate::alerts::spoken(s),
         Question::Wing => crate::starglance::VIEW.lock().expect("starglance").as_ref().map_or_else(|| "I can't see a wing: switch on Starglance wing in the app's options.".into(), crate::starglance::report),
+        Question::Earned => crate::ledger::spoken(&crate::paths::data_dir(), false),
+        Question::Spent => crate::ledger::spoken(&crate::paths::data_dir(), true),
+        Question::Balance => crate::ledger::balance_spoken(&crate::paths::data_dir()),
         Question::Traded => crate::tradelog::spoken(&crate::paths::data_dir()),
         Question::TradePlan => crate::tradeplan::spoken(&crate::paths::data_dir(), s),
         Question::TradeNext => crate::tradeplan::next_spoken(&crate::paths::data_dir()),
@@ -1373,7 +1389,7 @@ mod tests {
     #[test]
     fn trade_and_belt_commands() {
         for (t, c) in [
-            ("Plan me a trade route.", Cmd::Ask(Question::TradePlan)), ("Start the trade run.", Cmd::TradeRun(1)), ("What did I make trading today?", Cmd::Ask(Question::Traded)),
+            ("Plan me a trade route.", Cmd::Ask(Question::TradePlan)), ("Start the trade run.", Cmd::TradeRun(1)), ("What did I make trading today?", Cmd::Ask(Question::Traded)), ("Where did my money go?", Cmd::Ask(Question::Spent)), ("How much money did I make today?", Cmd::Ask(Question::Earned)),
             ("What's next on the trade run?", Cmd::Ask(Question::TradeNext)), ("How do I get to the Aaron Halo?", Cmd::Ask(Question::Belt)), ("Tell me when to drop out.", Cmd::BeltCall),
         ] {
             assert_eq!(command_by_text(t, "computer").map(|x| x.1), Some(c), "{t}");
