@@ -1392,7 +1392,12 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
         }
         ("GET", "/api/belts") => json_ok(&stream, &crate::belts::report()),
         ("POST", "/api/belts") => {
-            crate::belts::CALL.store(body["call"].as_bool().unwrap_or(false), std::sync::atomic::Ordering::Relaxed);
+            if let Some(on) = body["call"].as_bool() {
+                crate::belts::CALL.store(on, std::sync::atomic::Ordering::Relaxed);
+            }
+            if let Some(on) = body["every"].as_bool() {
+                crate::belts::set_every(on);
+            }
             json_ok(&stream, &crate::belts::report())
         }
         ("GET", "/api/plan") => {

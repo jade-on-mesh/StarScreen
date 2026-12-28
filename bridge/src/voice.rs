@@ -64,6 +64,9 @@ pub enum Cmd {
     TradeRun(u8),
     /// Say when to drop out of the next jump for the asteroid belt.
     BeltCall,
+    /// Leave the jump in the asteroid belt for you: what a yes to her question does, or asked for ahead.
+    BeltDrop,
+    BeltArm,
     /// The whole jump: quantum mode if it isn't on, the drive spooled, then engage held (B).
     Jump,
     /// Arm an automatic command (watches.rs) with its number (0: the usual one).
@@ -399,6 +402,12 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         ("take me to the asteroid belt", Ask(Question::Belt)),
         ("where do i drop out for the belt", Ask(Question::Belt)),
         ("call the belt", BeltCall),
+        ("drop us out at the aaron halo", BeltArm),
+        ("drop us out at the belt", BeltArm),
+        ("drop us out in the belt", BeltArm),
+        ("drop us out in the aaron halo", BeltArm),
+        ("take us out at the belt", BeltArm),
+        ("drop me out at the aaron halo", BeltArm),
         ("tell me when to drop out", BeltCall),
         ("will we fit there", Ask(Question::Fit)),
         ("can i land there", Ask(Question::Fit)),
@@ -732,7 +741,7 @@ pub fn companion_commands() -> Vec<&'static str> {
     let mut seen: Vec<Cmd> = Vec::new();
     let mut out = Vec::new();
     for (p, c) in phrases() {
-        let ok = matches!(c, Cmd::Radio(_) | Cmd::Station(_) | Cmd::RadioRequest(_) | Cmd::Action { .. } | Cmd::Page(_) | Cmd::BattleStations | Cmd::Locate | Cmd::LaunchMissile | Cmd::StayAlive(_) | Cmd::Panic | Cmd::Hold { .. } | Cmd::AbortJump | Cmd::Jump | Cmd::Takeoff | Cmd::TradeRun(_) | Cmd::BeltCall);
+        let ok = matches!(c, Cmd::Radio(_) | Cmd::Station(_) | Cmd::RadioRequest(_) | Cmd::Action { .. } | Cmd::Page(_) | Cmd::BattleStations | Cmd::Locate | Cmd::LaunchMissile | Cmd::StayAlive(_) | Cmd::Panic | Cmd::Hold { .. } | Cmd::AbortJump | Cmd::Jump | Cmd::Takeoff | Cmd::TradeRun(_) | Cmd::BeltCall | Cmd::BeltArm);
         if ok && crate::sure::about(&c).is_none() && !seen.contains(&c) {
             seen.push(c);
             out.push(p);
@@ -1390,7 +1399,7 @@ mod tests {
     fn trade_and_belt_commands() {
         for (t, c) in [
             ("Plan me a trade route.", Cmd::Ask(Question::TradePlan)), ("Start the trade run.", Cmd::TradeRun(1)), ("What did I make trading today?", Cmd::Ask(Question::Traded)), ("Where did my money go?", Cmd::Ask(Question::Spent)), ("How much money did I make today?", Cmd::Ask(Question::Earned)),
-            ("What's next on the trade run?", Cmd::Ask(Question::TradeNext)), ("How do I get to the Aaron Halo?", Cmd::Ask(Question::Belt)), ("Tell me when to drop out.", Cmd::BeltCall),
+            ("What's next on the trade run?", Cmd::Ask(Question::TradeNext)), ("How do I get to the Aaron Halo?", Cmd::Ask(Question::Belt)), ("Tell me when to drop out.", Cmd::BeltCall), ("Drop us out at the Aaron Halo.", Cmd::BeltArm),
         ] {
             assert_eq!(command_by_text(t, "computer").map(|x| x.1), Some(c), "{t}");
         }

@@ -23,6 +23,8 @@ pub fn about(cmd: &Cmd) -> Option<&'static Ask> {
     const EJECT: Ask = Ask { question: "Are you sure you want to eject?", done: "Ejecting." };
     const DESTRUCT: Ask = Ask { question: "Are you sure you want to trigger the self-destruct?", done: "Self-destruct triggered. Get clear." };
     const JETTISON: Ask = Ask { question: "Are you sure you want to jettison the volatile cargo?", done: "Jettisoning." };
+    // Not a danger, a question: she offers to leave quantum in the belt (belts.rs).
+    const BELT: Ask = Ask { question: "We're crossing the Aaron Halo. Want me to drop us out there?", done: "You got it. I'll drop us out." };
     let by = |a: &str| match a {
         "v_eject" => Some(&EJECT),
         "v_self_destruct" => Some(&DESTRUCT),
@@ -30,6 +32,7 @@ pub fn about(cmd: &Cmd) -> Option<&'static Ask> {
         _ => None,
     };
     match cmd {
+        Cmd::BeltDrop => Some(&BELT),
         Cmd::Action { action, .. } => by(action),
         // The long hold of the exit key is the emergency exit; the short one only gets you up.
         Cmd::Hold { action: "pl_exit", ms } if *ms >= 2000 => Some(&EJECT),
@@ -82,6 +85,11 @@ impl Sure {
     pub fn take(&mut self, now: Instant) -> Option<(&'static str, Cmd)> {
         self.0.take().filter(|p| now.duration_since(p.at) < WAIT).map(|p| (p.phrase, p.cmd))
     }
+}
+
+/// What's said to a no.
+pub fn declined(cmd: Option<&Cmd>) -> &'static str {
+    if cmd == Some(&Cmd::BeltDrop) { "Okay. I'll tell you when." } else { "Standing down." }
 }
 
 /// What the recognisers listen for as an answer. Nothing happens for these unless something waits.

@@ -429,6 +429,22 @@ fn split_field(s: &str) -> (String, String) {
     (s[..cut].to_owned(), wire::truncate_utf8(&s[cut..], 63).to_owned())
 }
 
+/// Out of quantum the hard way: engines off, then the ship (only what's on: these are toggles), a
+/// second, then flight ready brings it all back.
+fn cut_power(live: &snapshot::Snapshot, later: &mut std::collections::VecDeque<(std::time::Instant, &'static str, u16)>, now: std::time::Instant) {
+    later.clear();
+    let mut at = now;
+    if voice::already(live, fields_gen::id::PWR_ENGINES, true) {
+        later.push_back((at, "v_power_toggle_thrusters", 0));
+        at += std::time::Duration::from_millis(300);
+    }
+    if voice::ship_powered(live) != Some(false) {
+        later.push_back((at, "v_power_toggle", 0));
+        at += std::time::Duration::from_millis(300);
+    }
+    later.push_back((at + std::time::Duration::from_millis(1000), "v_flightready", 0));
+}
+
 /// An answer in the companion's voice, after which she listens for more; `else_say` without her, or
 /// when what the ship knows isn't to leave this PC.
 fn answer_with(c: &Option<companion::Companion>, line: String, else_say: impl FnOnce(&str)) {
@@ -1833,7 +1849,7 @@ async fn main() -> Result<()> {
                                 continue;
                             }
                             let Some((phrase, cmd)) = sure::SURE.lock().expect("sure").take(now) else { continue };
-                            let line = if yes { sure::about(&cmd).map_or("Done.", |a| a.done) } else { "Standing down." };
+                            let line = if yes { sure::about(&cmd).map_or("Done.", |a| a.done) } else { sure::declined(Some(&cmd)) };
                             tracing::info!("voice: sure? {} ({phrase})", if yes { "yes" } else { "no" });
                             match &companion {
                                 Some(c) => {
@@ -2076,21 +2092,15 @@ async fn main() -> Result<()> {
                         belts::CALL.store(true, std::sync::atomic::Ordering::Relaxed);
                         answer_with(&companion, "I'll call it on your next jump.".to_owned(), |t| v.say(t));
                     }
+                    voice::Cmd::BeltDrop => belts::DROP.store(true, std::sync::atomic::Ordering::Relaxed),
+                    voice::Cmd::BeltArm => {
+                        belts::CALL.store(true, std::sync::atomic::Ordering::Relaxed);
+                        belts::DROP.store(true, std::sync::atomic::Ordering::Relaxed);
+                        answer_with(&companion, "You got it. I'll drop us out when we cross the belt.".to_owned(), |t| v.say(t));
+                    }
                     voice::Cmd::AbortJump => {
                         jump_until = None;
-                        // Engines off, then the ship (only what's on: these are toggles), a second,
-                        // then flight ready brings it all back.
-                        later.clear();
-                        let mut at = now;
-                        if voice::already(&live, fields_gen::id::PWR_ENGINES, true) {
-                            later.push_back((at, "v_power_toggle_thrusters", 0));
-                            at += Duration::from_millis(300);
-                        }
-                        if voice::ship_powered(&live) != Some(false) {
-                            later.push_back((at, "v_power_toggle", 0));
-                            at += Duration::from_millis(300);
-                        }
-                        later.push_back((at + Duration::from_millis(1000), "v_flightready", 0));
+                        cut_power(&live, &mut later, now);
                     }
                     voice::Cmd::Panic => {
                         // Decoy, noise, decoy, noise…: a quarter second apart, so each is its own press.
@@ -2470,9 +2480,50 @@ async fn main() -> Result<()> {
         }
         if !is_demo {
             // The asteroid belt called out on a jump, and what's next on a trade run.
-            let mut say: Vec<String> = belts::tick(&live, &mut snap, now).into_iter().collect();
-            say.append(&mut tradeplan::SAY.lock().expect("run say"));
-            starglance::SAY.lock().expect("starglance").extend(say);
+            for a in belts::tick(&live, &mut snap, now) {
+                tracing::info!("belt: {a:?}");
+                match a {
+                    belts::Act::Ask => {
+                        sure::SURE.lock().expect("sure").hold("the belt", voice::Cmd::BeltDrop, now);
+                        voice_state = 3;
+                        voice_text = "Drop out at the Aaron Halo? Say yes".to_owned();
+                        voice_seq = voice_seq.wrapping_add(1);
+                        if let Some(ask) = sure::about(&voice::Cmd::BeltDrop) {
+                            match (&companion, &mut voice) {
+                                (Some(c), _) => {
+                                    // The words that can't wait are made ready while there's time.
+                                    let _ = c.tx.send(companion::Req::AskSure(ask));
+                                    for l in belts::LINES {
+                                        let _ = c.tx.send(companion::Req::Prepare(l.to_owned()));
+                                    }
+                                }
+                                (None, Some(v)) => v.say(ask.question),
+                                _ => {}
+                            }
+                        }
+                    }
+                    belts::Act::Shout(line) => {
+                        if !companion.as_ref().is_some_and(|c| c.shout(line, false)) {
+                            if let Some(v) = &mut voice {
+                                v.say(line);
+                            }
+                        }
+                    }
+                    belts::Act::Say(line) => match (&companion, &mut voice) {
+                        (Some(c), _) => {
+                            let _ = c.tx.send(companion::Req::Say(line));
+                        }
+                        (None, Some(v)) => v.say(&line),
+                        _ => {}
+                    },
+                    belts::Act::Toggle => {
+                        let _ = act_tx.try_send(ActionRequest { panel: "voice".into(), action: "v_toggle_qdrive_engagement".into(), hold_ms: 0, reply: Box::new(|_| {}) });
+                    }
+                    belts::Act::Cut => cut_power(&live, &mut later, now),
+                }
+            }
+            let mut say = std::mem::take(&mut *tradeplan::SAY.lock().expect("run say"));
+            starglance::SAY.lock().expect("starglance").extend(say.drain(..));
         }
         if hitframe::ON.load(std::sync::atomic::Ordering::Relaxed) {
             if let Some(level) = hit_watch.tick(&live) {

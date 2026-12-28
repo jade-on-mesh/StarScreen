@@ -481,7 +481,8 @@ main:has(#loadout:not(.hide)){overflow:visible}
   <div class="card" id="belt-card"><h2 data-i18n="belt.title">Asteroid belts</h2>
       <p class="dim" data-i18n="belt.note">The Aaron Halo isn't in the star map: you jump to something on its far side and drop out as you cross it. These jumps cross its densest band. The number is the distance the game shows as left to go.</p>
       <div id="belt-here" class="ok"></div><div id="belt-ways"></div>
-      <label class="sw"><input type="checkbox" id="belt-call"><span><b data-i18n="belt.call">Call my next jump</b><span class="dim" data-i18n="belt.call_note">Out loud: ten seconds before the belt, and when to drop out. Navigation shows it too. It's in the belt for only a second or two, so have your finger on the key; the bands right behind it have rocks as well.</span></span></label>
+      <label class="sw"><input type="checkbox" id="belt-call"><span><b data-i18n="belt.call">Call my next jump</b><span class="dim" data-i18n="belt.call_note">On the way your companion asks whether to drop out for you. Say yes and she leaves quantum in the belt by herself; otherwise she calls it: ten seconds before, and when to drop out. It's in the belt for only a second or two; the bands right behind it have rocks as well.</span></span></label>
+      <label class="sw"><input type="checkbox" id="belt-every"><span><b data-i18n="belt.every">Ask on every jump that crosses it</b><span class="dim" data-i18n="belt.every_note">Off, she only asks when you've asked for the belt.</span></span></label>
       <h3 style="margin:16px 0 4px" data-i18n="belt.others">Other belts</h3><div id="belt-others"></div>
       <p class="dim" data-i18n-html="belt.credit_html">The Halo's bands are from Cornerstone's survey (<a href="https://cstone.space" target="_blank" rel="noopener">cstone.space</a>).</p></div>
   <div class="card"><h2 data-i18n="ref.wikelo_title">Wikelo's trades</h2>
@@ -3822,9 +3823,10 @@ function beltDraw(r) {
   $("belt-here").textContent = r.in_band ? t("belt.in", { n: r.in_band }) : "";
   $("belt-ways").innerHTML = (r.ways.length && !r.here ? `<p class="dim">${esc(t("belt.unknown"))}</p>` : "") + (r.ways.length ? r.ways.map((w) => `<div class="row" style="border-top:1px solid var(--line);padding:7px 0;gap:12px"><span class="grow"><b>${esc(w.from || t("tr.here"))} → ${esc(w.to)}</b> <span class="dim" style="font-size:13px">${esc(t("belt.window", { a: gm(w.enter), b: gm(w.leave), s: w.window_s.toFixed(1) }))}</span></span><b class="plan-warm">${esc(t("belt.at", { n: gm(w.mid) }))}</b></div>`).join("") : `<p class="dim">${esc(t(r.loaded ? "belt.no_way" : "belt.no_map"))}</p>`);
   $("belt-others").innerHTML = r.others.map((o) => `<div style="border-top:1px solid var(--line);padding:7px 0"><b>${esc(o.name)}</b> <span class="dim">${esc(o.system)}. ${esc(t(BELT_HOW[o.name] || "belt.no_map"))}</span></div>`).join("");
-  $("belt-call").checked = r.calling;
+  $("belt-call").checked = r.calling; $("belt-every").checked = r.every;
 }
 async function beltLoad() { try { beltDraw(await api("/api/belts")); } catch (e) {} }
+$("belt-every").onchange = async () => { beltDraw(await api("/api/belts", { every: $("belt-every").checked })); };
 $("belt-call").onchange = async () => { beltDraw(await api("/api/belts", { call: $("belt-call").checked })); };
 document.querySelector('nav button[data-tab="refinery"]').addEventListener("click", beltLoad);
 

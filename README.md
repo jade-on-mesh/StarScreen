@@ -96,6 +96,7 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 ## Coming next (not in a release yet)
 
 - **Fixed: song requests with the words around them.** Asking Nova "to hear The Cantina Band" searched the station for "to hear the cantina band". She now takes the song or artist out of however you ask, and tries it without "the", by title and by artist before saying it isn't there.
+- **Nova can drop you into the asteroid belt herself.** On a jump that crosses the Aaron Halo she asks *Want me to drop us out there?* Say yes and she leaves quantum in the belt; say no, or nothing, and she tells you: *Drop out now!* It learns from each drop how early your drive has to be told. *Drop us out at the Aaron Halo* asks for it ahead.
 - **Money** (the app's new tab). Every change of your aUEC and what it was for: contracts, cargo, shops, fines and more, with sums for the day, week and month and a spreadsheet to save. What the game doesn't explain, you can name yourself. *How much money did I make today? Where did my money go?*
 
 ## New in 2.0.13

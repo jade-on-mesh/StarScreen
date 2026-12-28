@@ -292,6 +292,9 @@ impl Companion {
         std::thread::spawn(move || worker(c, dir, req_rx, out_tx, s));
         if cfg.warnings {
             let _ = tx.send(Req::Prepare(crate::missile::ready(&data_dir)));
+            for l in crate::belts::LINES {
+                let _ = tx.send(Req::Prepare(l.to_owned()));
+            }
         }
         set_state(1);
         tracing::info!("voice companion ready ({})", match &cfg.brain {
@@ -496,8 +499,9 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
                         std::thread::sleep(Duration::from_millis(150));
                         let r = converse(&cfg, &data_dir, false, Duration::ZERO, ANSWER, &mut mem, &out, &stop);
                         // Nothing said, or nothing she could make out: it isn't done.
-                        if SURE.lock().expect("sure").take(Instant::now()).is_some() {
-                            let line = "I didn't hear a yes, so I'm leaving it.";
+                        let held = SURE.lock().expect("sure").take(Instant::now());
+                        if let Some((_, cmd)) = held {
+                            let line = if cmd == crate::voice::Cmd::BeltDrop { crate::sure::declined(Some(&cmd)) } else { "I didn't hear a yes, so I'm leaving it." };
                             log_line("ai", line);
                             let _ = cached(&cfg, &data_dir, line, &stop);
                         }
@@ -913,7 +917,7 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, back: Duration,
                 let _ = out.send(Out::Sure(phrase, cmd));
                 Some(done)
             }
-            (Some(false), _) => Some("Standing down."),
+            (Some(false), held) => Some(crate::sure::declined(held.as_ref().map(|h| &h.1))),
             // Something else altogether: she answers that instead.
             _ => None,
         };

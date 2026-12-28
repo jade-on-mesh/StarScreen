@@ -1043,7 +1043,7 @@
   "belt.title": "Asteroid belts",
   "belt.note": "The Aaron Halo isn't in the star map: you jump to something on its far side and drop out as you cross it. These jumps cross its densest band. The number is the distance the game shows as left to go.",
   "belt.call": "Call my next jump",
-  "belt.call_note": "Out loud: ten seconds before the belt, and when to drop out. Navigation shows it too. It's in the belt for only a second or two, so have your finger on the key; the bands right behind it have rocks as well.",
+  "belt.call_note": "On the way your companion asks whether to drop out for you. Say yes and she leaves quantum in the belt by herself; otherwise she calls it: ten seconds before, and when to drop out. It's in the belt for only a second or two; the bands right behind it have rocks as well.",
   "belt.others": "Other belts",
   "belt.credit_html": "The Halo's bands are from Cornerstone's survey (<a href=\"https://cstone.space\" target=\"_blank\" rel=\"noopener\">cstone.space</a>).",
   "belt.in": "You're in the Aaron Halo, band {n}.",
@@ -1086,5 +1086,7 @@
   "mo.k_other": "Something else",
   "mo.what": "What it was",
   "mo.more": "{n} older ones are in the spreadsheet.",
-  "mo.none": "Nothing yet. It fills in by itself while you play."
+  "mo.none": "Nothing yet. It fills in by itself while you play.",
+  "belt.every": "Ask on every jump that crosses it",
+  "belt.every_note": "Off, she only asks when you've asked for the belt."
 }
