@@ -225,6 +225,7 @@ main:has(#loadout:not(.hide)){overflow:visible}
 .rm-it{display:flex;gap:8px;align-items:center;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:var(--text);font:inherit;font-size:13px;padding:6px 4px;cursor:pointer}
 .rm-it:hover,.rm-it.on{background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .rm-it svg{flex:none}
+#man{display:block;width:100%;height:calc(100vh - 130px);min-height:420px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
 .lo-bar{height:8px;border-radius:4px;background:var(--line);margin:4px 0 6px;overflow:hidden}
 .lo-bar i{display:block;height:8px;border-radius:4px;background:var(--accent);width:0}
 .lo-bar i.over{background:var(--warn)}
@@ -258,6 +259,7 @@ main:has(#loadout:not(.hide)){overflow:visible}
   <button data-tab="flash" data-i18n="nav.flash">Flash a panel</button>
   <button data-tab="options" data-i18n="nav.options">Options</button>
   <button data-tab="updates" data-i18n="nav.updates">Updates</button>
+  <button data-tab="manual" data-i18n="nav.manual">Manual</button>
   <button data-tab="log" data-i18n="nav.log">Log</button>
   <div class="foot"><img src="{{MBTC}}" alt="Made by the Community" data-i18n-alt="nav.made_by" width="64" height="64" style="display:block;margin:0 0 8px"><b>StarScreen {{VERSION}}</b><br>An unofficial Star Citizen fan project, not affiliated with the Cloud Imperium group of companies. <button class="linkish" data-tab="about" data-i18n="nav.notices">Notices</button></div>
 </nav>
@@ -1137,6 +1139,12 @@ main:has(#loadout:not(.hide)){overflow:visible}
     <div class="card"><h2>StarScreen</h2><p class="dim">MIT licence. Source: <a href="https://github.com/jade-on-mesh/StarScreen" target="_blank" rel="noopener">github.com/jade-on-mesh/StarScreen</a>. Fonts under the SIL Open Font License; LVGL (MIT), LovyanGFX (FreeBSD), espflash (MIT/Apache-2.0). Trade data from UEX (including the companion's market answers); where to buy items from Cornerstone's Universal Item Finder by Meepowski (finder.cstone.space, with his permission); ship models from FleetYards.net; weapon names and Creative Commons pictures of places from the Star Citizen Wiki. Places, bodies and screenshots from <a href="https://starmap.space" target="_blank" rel="noopener">StarMap</a> (by Graupunkt and its contributors); with thanks to Project Jericho and SC Org Navigator for working out the game's coordinates. Location and directions from VerseGuide through VerseMFD (optional), and planet maps you export with <a href="https://gitlab.com/LordSkippy/PlanetFab" target="_blank" rel="noopener">PlanetFab</a>, all by LordSkippy. Game.log patterns after SC Bridge Companion (MIT) and QuantumWake's log notes (Apache-2.0); the Data.p4k and game-database readers are ports of sc-cockpit-relay's (MIT); CIG's server status from status.robertsspaceindustries.com. The voice companion uses ElevenLabs with your own key, and lore from RSI's Galactapedia (through the Star Citizen Wiki API) and the Star Citizen Wiki (CC BY-SA). Non-commercial: nothing in StarScreen is sold.</p></div>
   </section>
 
+  <section id="manual" class="hide">
+    <h1 data-i18n="nav.manual">Manual</h1>
+    <p class="lead" data-i18n="man.lead">What you can touch and what you can say, page by page. Type in the search box to find one thing.</p>
+    <iframe id="man" title="Manual" data-i18n-title="nav.manual"></iframe>
+  </section>
+
   <section id="log" class="hide">
     <h1 data-i18n="nav.log">Log</h1>
     <p class="lead" data-i18n="log.lead">What the bridge has been doing. Also saved to bridge.log in the data folder.</p>
@@ -1253,6 +1261,7 @@ function show(tab) {
   if (tab === "themes") loadThemes();
   if (tab === "mypage") loadMyPage();
   if (tab === "mytheme") loadMyTheme();
+  if (tab === "manual" && !$("man").getAttribute("src")) $("man").src = "/manual";
 }
 document.querySelectorAll("nav button[data-tab]").forEach((b) => b.onclick = () => show(b.dataset.tab));
 

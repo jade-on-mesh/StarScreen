@@ -231,7 +231,10 @@ pub fn ask(said: &str) -> Option<Want> {
     // "Set power to weapons", "what's my quantum fuel", "raise shields" are other things entirely.
     let state = ["fuel", "status", "level", "percent", "down", "up", "power to", "set", "raise", "lower", "charge", "holding", "health", "left", "calibrate", "spool"].iter().any(|w| has(&t, w));
     let just_list = !upgrade && !better && what && mine && fit && !state && (loadout || (!kinds.is_empty() && kinds != ["PowerPlant"]));
-    let asks = upgrade || just_list || (better && (loadout || !kinds.is_empty()) && !state && (mine || what || has(&t, "should") || has(&t, "suggest") || has(&t, "recommend")));
+    // "How can I make my ship stealthier?", "what quantum drive should I get?"
+    let quieter = has(&t, "ship") && ["stealthier", "stealthy", "quieter"].iter().any(|w| has(&t, w)) && ["make", "how", "get"].iter().any(|w| has(&t, w));
+    let which = what && !kinds.is_empty() && has(&t, "should") && ["get", "buy", "fit", "use", "install"].iter().any(|w| has(&t, w)) && !state;
+    let asks = upgrade || quieter || which || just_list || (better && (loadout || !kinds.is_empty()) && !state && (mine || what || has(&t, "should") || has(&t, "suggest") || has(&t, "recommend")));
     if !asks {
         return None;
     }

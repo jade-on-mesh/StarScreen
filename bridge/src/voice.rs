@@ -663,7 +663,8 @@ pub fn fold(text: &str, wake: &str) -> String {
 /// "gear down below <height> meters" with the height in digits ("below 400 m") too.
 pub fn command_by_text(text: &str, wake: &str) -> Option<(&'static str, Cmd)> {
     let t = fold(text, wake);
-    if let Some(hit) = phrases().into_iter().find(|(p, _)| *p == t) {
+    // ("Let's talk" and "let's mine" lose their "let's" when they're folded.)
+    if let Some(hit) = phrases().into_iter().find(|(p, _)| *p == t || p.strip_prefix("let's ") == Some(t.as_str())) {
         return Some(hit);
     }
     // A station, however its name was written down: "play H.C.N. one", "tune in to 319.7".

@@ -48,6 +48,8 @@ jobs:
       - name: Test
         working-directory: bridge
         run: cargo test --release
+      - name: The manual matches its sources
+        run: python3 tools/build_manual.py --check
       - name: Build the command-line bridge and the app
         working-directory: bridge
         run: |

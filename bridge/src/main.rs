@@ -116,6 +116,7 @@ mod holo;
 mod hololines;
 mod objectives;
 mod takeoff;
+mod manual;
 mod mining;
 mod missile;
 mod mining_table;

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StarScreen manual</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #F4F7FC; --card: #FFFFFF; --text: #0A1630; --dim: #4A5C7A; --line: #D5DEEC; --accent: #3B5378; --say: #E3EAF6; --mark: #FFE08A; --mark-text: #0A1630;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0D1322; --card: #141C30; --text: #E8EFFC; --dim: #9FB0CC; --line: #26324C; --accent: #9FB4D6; --say: #22304D; --mark: #F2C14E; }
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 76px; }
+body { margin: 0; font: 16px/1.55 "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); }
+header { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line); padding: 12px 20px; display: flex; gap: 12px; align-items: center; }
+#q { flex: 1; max-width: 560px; min-width: 0; font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--dim); border-radius: 8px; padding: 9px 12px; }
+#q:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#n { color: var(--dim); font-size: 14px; white-space: nowrap; }
+.wrap { display: grid; grid-template-columns: 220px minmax(0, 820px); gap: 36px; padding: 0 20px 80px; max-width: 1120px; }
+#toc { position: sticky; top: 66px; align-self: start; max-height: calc(100vh - 66px); overflow-y: auto; padding: 18px 0; font-size: 14px; }
+#toc summary { cursor: pointer; font-weight: 600; padding: 4px 8px; }
+#toc a { display: block; color: var(--text); text-decoration: none; padding: 5px 8px; border-radius: 6px; }
+#toc a:hover { background: var(--say); }
+h1 { font-size: 28px; line-height: 1.2; margin: 26px 0 10px; }
+h2 { font-size: 22px; line-height: 1.25; margin: 0 0 12px; }
+h3 { font-size: 17px; margin: 28px 0 8px; }
+section { padding-top: 30px; margin-top: 34px; border-top: 1px solid var(--line); }
+p, ul, ol { margin: 0 0 14px; max-width: 68ch; }
+li { margin-bottom: 5px; }
+code { font: 14px Consolas, monospace; background: var(--say); padding: 1px 5px; border-radius: 4px; }
+figure { margin: 6px 0 16px; }
+img { display: block; width: 100%; max-width: 640px; height: auto; border-radius: 8px; }
+.tall img { max-width: 260px; }
+table { border-collapse: collapse; width: 100%; margin: 0 0 20px; background: var(--card); border: 1px solid var(--line); }
+th { text-align: left; font-size: 13px; color: var(--dim); font-weight: 600; }
+th, td { padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+td:first-child, th:first-child { width: 42%; }
+q.say { quotes: none; display: inline-block; background: var(--say); color: var(--text); border-radius: 6px; padding: 2px 8px; margin: 1px 2px 3px 0; }
+mark { background: var(--mark); color: var(--mark-text); border-radius: 3px; }
+.hide { display: none !important; }
+#none { padding: 40px 0; color: var(--dim); }
+@media (max-width: 860px) {
+  .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 14px 60px; }
+  #toc { position: static; max-height: none; padding: 10px 0 0; }
+  header { padding: 10px 14px; }
+  td:first-child, th:first-child { width: 45%; }
+  th, td { padding: 8px; }
+}
+@media print { header, #toc { display: none; } .wrap { display: block; } }
+</style>
+</head>
+<body>
+<header><input id="q" type="search" placeholder="Search: gear, refuel, song…" aria-label="Search the manual" autocomplete="off"><span id="n" role="status"></span></header>
+<div class="wrap">
+<details id="toc" open><summary>Contents</summary>{{TOC}}</details>
+<main id="m">
+{{BODY}}
+<p id="none" class="hide">Nothing in the manual has all those words. Try one word, or a shorter one.</p>
+</main>
+</div>
+<script>
+const m = document.getElementById("m"), q = document.getElementById("q"), n = document.getElementById("n"), none = document.getElementById("none"), toc = document.getElementById("toc");
+if (innerWidth <= 860) toc.open = false;
+const rows = [...m.querySelectorAll("tbody tr, li, p:not(#none)")].map((el) => ({ el, html: el.innerHTML, text: el.textContent.toLowerCase(), sec: el.closest("section") }));
+const extra = [...m.querySelectorAll("h1, h3, figure, thead")], secs = [...m.querySelectorAll("section")], tables = [...m.querySelectorAll("table, ul, ol")];
+function paint(el, words) {
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), hits = [];
+  while (w.nextNode()) hits.push(w.currentNode);
+  const re = new RegExp("(" + words.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "ig");
+  for (const t of hits) {
+    if (t.data.search(re) < 0) continue;
+    const f = document.createDocumentFragment();
+    t.data.split(re).forEach((p, i) => { if (i % 2) { const k = document.createElement("mark"); k.textContent = p; f.append(k); } else f.append(p); });
+    t.replaceWith(f);
+  }
+}
+function find() {
+  const words = q.value.toLowerCase().split(/\s+/).filter(Boolean), on = words.length > 0;
+  let hits = 0;
+  for (const r of rows) {
+    if (r.done) { r.el.innerHTML = r.html; r.done = false; }
+    const hit = !on || (r.sec && words.every((w) => r.text.includes(w)));
+    r.el.classList.toggle("hide", !hit);
+    if (on && hit) { paint(r.el, words); r.done = true; hits++; }
+  }
+  for (const e of extra) e.classList.toggle("hide", on);
+  for (const e of [...tables, ...secs]) e.classList.toggle("hide", on && ![...e.querySelectorAll("tbody tr, li, p")].some((x) => !x.classList.contains("hide")));
+  none.classList.toggle("hide", !on || hits > 0);
+  n.textContent = on ? (hits === 1 ? "1 match" : hits + " matches") : "";
+}
+q.addEventListener("input", () => { find(); if (q.value) scrollTo(0, 0); });
+toc.addEventListener("click", (e) => { if (e.target.tagName === "A") { if (q.value) { q.value = ""; find(); } if (innerWidth <= 860) toc.open = false; } });
+</script>
+</body>
+</html>

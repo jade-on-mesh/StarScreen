@@ -95,6 +95,9 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 
 ## Coming next (not in a release yet)
 
+- **A manual**: everything you can do by touch and by voice, page by page, with pictures. It's in the app
+  under **Manual**, with a search box, and [here](docs/MANUAL.md). Every phrase the voice commands know is
+  listed in it too.
 - **The Base's logo is sharper**, from the high-resolution original.
 
 ## New in 2.0.16
@@ -651,6 +654,8 @@ those. It never contacts FleetYards while you play, so which ship you fly stays 
 The 2.8" and 4.0" CYDs have no PSRAM for the glow, so they keep the solid, outlined model.
 
 ## Pages (MFD)
+
+Every button and what to say: [the manual](docs/MANUAL.md).
 
 | Page | Shows | Buttons |
 |---|---|---|

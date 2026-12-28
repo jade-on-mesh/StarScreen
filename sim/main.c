@@ -984,14 +984,14 @@ int main(int argc, char **argv) {
                 static lv_indev_t *tp;
                 if (!tp) { tp = lv_indev_create(); lv_indev_set_type(tp, LV_INDEV_TYPE_POINTER); lv_indev_set_read_cb(tp, ptr_read); }
                 static const char *up[] = {"0x0200=f:11"};   // keeps the link up
-                if (taps > 1) apply_sets(up, 1, 0);
+                apply_sets(up, 1, 0);
                 s_now += 2100; vmfd_core_tick(); lv_timer_handler();
                 for (int tn = 0; tn < taps; tn++) {
                 s_ptr_x = tap_x; s_ptr_y = tap_y; s_ptr_down = 1;
                 for (int k = 0; k < 3; k++) { s_now += 20; lv_indev_read(tp); lv_timer_handler(); }
                 s_ptr_down = 0;
                 for (int k = 0; k < 3; k++) { s_now += 20; lv_indev_read(tp); lv_timer_handler(); }
-                for (int q = 0; q < (tn + 1 < taps || taps == 1 ? 1 : 10); q++) { if (taps > 1) apply_sets(up, 1, 0); settle(4); }
+                for (int q = 0; q < (tn + 1 < taps || taps == 1 ? 1 : 10); q++) { apply_sets(up, 1, 0); settle(4); }
                 }
                 for (int tn = 0; tn < nthen; tn++) {
                     for (int k = 0; k < 16; k++) { apply_sets(up, 1, 0); s_now += 50; vmfd_core_tick(); lv_timer_handler(); }

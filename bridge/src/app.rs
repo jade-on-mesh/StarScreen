@@ -689,7 +689,7 @@ fn read_req(stream: &TcpStream) -> Result<Req> {
 fn respond(mut stream: &TcpStream, status: &str, ctype: &str, body: &[u8]) -> Result<()> {
     write!(
         stream,
-        "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: SAMEORIGIN\r\nConnection: close\r\n\r\n",
         body.len()
     )?;
     stream.write_all(body)?;
@@ -728,6 +728,16 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
         let code = req.path.trim_start_matches("/theme/").trim_end_matches(".jpg");
         return match crate::themes::picture(code) {
             Some(p) => respond(&stream, "200 OK", "image/jpeg", p),
+            None => respond(&stream, "404 Not Found", "text/plain", b""),
+        };
+    }
+    // The manual, and its pictures.
+    if req.method == "GET" && req.path == "/manual" {
+        return respond(&stream, "200 OK", "text/html; charset=utf-8", crate::manual::PAGE.as_bytes());
+    }
+    if let Some(p) = req.path.strip_prefix("/manual/").filter(|_| req.method == "GET") {
+        return match crate::manual::picture(p) {
+            Some(b) => respond(&stream, "200 OK", "image/webp", b),
             None => respond(&stream, "404 Not Found", "text/plain", b""),
         };
     }

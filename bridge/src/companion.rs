@@ -1715,7 +1715,7 @@ fn doing_prompt() -> String {
 
 /// "Play world on fire", "queue up some sub focus" (folded): the song or artist. Not what "play"
 /// means elsewhere, nor "request" for landing.
-fn play_ask(t: &str) -> Option<String> {
+pub fn play_ask(t: &str) -> Option<String> {
     let (lead, what) = ["play me ", "play us ", "play ", "queue up ", "queue ", "request "].iter().find_map(|l| t.strip_prefix(l).map(|r| (*l, r)))?;
     let words: Vec<&str> = what.split_whitespace().collect();
     let first = *words.first()?;

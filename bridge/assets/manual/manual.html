@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StarScreen manual</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #F4F7FC; --card: #FFFFFF; --text: #0A1630; --dim: #4A5C7A; --line: #D5DEEC; --accent: #3B5378; --say: #E3EAF6; --mark: #FFE08A; --mark-text: #0A1630;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0D1322; --card: #141C30; --text: #E8EFFC; --dim: #9FB0CC; --line: #26324C; --accent: #9FB4D6; --say: #22304D; --mark: #F2C14E; }
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 76px; }
+body { margin: 0; font: 16px/1.55 "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); }
+header { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line); padding: 12px 20px; display: flex; gap: 12px; align-items: center; }
+#q { flex: 1; max-width: 560px; min-width: 0; font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--dim); border-radius: 8px; padding: 9px 12px; }
+#q:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#n { color: var(--dim); font-size: 14px; white-space: nowrap; }
+.wrap { display: grid; grid-template-columns: 220px minmax(0, 820px); gap: 36px; padding: 0 20px 80px; max-width: 1120px; }
+#toc { position: sticky; top: 66px; align-self: start; max-height: calc(100vh - 66px); overflow-y: auto; padding: 18px 0; font-size: 14px; }
+#toc summary { cursor: pointer; font-weight: 600; padding: 4px 8px; }
+#toc a { display: block; color: var(--text); text-decoration: none; padding: 5px 8px; border-radius: 6px; }
+#toc a:hover { background: var(--say); }
+h1 { font-size: 28px; line-height: 1.2; margin: 26px 0 10px; }
+h2 { font-size: 22px; line-height: 1.25; margin: 0 0 12px; }
+h3 { font-size: 17px; margin: 28px 0 8px; }
+section { padding-top: 30px; margin-top: 34px; border-top: 1px solid var(--line); }
+p, ul, ol { margin: 0 0 14px; max-width: 68ch; }
+li { margin-bottom: 5px; }
+code { font: 14px Consolas, monospace; background: var(--say); padding: 1px 5px; border-radius: 4px; }
+figure { margin: 6px 0 16px; }
+img { display: block; width: 100%; max-width: 640px; height: auto; border-radius: 8px; }
+.tall img { max-width: 260px; }
+table { border-collapse: collapse; width: 100%; margin: 0 0 20px; background: var(--card); border: 1px solid var(--line); }
+th { text-align: left; font-size: 13px; color: var(--dim); font-weight: 600; }
+th, td { padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+td:first-child, th:first-child { width: 42%; }
+q.say { quotes: none; display: inline-block; background: var(--say); color: var(--text); border-radius: 6px; padding: 2px 8px; margin: 1px 2px 3px 0; }
+mark { background: var(--mark); color: var(--mark-text); border-radius: 3px; }
+.hide { display: none !important; }
+#none { padding: 40px 0; color: var(--dim); }
+@media (max-width: 860px) {
+  .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 14px 60px; }
+  #toc { position: static; max-height: none; padding: 10px 0 0; }
+  header { padding: 10px 14px; }
+  td:first-child, th:first-child { width: 45%; }
+  th, td { padding: 8px; }
+}
+@media print { header, #toc { display: none; } .wrap { display: block; } }
+</style>
+</head>
+<body>
+<header><input id="q" type="search" placeholder="Search: gear, refuel, song…" aria-label="Search the manual" autocomplete="off"><span id="n" role="status"></span></header>
+<div class="wrap">
+<details id="toc" open><summary>Contents</summary><a href="#the-ten-things-to-learn-first">The ten things to learn first</a><a href="#finding-your-way-around-a-panel">Finding your way around a panel</a><a href="#talking-to-it">Talking to it</a><a href="#flight">Flight</a><a href="#your-ship">Your ship</a><a href="#power">Power</a><a href="#quantum-travel">Quantum travel</a><a href="#navigation">Navigation</a><a href="#star-map-and-location-maps">Star map and location maps</a><a href="#weapons-and-combat">Weapons and combat</a><a href="#flight-settings">Flight settings</a><a href="#mining-salvage-and-scanning">Mining, salvage and scanning</a><a href="#trade-and-your-hold">Trade and your hold</a><a href="#contracts">Contracts</a><a href="#your-body-and-suit">Your body and suit</a><a href="#loot-and-your-things">Loot and your things</a><a href="#alerts">Alerts</a><a href="#timers-and-events">Timers and events</a><a href="#radio">Radio</a><a href="#your-wing">Your wing</a><a href="#messages">Messages</a><a href="#flight-recorder">Flight recorder</a><a href="#how-your-game-is-running">How your game is running</a><a href="#panel-settings">Panel settings</a><a href="#side-panel-button-box-and-round-gauge">Side panel, button box and round gauge</a><a href="#things-to-ask-your-companion">Things to ask your companion</a><a href="#orders-that-keep-running">Orders that keep running</a><a href="#what-s-in-the-app">What&#x27;s in the app</a><a href="#if-something-doesn-t-work">If something doesn&#x27;t work</a><a href="#every-way-to-say-it">Every way to say it</a></details>
+<main id="m">
+<h1>StarScreen manual</h1>
+<p>Everything you can do on a panel by touching it, and everything you can do by talking.</p>
+<p>Looking for one thing? In the app, open <b>Manual</b> and type it in the search box: <em>gear</em>, <em>refuel</em>, <em>song</em>.</p>
+<p><b>How to read the tables.</b> <em>Words like this</em> are things to say. Each one is a whole command, and where several are listed they all do the same job, so use whichever comes naturally. <b>Words like this</b> are buttons and places to touch.</p>
+<section id="the-ten-things-to-learn-first">
+<h2>The ten things to learn first</h2>
+<ol>
+<li>Touch <b>«</b> or <b>»</b> at the bottom of a panel to change page. Touch the page's name between them to see every page at once.</li>
+<li>Say <em>computer</em> and then a command: "Computer, gear down."</li>
+<li>"Computer, show map" puts a page on the panel you touched last. Any page works.</li>
+<li>The red and black striped line along the top means something needs you. Touch it to see what, and what to do about it.</li>
+<li>Touch <b>Locate</b> on the Navigation page so StarScreen knows where you are, then <b>Destination</b> to pick where to go.</li>
+<li>"Computer, status report" reads out your hull, shields, fuel and place.</li>
+<li>"Computer, play the radio" starts The People's Radio.</li>
+<li>Hold your talk key, or say "Computer, let's talk", to ask your companion anything.</li>
+<li>"Computer, stop listening" when you're talking to friends, and "Computer, start listening" when you're back.</li>
+<li>Text that ends in "…" has more to it: touch it to read the rest.</li>
+</ol>
+</section><section id="finding-your-way-around-a-panel">
+<h2>Finding your way around a panel</h2>
+<figure><img src="manual/around.webp" alt="A panel in combat, numbered" width="840" height="500" loading="lazy"></figure>
+<table class="t"><thead><tr><th>Touch</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>1. The striped line</b></td><td>Only there when something needs your attention. Opens Alerts.</td></tr>
+<tr><td><b>2. The top strip</b></td><td>Nothing to touch: your heading and speed. It says REPLAY while you play back a flight.</td></tr>
+<tr><td><b>3. The page</b></td><td>What you can touch here depends on the page: see its own part below.</td></tr>
+<tr><td><b>4. The buttons</b></td><td>The page's own controls. A button filled in white is on.</td></tr>
+<tr><td><b>5. « and »</b></td><td>The page before, the page after.</td></tr>
+<tr><td><b>6. The page's name</b></td><td>Opens the page menu. Touch it again to close the menu.</td></tr>
+<tr><td><b>7. The lamps</b> (PWR, WPN, THR…)</td><td>Warning lights only, nothing to press. Amber is a warning, red is serious.</td></tr>
+<tr><td><b>8. The switches</b> (VTOL, GEAR, GSAF, CPLD, ESP, LOCK, LIGHT, MODE)</td><td>Real switches: touch one to flip it. The bar beside it lights when it's on.</td></tr>
+</tbody></table>
+<figure><img src="manual/menu.webp" alt="The page menu" width="800" height="480" loading="lazy"></figure>
+<p>These work on every page:</p>
+<table class="t"><thead><tr><th>Touch</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>Text ending in "…"</b></td><td>Shows the whole text. Touch again to close it, or wait ten seconds.</td></tr>
+<tr><td><b>A card that pops up</b> (an item, a debrief, a summary)</td><td>Touch it to close it.</td></tr>
+<tr><td><b>The startup screen</b></td><td>Touch it to skip it.</td></tr>
+<tr><td><b>A refinery question</b> ("Started a refinery job?")</td><td>Pick how long it takes and it goes on your timers, or <b>No</b>.</td></tr>
+<tr><td><b>Hold any reading</b></td><td>Reads it aloud, if you've turned on <em>Read panels aloud</em> (Options › Accessibility).</td></tr>
+</tbody></table>
+<p>A page you pick yourself stays put until what you're doing changes completely, like getting out of your ship. On foot, the ship's pages step aside and you get the ones that make sense there.</p>
+</section><section id="talking-to-it">
+<h2>Talking to it</h2>
+<p>There are two ways to talk, and you can use both.</p>
+<p><b>Commands</b> start with the wake word, <em>computer</em>. They're quick, they work without any account, and nothing you say leaves your PC. Turn on <b>Options › Voice and companion › Voice commands</b>.</p>
+<p><b>Your companion</b> is someone to talk to: questions, lore, prices, songs. Set one up under <b>Options › Voice and companion</b>. Hold your talk key while you speak, or say <em>let's talk</em>. The companion understands every command in this manual too, and you don't have to word it exactly.</p>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">stop listening</q> <q class="say">voice control off</q></td><td>Every command is ignored until you turn it back on.</td></tr>
+<tr><td><q class="say">start listening</q> <q class="say">voice control on</q></td><td>Listening again.</td></tr>
+<tr><td><q class="say">let's talk</q> <q class="say">I have a question</q></td><td>Your companion listens for your question.</td></tr>
+<tr><td><q class="say">status report</q></td><td>Hull, shields, fuel and where you are, spoken.</td></tr>
+</tbody></table>
+<p>Good to know:</p>
+<ul>
+<li>Politeness is fine: "Computer, could you put the lights on please" works.</li>
+<li>If the ship is already the way you asked for, nothing happens. "Gear down" never raises it.</li>
+<li><b>"Are you sure?"</b> Ejecting, self destruct and dumping volatile cargo ask first. Answer <em>yes</em>, <em>confirm</em>, <em>affirmative</em> or <em>do it</em>. To back out: <em>no</em>, <em>negative</em>, <em>cancel</em> or <em>belay that</em>.</li>
+<li>If it keeps mishearing one command, use <b>Teach</b> beside it in Options: say it three times and it learns how you say it. (With the Vosk speech engine.)</li>
+<li>Any action in the game's own key settings can be said by the name the game shows for it, even if it isn't in this manual.</li>
+</ul>
+<p>With the companion:</p>
+<ul>
+<li>After an answer, the companion keeps listening for up to ten seconds, so you can just carry on.</li>
+<li>Cut a long answer short by talking over it, or with <em>stop</em>, <em>enough</em> or <em>quiet</em>.</li>
+<li>You can ask for several things at once: "Drop the gear, turn on the lights and call the tower."</li>
+</ul>
+</section><section id="flight">
+<h2>Flight</h2>
+<figure><img src="manual/flight.webp" alt="The Flight page" width="800" height="480" loading="lazy"></figure>
+<p>Speed, height, heading, G force and both fuels. The chips under the dials show your state: mode, gear, coupled, landed, cruise.</p>
+<table class="t"><thead><tr><th>Touch</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>Gear</b></td><td>Landing gear up or down.</td></tr>
+<tr><td><b>Lights</b></td><td>The ship's lights.</td></tr>
+<tr><td><b>NAV/SCM</b></td><td>Switches between travelling and fighting mode.</td></tr>
+<tr><td><b>Decouple</b></td><td>Coupled or decoupled flight.</td></tr>
+<tr><td><b>VTOL</b>, <b>Transform</b></td><td>Only there if your ship has them.</td></tr>
+<tr><td><b>G reset</b></td><td>Clears the highest G you've pulled.</td></tr>
+<tr><td><b>ATC</b></td><td>Asks for landing or takeoff.</td></tr>
+</tbody></table>
+<p>In a ground vehicle the buttons are <b>Lights</b> and <b>Star map</b>.</p>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">show flight</q></td><td>Opens the page.</td></tr>
+<tr><td><q class="say">take off</q> <q class="say">lift off</q> <q class="say">launch</q></td><td>Lifts the ship about 30 meters and raises the gear.</td></tr>
+<tr><td><q class="say">gear down</q> <q class="say">lower the landing gear</q> <q class="say">drop the gear</q></td><td>Gear down.</td></tr>
+<tr><td><q class="say">gear up</q> <q class="say">retract the landing gear</q> <q class="say">stow the gear</q></td><td>Gear up.</td></tr>
+<tr><td><q class="say">lower the landing gear below 400 meters</q></td><td>Waits, and lowers it as you come down through that height. Any height from 10 to 5,000 meters.</td></tr>
+<tr><td><q class="say">lights on</q> <q class="say">headlights off</q></td><td>The ship's lights.</td></tr>
+<tr><td><q class="say">nav mode</q> <q class="say">switch to nav</q></td><td>Travelling mode.</td></tr>
+<tr><td><q class="say">combat mode</q> <q class="say">switch to combat</q></td><td>Fighting mode (SCM).</td></tr>
+<tr><td><q class="say">decouple</q> <q class="say">couple</q></td><td>Decoupled, or coupled again.</td></tr>
+<tr><td><q class="say">VTOL on</q> <q class="say">hover mode</q> <q class="say">VTOL off</q></td><td>Vertical thrusters.</td></tr>
+<tr><td><q class="say">cruise control on</q> <q class="say">cruise control off</q></td><td>Holds your speed.</td></tr>
+<tr><td><q class="say">speed limiter on</q> <q class="say">raise the speed limit</q> <q class="say">lower the speed limit</q></td><td>The speed limiter.</td></tr>
+<tr><td><q class="say">request landing</q> <q class="say">call the tower</q> <q class="say">contact ATC</q></td><td>Asks for a pad, a hangar or takeoff.</td></tr>
+<tr><td><q class="say">get up</q> <q class="say">exit seat</q> <q class="say">leave the seat</q></td><td>Gets you out of the seat.</td></tr>
+</tbody></table>
+</section><section id="your-ship">
+<h2>Your ship</h2>
+<figure><img src="manual/ship.webp" alt="The Self Status page" width="800" height="480" loading="lazy"></figure>
+<p>Your own ship as a hologram, with its shields around it. A side flashes when it's hit, and a part of the ship turns amber or red when its system is in trouble. The guns are listed underneath.</p>
+<table class="t"><thead><tr><th>Touch</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>Drag the hologram</b></td><td>Turns and tilts it.</td></tr>
+<tr><td><b>+</b>, <b>−</b>, <b>the circular arrow</b></td><td>Zoom in, zoom out, back to normal.</td></tr>
+<tr><td><b>Gimbal</b></td><td>Locks or frees the gun gimbals.</td></tr>
+<tr><td><b>Shields</b>, <b>Weapons</b></td><td>Power for them, on or off.</td></tr>
+<tr><td><b>Stagger</b></td><td>Guns fire one after another, or all together.</td></tr>
+<tr><td><b>Ping</b></td><td>A radar ping. Hold it for a stronger one, up to ten seconds.</td></tr>
+<tr><td><b>Record</b></td><td>This ship's service record: hours, landings, fights.</td></tr>
+<tr><td><b>Emergency</b></td><td>Eject and self destruct, under covers.</td></tr>
+</tbody></table>
+<figure><img src="manual/emergency.webp" alt="Eject and self destruct under their covers" width="800" height="480" loading="lazy"></figure>
+<p>Touch a cover to lift it, then touch again. It still asks "Are you sure?" If you do nothing, the cover shuts after six seconds.</p>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">show ship</q></td><td>Opens the page.</td></tr>
+<tr><td><q class="say">shields up</q> <q class="say">raise shields</q> <q class="say">shields off</q></td><td>Shield power.</td></tr>
+<tr><td><q class="say">weapons hot</q> <q class="say">weapons cold</q></td><td>Gun power.</td></tr>
+<tr><td><q class="say">open doors</q> <q class="say">close the doors</q></td><td>Every door and ramp.</td></tr>
+<tr><td><q class="say">lock the ship</q> <q class="say">unlock the doors</q></td><td>Every lock.</td></tr>
+<tr><td><q class="say">flight ready</q> <q class="say">prep the ship</q></td><td>Starts everything for flight.</td></tr>
+<tr><td><q class="say">power on</q> <q class="say">power off</q></td><td>The whole ship.</td></tr>
+<tr><td><q class="say">night vision</q> <q class="say">night vision off</q></td><td>Light amplification.</td></tr>
+<tr><td><q class="say">deploy the wings</q> <q class="say">retract the wings</q></td><td>Ships that change shape.</td></tr>
+<tr><td><q class="say">eject</q> <q class="say">self destruct</q></td><td>Asks "Are you sure?" first.</td></tr>
+</tbody></table>
+</section><section id="power">
+<h2>Power</h2>
+<figure><img src="manual/power.webp" alt="The Power Management page" width="800" height="480" loading="lazy"></figure>
+<table class="t"><thead><tr><th>Touch</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>+</b> and <b>−</b> on a column</td><td>One segment more or less for weapons, engines or shields.</td></tr>
+<tr><td><b>Hold + or −</b></td><td>All the way up, or all the way down.</td></tr>
+<tr><td><b>A name in the list on the right</b></td><td>Switches that group on or off.</td></tr>
+<tr><td><b>Power</b>, <b>Shields</b>, <b>Thrust</b>, <b>Weapons</b></td><td>The main power switches.</td></tr>
+<tr><td><b>Doors</b>, <b>Locks</b></td><td>Every door, every lock.</td></tr>
+<tr><td><b>Reset split</b></td><td>Shares power out evenly again.</td></tr>
+</tbody></table>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">show power</q></td><td>Opens the page.</td></tr>
+<tr><td><q class="say">more power to shields</q> <q class="say">less power to the engines</q></td><td>One segment.</td></tr>
+<tr><td><q class="say">max power to weapons</q> <q class="say">all power to the shields</q></td><td>All of it.</td></tr>
+<tr><td><q class="say">balance the power</q></td><td>Even again.</td></tr>
+<tr><td><q class="say">engines on</q> <q class="say">kill the engines</q></td><td>The thrusters.</td></tr>
+</tbody></table>
+</section><section id="quantum-travel">
+<h2>Quantum travel</h2>
+<figure><img src="manual/quantum.webp" alt="The Quantum page" width="800" height="480" loading="lazy"></figure>
+<table class="t"><thead><tr><th>Touch</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>QT mode</b></td><td>Gets the quantum drive ready.</td></tr>
+<tr><td><b>Engage</b></td><td>Jumps, once the drive is ready and lined up.</td></tr>
+<tr><td><b>NAV</b>, <b>SCM</b></td><td>The two flight modes.</td></tr>
+</tbody></table>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">show quantum</q></td><td>Opens the page.</td></tr>
+<tr><td><q class="say">quantum mode</q> <q class="say">prepare to jump</q> <q class="say">spool quantum</q></td><td>Gets the drive ready.</td></tr>
+<tr><td><q class="say">engage</q> <q class="say">jump</q> <q class="say">punch it</q> <q class="say">make the jump</q></td><td>Jumps.</td></tr>
+<tr><td><q class="say">abort jump</q> <q class="say">cancel the jump</q></td><td>Stops it.</td></tr>
+<tr><td><q class="say">when do we arrive</q> <q class="say">how far</q></td><td>Time and distance left.</td></tr>
+<tr><td><q class="say">how many jumps</q> <q class="say">how is my fuel</q></td><td>What your fuel is good for.</td></tr>
+</tbody></table>
+<p><b>Asteroid belts.</b> The game won't stop you inside a belt, so you have to drop out at the right moment.</p>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">how do I get to the Aaron Halo</q></td><td>Where to jump from and to, so you pass through it.</td></tr>
+<tr><td><q class="say">tell me when to drop out</q></td><td>Calls it out at the right moment.</td></tr>
+<tr><td><q class="say">drop us out at the Aaron Halo</q></td><td>Does it for you.</td></tr>
+</tbody></table>
+<p>With a companion, you're asked on the way whether it should do that for you. Say yes and it's done; otherwise you're told when.</p>
+</section><section id="navigation">
+<h2>Navigation</h2>
+<figure><img src="manual/navigation.webp" alt="The Navigation page" width="800" height="480" loading="lazy"></figure>
+<p>Where you are, which way to turn, how far it is, and when the sun rises or sets.</p>
+<table class="t"><thead><tr><th>Touch</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>Locate</b></td><td>Finds you. It types <code>/showlocation</code> in the game's chat for you. Do this first.</td></tr>
+<tr><td><b>Destination</b></td><td>Opens the list of places.</td></tr>
+<tr><td><b>Biomes</b>, <b>Places</b></td><td>What's drawn on the globe.</td></tr>
+<tr><td><b>Drag the globe</b></td><td>Turns it. Touch it to put it back or change the view.</td></tr>
+<tr><td><b>QT mode</b>, <b>NAV/SCM</b>, <b>Star map</b>, <b>ATC</b></td><td>The same as elsewhere.</td></tr>
+</tbody></table>
+<figure><img src="manual/destination.webp" alt="Picking a destination" width="800" height="480" loading="lazy"></figure>
+<table class="t"><thead><tr><th>Touch in the list</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>A place</b></td><td>Guides you there.</td></tr>
+<tr><td><b>Swipe, or ‹ and ›</b></td><td>More places.</td></tr>
+<tr><td><b>Near, Mission, Outposts, Caves…</b></td><td>Only that kind. <b>Trade, Refine, Heal</b> and <b>Refuel</b> find the nearest of each. <b>Favs</b> are your favourites.</td></tr>
+<tr><td><b>The magnifying glass</b></td><td>Type part of a name.</td></tr>
+<tr><td><b>Ships</b></td><td>Where you left your ships.</td></tr>
+<tr><td><b>Finds</b></td><td>The spots you logged. On small panels, touch <b>Ships</b> again to get to them.</td></tr>
+<tr><td><b>Fav</b></td><td>Keeps the place you're heading for in your favourites.</td></tr>
+<tr><td><b>Clear</b></td><td>Stops guiding you.</td></tr>
+</tbody></table>
+<figure><img src="manual/search.webp" alt="Typing a place&#x27;s name" width="800" height="480" loading="lazy"></figure>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">show navigation</q></td><td>Opens the page.</td></tr>
+<tr><td><q class="say">locate</q></td><td>Finds you.</td></tr>
+<tr><td><q class="say">where am I</q> <q class="say">what is this place</q></td><td>Says where you are. Your companion tells its story too.</td></tr>
+<tr><td><q class="say">will my ship fit there</q> <q class="say">can I land there</q></td><td>Whether your ship fits the pads at your destination.</td></tr>
+<tr><td><q class="say">where did I park</q> <q class="say">where are my ships</q></td><td>The last place each ship was left.</td></tr>
+<tr><td><q class="say">take me to my ship</q></td><td>Guides you back.</td></tr>
+<tr><td><q class="say">where did I park my Zeus</q></td><td>One ship by name.</td></tr>
+</tbody></table>
+<table class="t-say"><thead><tr><th>Ask your companion</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">where can I refuel</q> <q class="say">where's the nearest refinery</q> <q class="say">where can I get healed</q></td><td>The nearest, and sets a course if you say yes.</td></tr>
+</tbody></table>
+</section><section id="star-map-and-location-maps">
+<h2>Star map and location maps</h2>
+<figure><img src="manual/map.webp" alt="The Star Map page" width="800" height="480" loading="lazy"></figure>
+<table class="t"><thead><tr><th>Touch</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>Drag</b></td><td>Turns and tilts the system.</td></tr>
+<tr><td><b>+</b>, <b>−</b>, <b>the crosshair</b>, <b>the circular arrow</b></td><td>Zoom; zoom on yourself or on the star; back to normal.</td></tr>
+<tr><td><b>My location</b></td><td>Your planet and its moons.</td></tr>
+<tr><td><b>System map</b></td><td>The whole system.</td></tr>
+<tr><td><b>Services</b></td><td>Marks where to refuel, repair, refine and heal.</td></tr>
+<tr><td><b>Location maps</b></td><td>Floor plans: see below.</td></tr>
+<tr><td><b>VerseGuide</b></td><td>A code to scan with your phone.</td></tr>
+<tr><td><b>Quantum</b> (hold), <b>Lights</b>, <b>Gear</b></td><td>The same as elsewhere.</td></tr>
+</tbody></table>
+<figure><img src="manual/plan.webp" alt="A location map" width="800" height="480" loading="lazy"></figure>
+<table class="t"><thead><tr><th>Touch on a location map</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>Places</b></td><td>Pick which map.</td></tr>
+<tr><td><b>Find</b></td><td>Look for a room, or which card opens which door.</td></tr>
+<tr><td><b>Route</b></td><td>The cards you hold and the stops you want, and the way between them.</td></tr>
+<tr><td><b>A room, door or card, then another</b></td><td>The way from one to the other.</td></tr>
+<tr><td><b>▼</b> and <b>▲</b></td><td>One floor down, one floor up.</td></tr>
+<tr><td><b>Drag</b>, <b>+</b>, <b>−</b></td><td>Move and zoom.</td></tr>
+<tr><td><b>Locate</b></td><td>Finds you on it.</td></tr>
+<tr><td><b>Star map</b></td><td>Back to the stars.</td></tr>
+</tbody></table>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">show map</q> <q class="say">show star map</q></td><td>The star map.</td></tr>
+<tr><td><q class="say">show location map</q> <q class="say">show floor plan</q></td><td>The location map.</td></tr>
+<tr><td><q class="say">open the star map</q></td><td>The game's own map.</td></tr>
+</tbody></table>
+</section><section id="weapons-and-combat">
+<h2>Weapons and combat</h2>
+<figure><img src="manual/weapons.webp" alt="The Weapon Config page" width="800" height="480" loading="lazy"></figure>
+<table class="t"><thead><tr><th>Touch on Weapon Config</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>Gimbal</b>, <b>Stagger</b></td><td>Lock the gimbals; fire guns in turn.</td></tr>
+<tr><td><b>Lead/Lag</b>, <b>Fade</b>, <b>Precision</b></td><td>How the aiming marks behave.</td></tr>
+<tr><td><b>Ping</b></td><td>A radar ping. Hold for a stronger one.</td></tr>
+</tbody></table>
+<figure><img src="manual/combat.webp" alt="The Combat page" width="800" height="480" loading="lazy"></figure>
+<p>The Combat page shows your target, which side you're being hit from, and what has happened in the last minute.</p>
+<table class="t"><thead><tr><th>Touch on Combat</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>Cycle target</b></td><td>The next hostile.</td></tr>
+<tr><td><b>Decoy</b>, <b>Noise</b></td><td>Countermeasures.</td></tr>
+<tr><td><b>An attacker's name</b></td><td>Marks them for your crew.</td></tr>
+</tbody></table>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">show combat</q> <q class="say">show weapons</q></td><td>Opens a page.</td></tr>
+<tr><td><q class="say">battle stations</q> <q class="say">red alert</q></td><td>Combat on your main panel, power on the next.</td></tr>
+<tr><td><q class="say">target lock</q> <q class="say">lock on</q> <q class="say">unlock target</q></td><td>The target in front of you.</td></tr>
+<tr><td><q class="say">next hostile</q> <q class="say">nearest enemy</q></td><td>Another target.</td></tr>
+<tr><td><q class="say">guns mode</q> <q class="say">missile mode</q></td><td>What the trigger does.</td></tr>
+<tr><td><q class="say">fire missile</q> <q class="say">fox two</q></td><td>Launches one.</td></tr>
+<tr><td><q class="say">launch decoy</q> <q class="say">flares</q></td><td>Decoys.</td></tr>
+<tr><td><q class="say">launch noise</q> <q class="say">chaff</q></td><td>Noise.</td></tr>
+<tr><td><q class="say">panic</q> <q class="say">dump countermeasures</q> <q class="say">break lock</q></td><td>Everything at once to shake a missile.</td></tr>
+<tr><td><q class="say">lock the gimbals</q> <q class="say">unlock the gimbals</q> <q class="say">staggered fire</q></td><td>How the guns behave.</td></tr>
+<tr><td><q class="say">hail them</q> <q class="say">open a channel</q></td><td>Calls your target.</td></tr>
+<tr><td><q class="say">who's shooting at us</q> <q class="say">threat report</q></td><td>Where the fire is coming from.</td></tr>
+<tr><td><q class="say">any hostiles nearby</q> <q class="say">scan for hostiles</q></td><td>Who's shooting at you, as far as StarScreen can tell.</td></tr>
+<tr><td><q class="say">scan the area</q></td><td>Sends a ping, so what's out there shows on your radar, and says who's hitting you.</td></tr>
+<tr><td><q class="say">ping</q></td><td>Just the ping.</td></tr>
+</tbody></table>
+<p>The game doesn't tell other programs what's on your radar, so StarScreen can only tell you about the ship you've targeted and whoever is hitting you.</p>
+</section><section id="flight-settings">
+<h2>Flight settings</h2>
+<figure><img src="manual/config.webp" alt="The Configuration page" width="800" height="480" loading="lazy"></figure>
+<table class="t"><thead><tr><th>Touch</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>Flight</b>, <b>Gunnery</b>, <b>HUD</b></td><td>Three lists of switches.</td></tr>
+<tr><td><b>A row</b></td><td>Flips it. A few rows only show their state, because the game has no key for them.</td></tr>
+<tr><td><b>G reset</b></td><td>Clears the highest G.</td></tr>
+<tr><td><b>Limit +</b>, <b>Limit −</b></td><td>The speed limiter.</td></tr>
+<tr><td><b>Adv HUD</b></td><td>The game's advanced HUD.</td></tr>
+</tbody></table>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">show flight control</q></td><td>Opens the page.</td></tr>
+<tr><td><q class="say">g safe off</q> <q class="say">toggle ESP</q> <q class="say">proximity assist</q> <q class="say">gravity compensation</q> <q class="say">wind compensation</q></td><td>Each of the flight aids.</td></tr>
+<tr><td><q class="say">advanced HUD</q></td><td>On or off.</td></tr>
+</tbody></table>
+</section><section id="mining-salvage-and-scanning">
+<h2>Mining, salvage and scanning</h2>
+<figure><img src="manual/mining.webp" alt="The Operator Mode page in mining" width="800" height="480" loading="lazy"></figure>
+<p>The buttons along the bottom choose the seat's mode: <b>Flight, Guns, Mining, Salvage, Scan, Quantum</b>. The rest of the page changes with it.</p>
+<table class="t"><thead><tr><th>Touch in mining</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>The number pad</b></td><td>Type the signature your scan shows (RS) and it names the rock. Add its mass and resistance (<b>MASS</b>, <b>RES</b>) and it says whether your laser can crack it.</td></tr>
+<tr><td><b>Laser</b></td><td>Tell it which laser you have.</td></tr>
+<tr><td><b>Laser type</b></td><td>Fracture or extract.</td></tr>
+<tr><td><b>Module 1, 2, 3</b></td><td>Sets off that module.</td></tr>
+<tr><td><b>Jettison volatile</b></td><td>Dumps dangerous cargo. Asks first.</td></tr>
+<tr><td><b>Collected</b></td><td>Takes finished refinery orders off the list.</td></tr>
+</tbody></table>
+<table class="t"><thead><tr><th>Touch in salvage</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>Gimbal mode</b>, <b>Reset gimbal</b></td><td>How the heads move.</td></tr>
+<tr><td><b>All</b>, <b>Left</b>, <b>Right</b></td><td>Which head you steer.</td></tr>
+<tr><td><b>Cycle modifier</b>, <b>Beam +</b>, <b>Beam −</b></td><td>The scraper, and how far apart the beams are.</td></tr>
+</tbody></table>
+<table class="t"><thead><tr><th>Touch in scanning</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>Scan</b></td><td>Scans what you're facing.</td></tr>
+<tr><td><b>Focus +</b>, <b>Focus −</b></td><td>A narrower or wider beam.</td></tr>
+<tr><td><b>Ping</b></td><td>Hold for a stronger one.</td></tr>
+</tbody></table>
+<p>Otherwise the page has <b>ATC request, Docking, Flight ready, Hail target, Night vision</b> and <b>Ping</b>.</p>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">show operations</q></td><td>Opens the page.</td></tr>
+<tr><td><q class="say">mining mode</q> <q class="say">salvage mode</q> <q class="say">scan mode</q></td><td>Switches the seat.</td></tr>
+<tr><td><q class="say">is this rock worth it</q></td><td>Its value, and whether you can crack it.</td></tr>
+<tr><td><q class="say">switch to extraction</q> <q class="say">fracture mode</q></td><td>The laser.</td></tr>
+<tr><td><q class="say">module one</q></td><td>A module.</td></tr>
+<tr><td><q class="say">use the left head</q> <q class="say">use both heads</q> <q class="say">widen the beam spacing</q></td><td>Salvage heads.</td></tr>
+<tr><td><q class="say">scan that</q></td><td>Scans it.</td></tr>
+<tr><td><q class="say">jettison the volatile cargo</q></td><td>Asks first.</td></tr>
+</tbody></table>
+<h3>A log of your finds</h3>
+<p>Found a good rock, a cave or a wreck? Log it and you can come back.</p>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">log this find: Hadanite</q></td><td>Remembers what it was and where you're standing.</td></tr>
+<tr><td><q class="say">log a find of Taranite, quality 720</q></td><td>With its quality.</td></tr>
+<tr><td><q class="say">where are my finds</q></td><td>Lists them.</td></tr>
+<tr><td><q class="say">take me to my last find</q> <q class="say">take me to my gold find</q></td><td>Guides you back.</td></tr>
+</tbody></table>
+<p>You can also add, name and delete them in the app, under <b>Resources › Your finds</b>.</p>
+<h3>What's around here</h3>
+<figure><img src="manual/resources.webp" alt="The Resources page" width="800" height="480" loading="lazy"></figure>
+<p>The Resources page lists what you can mine or pick where you are, with its chance. Touch <b>mobiGlas</b> or <b>Star map</b> to open them. Say <em>show resources</em> or <em>show mining page</em>.</p>
+</section><section id="trade-and-your-hold">
+<h2>Trade and your hold</h2>
+<figure><img src="manual/hold.webp" alt="The Trade page with your hold open" width="800" height="480" loading="lazy"></figure>
+<p>On the left, what the terminal where you are buys and sells. On the right, three tabs.</p>
+<table class="t"><thead><tr><th>Touch</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>From here</b></td><td>The best runs starting where you are.</td></tr>
+<tr><td><b>All of Stanton</b> (or your system)</td><td>The best runs anywhere in it.</td></tr>
+<tr><td><b>A run</b></td><td>Starts it and guides you. Stop the one you're on first.</td></tr>
+<tr><td><b>Done here</b></td><td>The terminal had less than planned: go on with what you've got.</td></tr>
+<tr><td><b>Hold</b></td><td>What you're carrying, and where it sells best.</td></tr>
+<tr><td><b>+</b> and <b>−</b> in the hold</td><td>One SCU more or less. Hold for ten.</td></tr>
+<tr><td><b>Guide me there</b></td><td>Sets a course to sell it.</td></tr>
+<tr><td><b>My list</b></td><td>Your shopping list. Touch a thing to tick it off.</td></tr>
+<tr><td><b>The circular arrow</b></td><td>Fetches the prices again.</td></tr>
+</tbody></table>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">show trade</q></td><td>Opens the page.</td></tr>
+<tr><td><q class="say">best trade run</q> <q class="say">what should I haul</q></td><td>The best run from here.</td></tr>
+<tr><td><q class="say">any profitable runs from Area 18</q></td><td>From somewhere else.</td></tr>
+<tr><td><q class="say">best runs in the system</q></td><td>From anywhere in it.</td></tr>
+<tr><td><q class="say">plan me a trade route</q></td><td>Several stops, with a load on every leg.</td></tr>
+<tr><td><q class="say">start the trade run</q> <q class="say">stop the trade run</q></td><td>Follow it, or give it up.</td></tr>
+<tr><td><q class="say">what's next on the trade run</q> <q class="say">what do I buy here</q></td><td>The next thing to do.</td></tr>
+<tr><td><q class="say">that's all they have</q> <q class="say">skip this stop</q></td><td>On to the next stop.</td></tr>
+<tr><td><q class="say">add 12 SCU of RMC to the hold</q></td><td>Puts it in.</td></tr>
+<tr><td><q class="say">take 3 SCU of scrap out of the hold</q></td><td>Takes it out.</td></tr>
+<tr><td><q class="say">set RMC to 20 SCU</q></td><td>Exactly that much.</td></tr>
+<tr><td><q class="say">what's in my hold</q> <q class="say">what's my hold worth</q></td><td>Reads it out.</td></tr>
+<tr><td><q class="say">where can I sell my salvage</q></td><td>The best place.</td></tr>
+<tr><td><q class="say">take me to sell my hold</q></td><td>Sets a course there.</td></tr>
+<tr><td><q class="say">empty the hold</q></td><td>Clears it.</td></tr>
+</tbody></table>
+<p>The game doesn't tell other programs what's in your hold, so you tell StarScreen. What you buy and sell at terminals is counted for you.</p>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">how much money do I have</q></td><td>Your balance.</td></tr>
+<tr><td><q class="say">how much did I make today</q> <q class="say">what did I spend today</q></td><td>Today's money.</td></tr>
+<tr><td><q class="say">how much did I make trading</q></td><td>Only trading.</td></tr>
+</tbody></table>
+<table class="t-say"><thead><tr><th>Ask your companion</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">what's the price of Laranite</q> <q class="say">where can I sell Quantainium</q></td><td>Best prices, from UEX.</td></tr>
+<tr><td><q class="say">what's the best route for Agricium</q> <q class="say">what are the most profitable trade routes</q></td><td>Runs, with what they make.</td></tr>
+<tr><td><q class="say">is anyone selling a Sadaryx on the marketplace</q></td><td>What players have for sale.</td></tr>
+</tbody></table>
+</section><section id="contracts">
+<h2>Contracts</h2>
+<figure><img src="manual/mission.webp" alt="The Mission page" width="800" height="480" loading="lazy"></figure>
+<p>The contract you're tracking: what's done, what's next, how long is left. Touch the map button beside a place to see it on the star map, or <b>mobiGlas</b> and <b>Star map</b> to open them in the game.</p>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">show mission</q></td><td>Opens the page.</td></tr>
+<tr><td><q class="say">best contract</q> <q class="say">what should I do next</q></td><td>The one worth doing next.</td></tr>
+</tbody></table>
+</section><section id="your-body-and-suit">
+<h2>Your body and suit</h2>
+<figure><img src="manual/vitals.webp" alt="The Vitals page" width="800" height="480" loading="lazy"></figure>
+<table class="t"><thead><tr><th>Touch</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>Helmet</b></td><td>On or off.</td></tr>
+<tr><td><b>Light</b></td><td>Your torch.</td></tr>
+<tr><td><b>Visor wipe</b></td><td>Cleans your visor.</td></tr>
+<tr><td><b>mobiGlas</b>, <b>Star map</b></td><td>Opens them.</td></tr>
+<tr><td><b>Emotes</b></td><td>A sheet of them: wave, salute, dance, sit…</td></tr>
+<tr><td><b>The figure</b></td><td>Switches between your injuries and your hologram.</td></tr>
+</tbody></table>
+<figure><img src="manual/emotes.webp" alt="The emotes" width="800" height="480" loading="lazy"></figure>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">show vitals</q> <q class="say">how am I doing</q></td><td>Opens the page.</td></tr>
+<tr><td><q class="say">stay alive</q></td><td>Keeps you from being logged out for standing still.</td></tr>
+<tr><td><q class="say">cancel stay alive</q> <q class="say">I'm back</q></td><td>Stops that.</td></tr>
+</tbody></table>
+</section><section id="loot-and-your-things">
+<h2>Loot and your things</h2>
+<p>The Loot page lists what you've looted, what can turn up where you are, what you're wearing and where you've left things. Touch a line on the left to open it. On small panels, touch <b>‹ Loot</b> to go back.</p>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">show loot</q> <q class="say">show my things</q></td><td>Opens the page.</td></tr>
+</tbody></table>
+<table class="t-say"><thead><tr><th>Ask your companion</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">where did I leave my Arclight</q></td><td>The last place it was seen.</td></tr>
+<tr><td><q class="say">what loot is here</q></td><td>What can turn up where you are.</td></tr>
+<tr><td><q class="say">where can I loot an FS-9</q> <q class="say">where does the Arrowhead drop</q></td><td>Which kinds of place have it, and the nearest.</td></tr>
+<tr><td><q class="say">where can I buy an Arclight pistol</q> <q class="say">who sells the Pembroke helmet</q></td><td>Shops and prices.</td></tr>
+</tbody></table>
+</section><section id="alerts">
+<h2>Alerts</h2>
+<figure><img src="manual/alerts.webp" alt="The Alerts page" width="800" height="480" loading="lazy"></figure>
+<p>What needs you, worst first, with a button that does something about it.</p>
+<table class="t"><thead><tr><th>Touch</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>The button beside an alert</b></td><td>Fixes it: turns shields on, sets a course for fuel, shows the way to a med bay.</td></tr>
+<tr><td><b>Quiet 5 min</b></td><td>No alerts for five minutes.</td></tr>
+<tr><td><b>Read aloud</b></td><td>Speaks them.</td></tr>
+</tbody></table>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">show alerts</q></td><td>Opens the page.</td></tr>
+<tr><td><q class="say">what's wrong</q> <q class="say">any alerts</q></td><td>Reads them out.</td></tr>
+<tr><td><q class="say">quiet the alerts</q> <q class="say">alerts back on</q></td><td>Silence, and back.</td></tr>
+</tbody></table>
+<p>To have Alerts take over a panel by itself when something's wrong, turn it on in <b>Options › Panels</b>.</p>
+</section><section id="timers-and-events">
+<h2>Timers and events</h2>
+<figure><img src="manual/timers.webp" alt="The Timers page" width="800" height="480" loading="lazy"></figure>
+<p>Everything you're waiting on, soonest first: your contract, your refinery orders, your own timers. The right side is the Executive Hangar. Under the list is the next event in the 'verse.</p>
+<table class="t"><thead><tr><th>Touch</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>New timer</b></td><td>Pick from 5 minutes to 2 hours.</td></tr>
+<tr><td><b>A timer, twice</b></td><td>Ends it.</td></tr>
+<tr><td><b>Set by the lights</b></td><td>You're standing at the hangar: tell it what the lights do and it knows the rest.</td></tr>
+</tbody></table>
+<figure><img src="manual/newtimer.webp" alt="Setting a new timer" width="800" height="480" loading="lazy"></figure>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">show timers</q></td><td>Opens the page.</td></tr>
+<tr><td><q class="say">set a timer for ten minutes</q></td><td>Any length works.</td></tr>
+<tr><td><q class="say">how long is left on the timer</q></td><td>Time left.</td></tr>
+<tr><td><q class="say">cancel the timer</q> <q class="say">cancel all timers</q></td><td>Ends them.</td></tr>
+<tr><td><q class="say">is the executive hangar open</q> <q class="say">when does the executive hangar open</q></td><td>The hangar.</td></tr>
+<tr><td><q class="say">what events are on</q> <q class="say">when's the next event</q> <q class="say">when is Invictus</q></td><td>The calendar.</td></tr>
+<tr><td><q class="say">what time is it</q> <q class="say">what's the date</q></td><td>Standard Earth Time, and the year as the 'verse counts it.</td></tr>
+<tr><td><q class="say">what's the local time</q></td><td>By the sun, where you're standing.</td></tr>
+</tbody></table>
+</section><section id="radio">
+<h2>Radio</h2>
+<figure><img src="manual/radio.webp" alt="The Radio page" width="800" height="480" loading="lazy"></figure>
+<table class="t"><thead><tr><th>Touch</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>A station's logo</b></td><td>Plays it. Swipe the row for more.</td></tr>
+<tr><td><b>Play</b>, <b>Stop</b></td><td>The station you had last.</td></tr>
+<tr><td><b>Vol +</b>, <b>Vol −</b></td><td>Louder, quieter.</td></tr>
+<tr><td><b>The waveform</b></td><td>Changes how it looks: bars, fine lines, equaliser.</td></tr>
+</tbody></table>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">play the radio</q> <q class="say">play TPR</q> <q class="say">play the People's Radio</q></td><td>The People's Radio.</td></tr>
+<tr><td><q class="say">play HCN 1</q> <q class="say">play HCN 2</q> <q class="say">play HCN Investigative</q> <q class="say">play HCN Beats</q> <q class="say">play HCN Classical</q></td><td>HCN's five stations.</td></tr>
+<tr><td><q class="say">play The Base</q> <q class="say">play STR</q> <q class="say">play Space Travel Radio</q></td><td>The Base, and STR.</td></tr>
+<tr><td><q class="say">tune to 305.5</q></td><td>By frequency.</td></tr>
+<tr><td><q class="say">give me a rock station</q> <q class="say">put on something calm</q></td><td>Picks a station that suits.</td></tr>
+<tr><td><q class="say">stop the radio</q> <q class="say">turn it up</q> <q class="say">turn it down</q></td><td>As they say.</td></tr>
+</tbody></table>
+<p><b>Song requests</b> go to The People's Radio, whatever is playing. StarScreen looks the song up in the station's library first, by how it sounds, so names that are hard to spell still work.</p>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">tell the People's Radio to play Daft Punk</q> <q class="say">play Neural Link on the radio</q></td><td>Requests it.</td></tr>
+<tr><td><q class="say">request a song</q></td><td>Your companion asks which one.</td></tr>
+</tbody></table>
+<table class="t-say"><thead><tr><th>Ask your companion</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">play Hotcaller</q> <q class="say">request Sub Focus</q></td><td>Just name a song or an artist.</td></tr>
+</tbody></table>
+</section><section id="your-wing">
+<h2>Your wing</h2>
+<figure><img src="manual/wing.webp" alt="The Wing page" width="800" height="480" loading="lazy"></figure>
+<table class="t"><thead><tr><th>Touch</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>Shields ready</b>, <b>Need repairs</b>, <b>Target down</b>, <b>On my way</b></td><td>Tells your crew. The words change with your seat.</td></tr>
+</tbody></table>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">show wing</q> <q class="say">how's my wing</q></td><td>Opens the page, or reads it out.</td></tr>
+<tr><td><q class="say">tell my wing I'm ready</q> <q class="say">ready check</q></td><td>You're ready for the operation.</td></tr>
+<tr><td><q class="say">objective done</q></td><td>Marks it done.</td></tr>
+</tbody></table>
+</section><section id="messages">
+<h2>Messages</h2>
+<figure><img src="manual/comms.webp" alt="The Comms page" width="800" height="480" loading="lazy"></figure>
+<p>Hangar calls, party invites, contract givers and fines. <b>Request landing</b> calls the tower. Say <em>show comms</em> or <em>any messages</em>.</p>
+</section><section id="flight-recorder">
+<h2>Flight recorder</h2>
+<figure><img src="manual/recorder.webp" alt="The Flight Recorder page" width="800" height="480" loading="lazy"></figure>
+<p>Every flight is recorded on your PC.</p>
+<table class="t"><thead><tr><th>Touch</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>A flight</b></td><td>Its debrief: time, distance, jumps, fights, landings.</td></tr>
+<tr><td><b>Play</b>, <b>the pause button</b></td><td>Plays it back on all your panels.</td></tr>
+<tr><td><b>The start button</b></td><td>Back to the beginning.</td></tr>
+<tr><td><b>Drag the bar</b></td><td>Anywhere in the flight. The marks are jumps, fights, landings and deaths.</td></tr>
+<tr><td><b>Live</b></td><td>Back to now.</td></tr>
+<tr><td><b>Rec</b></td><td>Starts or stops recording.</td></tr>
+</tbody></table>
+<p>Say <em>show recorder</em>. To see a flight over the real terrain or across the system, open <b>Logbook</b> in the app.</p>
+</section><section id="how-your-game-is-running">
+<h2>How your game is running</h2>
+<figure><img src="manual/diagnostics.webp" alt="The Diagnostics page" width="800" height="480" loading="lazy"></figure>
+<p>Frames per second, ping, the server's speed and which shard you're on. Nothing to touch.</p>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">show performance</q></td><td>Opens the page.</td></tr>
+<tr><td><q class="say">server status</q></td><td>Whether the servers are up.</td></tr>
+</tbody></table>
+</section><section id="panel-settings">
+<h2>Panel settings</h2>
+<figure><img src="manual/settings.webp" alt="The Settings page" width="800" height="480" loading="lazy"></figure>
+<p>Touch a theme to use it. <b>Auto</b> follows your ship's maker. Scroll down for the rest:</p>
+<table class="t"><thead><tr><th>Setting</th><th>What it does</th></tr></thead><tbody>
+<tr><td><b>On-foot theme</b></td><td>A different look when you're out of the ship.</td></tr>
+<tr><td><b>StarTrip layout</b></td><td>Left, right or centre.</td></tr>
+<tr><td><b>Night red</b></td><td>Turns the panel red after dark, easy on your eyes.</td></tr>
+<tr><td><b>Follow the situation</b></td><td>Pages change by themselves: Quantum when you jump, Combat when you're hit.</td></tr>
+<tr><td><b>Screen effects</b>, <b>quantum tunnel</b>, <b>arrival cards</b></td><td>Turn any of them off for a calmer panel.</td></tr>
+<tr><td><b>Place in wall</b></td><td>Where this panel sits, so hits flash from the right side.</td></tr>
+<tr><td><b>Use this panel as</b></td><td>Main panel, side panel or button box.</td></tr>
+<tr><td><b>Screen</b></td><td>Landscape or portrait.</td></tr>
+<tr><td><b>Ship models</b></td><td>Holographic or wire frame.</td></tr>
+<tr><td><b>Brightness</b>, <b>Volume</b></td><td>This panel only.</td></tr>
+<tr><td><b>Updates</b></td><td>Check, update the bridge, update this panel, or update the Android app.</td></tr>
+<tr><td><b>Set up Wi-Fi</b></td><td>So a panel can update without its cable.</td></tr>
+</tbody></table>
+<p>Say <em>show settings</em> to open it.</p>
+</section><section id="side-panel-button-box-and-round-gauge">
+<h2>Side panel, button box and round gauge</h2>
+<p>Any panel can be one of these: <b>Settings › Use this panel as</b>.</p>
+<figure class="tall"><img src="manual/side.webp" alt="The side panel" width="320" height="480" loading="lazy"></figure>
+<table class="t"><thead><tr><th>Touch on the side panel</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>The big caution box</b></td><td>Tells it you've seen the warning.</td></tr>
+<tr><td><b>Any switch</b></td><td>Power, shields, thrust, weapons, gear, lights, doors, NAV/SCM.</td></tr>
+<tr><td><b>Quantum engage</b></td><td>Jumps.</td></tr>
+<tr><td><b>SYS</b>, <b>IFCS</b>, <b>SET</b></td><td>Its three tabs.</td></tr>
+</tbody></table>
+<figure><img src="manual/buttons.webp" alt="The button box" width="800" height="480" loading="lazy"></figure>
+<p>The <b>button box</b> is nothing but big buttons for your ship. White ones are on. <b>Panel settings</b> at the bottom gets you back.</p>
+<p>On the <b>round gauge</b>, touch for the next reading and hold for the one before: speed, altitude, heading, shields, hull, hydrogen, quantum, G force, health.</p>
+</section><section id="things-to-ask-your-companion">
+<h2>Things to ask your companion</h2>
+<p>Besides everything above, you can simply talk: about the 'verse and its history, ships and their makers, places, people, or your own flying. A few to start with:</p>
+<ul>
+<li>"What's the history of the RSI Zeus?"</li>
+<li>"Tell me about this place."</li>
+<li>"Who runs Hurston?"</li>
+</ul>
+<table class="t-say"><thead><tr><th>Ask your companion</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">what upgrades do you suggest for my shields</q> <q class="say">what quantum drive should I get</q></td><td>Better parts that fit your ship, and where to buy them.</td></tr>
+<tr><td><q class="say">what components do I have</q></td><td>What's fitted now.</td></tr>
+<tr><td><q class="say">how can I make my ship stealthier</q></td><td>Quieter parts.</td></tr>
+<tr><td><q class="say">remember that I fly for Black Star</q></td><td>Remembers it, next time too.</td></tr>
+<tr><td><q class="say">forget everything</q></td><td>A clean start.</td></tr>
+<tr><td><q class="say">what time is it</q></td><td>Told in character.</td></tr>
+</tbody></table>
+</section><section id="orders-that-keep-running">
+<h2>Orders that keep running</h2>
+<p>Say one of these once and StarScreen does it every time, until you cancel it.</p>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">gear up above 250 meters</q> <q class="say">raise the gear after takeoff</q></td><td>Raises the gear on the way up.</td></tr>
+<tr><td><q class="say">gear down on approach</q></td><td>Lowers it on the way in.</td></tr>
+<tr><td><q class="say">auto VTOL</q></td><td>Hover mode close to the ground.</td></tr>
+<tr><td><q class="say">lights on after dark</q></td><td>Lights at night.</td></tr>
+<tr><td><q class="say">shields up if we're hit</q></td><td>Raises shields under fire.</td></tr>
+<tr><td><q class="say">countermeasures on missile lock</q></td><td>Drops them for you.</td></tr>
+<tr><td><q class="say">weapons hot outside the armistice zone</q> <q class="say">weapons cold inside the armistice zone</q></td><td>Guns on and off at the border.</td></tr>
+<tr><td><q class="say">close the doors on takeoff</q></td><td>So you don't lose the cargo.</td></tr>
+<tr><td><q class="say">lock the ship when I leave</q></td><td>Locks up behind you.</td></tr>
+<tr><td><q class="say">flight ready when I sit down</q></td><td>Starts the ship.</td></tr>
+<tr><td><q class="say">power down after landing</q></td><td>Shuts it off.</td></tr>
+<tr><td><q class="say">jump when spooled</q></td><td>Jumps as soon as the drive is ready.</td></tr>
+<tr><td><q class="say">radio off in combat</q></td><td>Quiet in a fight.</td></tr>
+<tr><td><q class="say">record every fight</q></td><td>Records them.</td></tr>
+<tr><td><q class="say">tell me when we arrive</q></td><td>A shout when you get there.</td></tr>
+<tr><td><q class="say">warn me at 30 percent fuel</q></td><td>Any number.</td></tr>
+<tr><td><q class="say">tell me when the target is within 2 kilometers</q></td><td>Any distance.</td></tr>
+<tr><td><q class="say">remind me 10 minutes before the contract ends</q></td><td>Any number.</td></tr>
+<tr><td><q class="say">warn me when my oxygen is low</q></td><td>Before it's too late.</td></tr>
+</tbody></table>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">what are you watching</q></td><td>Lists the orders that are on.</td></tr>
+<tr><td><q class="say">cancel auto gear</q> <q class="say">cancel auto shields</q></td><td>Ends one.</td></tr>
+<tr><td><q class="say">cancel all watches</q></td><td>Ends all of them.</td></tr>
+</tbody></table>
+</section><section id="what-s-in-the-app">
+<h2>What's in the app</h2>
+<table class="t"><thead><tr><th>Section</th><th>What you do there</th></tr></thead><tbody>
+<tr><td><b>Status</b></td><td>See that the game and your panels are connected. Events in the 'verse. Update everything.</td></tr>
+<tr><td><b>Navigation</b></td><td>Search every place, plan tonight's route, open location maps, set timers.</td></tr>
+<tr><td><b>Resources</b></td><td>Refinery orders, what a signature is, where to find minerals, your finds, the rock calculator, crafting, belts, Wikelo's trades.</td></tr>
+<tr><td><b>Trade</b></td><td>Your run, your hold, finding a route, what your trades made.</td></tr>
+<tr><td><b>Money</b></td><td>Every change of your aUEC, and what it was for.</td></tr>
+<tr><td><b>Loadout lab</b></td><td>Try other parts in a ship and see what changes. Shopping list.</td></tr>
+<tr><td><b>Wall layout</b></td><td>Say where each panel sits. Panels on your monitors and in VR.</td></tr>
+<tr><td><b>Themes</b></td><td>One look for every panel, or one each.</td></tr>
+<tr><td><b>Page designer</b></td><td>A page of your own. It joins the panels as Custom: say <em>show my page</em>.</td></tr>
+<tr><td><b>Theme designer</b></td><td>Your own colours, and your org's logo.</td></tr>
+<tr><td><b>Logbook</b></td><td>Career, sessions, where you've been, achievements, flight replay.</td></tr>
+<tr><td><b>Flash a panel</b></td><td>Put StarScreen on a new board.</td></tr>
+<tr><td><b>Options</b></td><td>Voice, companion, radio, wing, lighting, accessibility and the rest.</td></tr>
+<tr><td><b>Updates</b></td><td>New versions.</td></tr>
+<tr><td><b>Log</b></td><td>What StarScreen has been doing, for when something's wrong.</td></tr>
+</tbody></table>
+</section><section id="if-something-doesn-t-work">
+<h2>If something doesn't work</h2>
+<table class="t"><thead><tr><th>What you see</th><th>Try this</th></tr></thead><tbody>
+<tr><td><b>Waiting for bridge</b></td><td>StarScreen isn't running on your PC, or the cable is out. An Android tablet joins again by itself.</td></tr>
+<tr><td><b>It never hears you</b></td><td>Options shows the microphone level and the last thing heard. Check it's the same microphone you use elsewhere, and say <em>computer</em> first.</td></tr>
+<tr><td><b>It hears you but nothing happens</b></td><td>The game has to be the active window, and the action needs a key in the game's settings. <b>Options › Keys for commands</b> makes a key profile for the ones the game leaves empty.</td></tr>
+<tr><td><b>Locate finds nothing</b></td><td>The game's chat was hidden. Open it and touch Locate again.</td></tr>
+<tr><td><b>"Song not found"</b></td><td>Say the artist too, or only the artist.</td></tr>
+<tr><td><b>No CrimeStat, hold or radar contacts</b></td><td>The game doesn't share those, or there's nothing to show.</td></tr>
+</tbody></table></section><section id="every-way-to-say-it">
+<h2>Every way to say it</h2>
+<p>Say <em>computer</em> first. Every line beside a name does the same thing. <b>Bold words with a / between them</b> are choices: say one. (Words in brackets) can be left out. Where it says <em>number</em>, say any number.</p>
+<h3>Quick words</h3>
+<p>Short phrases that say which way you want it. If the ship is already that way, nothing happens.</p>
+<table class="t"><thead><tr><th>Say</th><th>Or</th></tr></thead><tbody>
+<tr><td>Gear down</td><td>landing gear down · lower landing gear · lower the landing gear · lower the gear · deploy landing gear · deploy the landing gear · drop the gear</td></tr>
+<tr><td>Gear up</td><td>landing gear up · raise landing gear · raise the landing gear · raise the gear · retract landing gear · retract the landing gear · stow the gear</td></tr>
+<tr><td>Lock</td><td>target lock · lock target · lock the target · lock on · lock on target</td></tr>
+<tr><td>Unlock</td><td>unlock target · unlock the target · release target · drop target · clear target</td></tr>
+<tr><td>Gimbal</td><td>gimbal lock · lock gimbals · lock the gimbals · gimbals locked · fix gimbals</td></tr>
+<tr><td>Gimbal unlock</td><td>unlock gimbals · unlock the gimbals · gimbals unlocked · free gimbals · release gimbals</td></tr>
+<tr><td>Lights on</td><td>turn the lights on · turn on the lights · headlights on</td></tr>
+<tr><td>Lights off</td><td>turn the lights off · turn off the lights · headlights off</td></tr>
+<tr><td>Open doors</td><td>open the doors · doors open</td></tr>
+<tr><td>Close doors</td><td>close the doors · doors closed · shut the doors</td></tr>
+<tr><td>Lock doors</td><td>lock the doors · lock the ship · doors locked</td></tr>
+<tr><td>Unlock doors</td><td>unlock the doors · unlock the ship · doors unlocked</td></tr>
+<tr><td>Power on</td><td>power up · power up the ship · turn the ship on · turn on the ship · wake up the ship</td></tr>
+<tr><td>Power off</td><td>power down · power down the ship · turn the ship off · turn off the ship · shut down the ship</td></tr>
+<tr><td>Shields on</td><td>shields up · raise shields · raise the shields</td></tr>
+<tr><td>Shields off</td><td>drop shields · drop the shields · lower shields · lower the shields</td></tr>
+<tr><td>Engines on</td><td>start engines · start the engines · thrusters on</td></tr>
+<tr><td>Engines off</td><td>kill engines · kill the engines · thrusters off</td></tr>
+<tr><td>Weapons on</td><td>weapons hot · arm weapons · arm the weapons · guns hot</td></tr>
+<tr><td>Weapons off</td><td>weapons cold · disarm weapons · safe the weapons · guns cold</td></tr>
+<tr><td>Nav mode</td><td>navigation mode · switch to nav · switch to nav mode</td></tr>
+<tr><td>Combat mode</td><td>SCM mode · switch to combat · switch to combat mode</td></tr>
+<tr><td>Quantum mode</td><td>quantum drive mode · prepare for quantum · ready the quantum drive · spool quantum · prepare to jump · get ready to jump</td></tr>
+<tr><td>Jump</td><td>engage · engage jump · engage quantum · engage quantum drive · punch it · jump now · make the jump</td></tr>
+<tr><td>Exit seat</td><td>exit the seat · leave the seat · get up · get out of the seat · stand up</td></tr>
+<tr><td>Abort jump</td><td>abort quantum · abort the jump · cancel jump · cancel the jump</td></tr>
+<tr><td>Missile mode</td><td>missiles ready · ready missiles · arm missiles</td></tr>
+<tr><td>Guns mode</td><td>gun mode · switch to guns</td></tr>
+<tr><td>Scan mode</td><td>scanning mode · switch to scanning</td></tr>
+<tr><td>Mining mode</td><td>switch to mining</td></tr>
+<tr><td>Salvage mode</td><td>switch to salvage</td></tr>
+<tr><td>Launch decoy</td><td>launch decoys · deploy decoys · flares · countermeasures</td></tr>
+<tr><td>Launch noise</td><td>deploy noise · chaff</td></tr>
+<tr><td>Decouple</td><td>decoupled mode · go decoupled</td></tr>
+<tr><td>Couple</td><td>coupled mode · go coupled · recouple</td></tr>
+<tr><td>Vtol on</td><td>vtol mode · hover mode</td></tr>
+<tr><td>Vtol off</td><td>hover mode off</td></tr>
+<tr><td>Cruise control on</td><td>cruise control · cruise mode on</td></tr>
+<tr><td>Cruise control off</td><td>cruise mode off</td></tr>
+<tr><td>Speed limiter on</td><td>limiter on</td></tr>
+<tr><td>Speed limiter off</td><td>limiter off</td></tr>
+<tr><td>Night vision</td><td>night vision on</td></tr>
+<tr><td>Night vision off</td><td>-</td></tr>
+<tr><td>Request landing</td><td>request takeoff · request docking · call atc · contact atc · call air traffic control · call the tower</td></tr>
+<tr><td>Hail</td><td>hail target · hail them · hail the target · open a channel</td></tr>
+<tr><td>Flight ready</td><td>get us ready to fly · prepare for flight · prep the ship</td></tr>
+<tr><td>Ping</td><td>radar ping</td></tr>
+<tr><td>Fox two</td><td>missile away</td></tr>
+<tr><td>Stay alive</td><td>keep me alive · stay alive on · keep alive · don't log me out · anti idle on</td></tr>
+<tr><td>Cancel stay alive</td><td>stay alive off · stop staying alive · keep alive off · anti idle off · I'm back</td></tr>
+<tr><td>Panic mode</td><td>panic · dump countermeasures · dump everything · break lock</td></tr>
+<tr><td>Play some music</td><td>put some music on · music on · play radio · put the radio on · put on the radio · start the radio · radio please</td></tr>
+<tr><td>Stop the music</td><td>music off</td></tr>
+<tr><td>Radio louder</td><td>music louder</td></tr>
+<tr><td>Radio quieter</td><td>radio softer · music quieter</td></tr>
+</tbody></table>
+<h3>Landing gear, VTOL, landing</h3>
+<table class="t"><thead><tr><th>What it does</th><th>Say</th></tr></thead><tbody>
+<tr><td>Landing gear</td><td>(toggle) (the) <b>landing gear / gear / landing system / landing struts / undercarriage</b> · <b>deploy / lower / drop / extend</b> (the) <b>landing gear / gear / landing struts / undercarriage / legs</b> · <b>raise / retract / stow / pull up</b> (the) <b>landing gear / gear / landing struts / undercarriage / legs</b> · <b>gear / landing gear / legs</b> <b>up / down / out / in</b> · wheels <b>up / down</b></td></tr>
+<tr><td>VTOL on</td><td><b>vtol / v tol / vertical thrusters / hover mode</b> <b>on / online</b> · <b>engage / enable / activate / switch to</b> (the) <b>vtol / v tol / vertical thrusters / hover mode</b> · prepare <b>vtol / hover mode</b> for <b>landing / takeoff / take off</b></td></tr>
+<tr><td>VTOL off</td><td><b>vtol / v tol / vertical thrusters / hover mode</b> <b>off / offline</b> · <b>disengage / disable / deactivate</b> (the) <b>vtol / v tol / vertical thrusters / hover mode</b> · <b>back to / switch to</b> <b>normal / forward</b> flight</td></tr>
+<tr><td>VTOL, the other way</td><td>toggle (the) <b>vtol / v tol / vertical thrusters / hover mode</b></td></tr>
+<tr><td>Ask for landing or takeoff</td><td><b>request / ask for / call for</b> <b>landing / docking / departure / takeoff / take off / launch</b> (clearance / permission) · <b>call / contact / hail</b> <b>atc / air traffic control / the tower / traffic control / landing control / docking control</b> · <b>request / ask</b> <b>a / for a</b> <b>pad / hangar / landing pad</b> · <b>open / give me</b> <b>atc / air traffic control</b></td></tr>
+<tr><td>Docking</td><td><b>request / start / begin</b> docking · dock <b>with / at</b> <b>the / that</b> <b>station / port / ship</b> · <b>docking / dock</b> <b>mode / request</b></td></tr>
+<tr><td>Take off</td><td><b>take off / takeoff / lift off / liftoff / launch / depart</b> · <b>take / lift</b> <b>us / her</b> <b>up / off</b> · let's <b>take off / lift off</b></td></tr>
+<tr><td>Start the ship, then ask to leave</td><td><b>get / make</b> (the) ship ready for <b>launch / takeoff / take off / departure</b> · prepare (the ship) for <b>launch / takeoff / take off / departure</b> · <b>ready / prep</b> <b>the ship / for launch / for takeoff</b> · let's <b>get going / head out / get out of here</b></td></tr>
+<tr><td>Power down and get out</td><td><b>I'm / I am</b> <b>leaving / getting off</b> the ship · <b>power down / shut down / shut everything down</b> and <b>get out / get up / leave / disembark</b> · <b>I'm / I am</b> <b>heading / going</b> out · emergency <b>exit / egress</b></td></tr>
+</tbody></table>
+<h3>Flight systems</h3>
+<table class="t"><thead><tr><th>What it does</th><th>Say</th></tr></thead><tbody>
+<tr><td>Coupled or decoupled</td><td><b>decouple / decoupled / uncouple / recouple / couple / re couple</b> · <b>decoupled / coupled / decoupling / coupling</b> (mode) <b>on / off</b> · <b>toggle / switch</b> <b>decoupled / coupled / decoupling / coupling</b> (mode) · flight assist <b>on / off / toggle</b> · <b>go / switch to</b> <b>decoupled / coupled</b> (mode)</td></tr>
+<tr><td>ESP</td><td>(toggle) <b>esp / e s p / enhanced stick precision / precision targeting assist</b> (on / off) · <b>enable / disable / engage / disengage</b> <b>esp / e s p</b></td></tr>
+<tr><td>G-safe</td><td>(toggle) <b>g safe / g safety / g force safety / gee safety / g limiter / g force limiter</b> (on / off) · <b>enable / disable / engage / disengage</b> <b>g safe / g safety / g force safety / g limiter</b></td></tr>
+<tr><td>Proximity assist</td><td>(toggle) <b>proximity assist / prox assist / collision assist / proximity alert</b> (on / off) · <b>enable / disable</b> <b>proximity assist / prox assist / collision assist</b></td></tr>
+<tr><td>Gravity compensation</td><td>(toggle) <b>gravity compensation / grav comp / gravity comp / gravity assist</b> (on / off) · <b>enable / disable</b> <b>gravity compensation / grav comp / gravity comp</b></td></tr>
+<tr><td>Stability assist</td><td>(toggle) <b>stability assist / stability / auto level / auto leveling</b> (on / off) · <b>enable / disable</b> <b>stability assist / auto level</b></td></tr>
+<tr><td>Wind compensation</td><td>(toggle) <b>wind compensation / wind comp / wind assist / crosswind assist</b> (on / off) · <b>enable / disable</b> <b>wind compensation / wind comp</b></td></tr>
+<tr><td>Flight computer</td><td>(toggle) <b>flight computer / ifcs / I f c s / flight control system / flight controls</b> (on / off)</td></tr>
+<tr><td>Command mode</td><td>(toggle) <b>command mode / flight command mode / ifcs command</b></td></tr>
+<tr><td>Clear the highest G</td><td>reset <b>the / my</b> <b>g meter / g force meter / peak g / max g</b> · <b>clear / zero</b> <b>the / my</b> <b>peak g / max g</b></td></tr>
+<tr><td>Speed limiter on</td><td><b>speed limiter / limiter</b> <b>on / online</b> · <b>engage / enable / activate / turn on / switch on</b> (the) <b>speed limiter / limiter</b></td></tr>
+<tr><td>Speed limiter off</td><td><b>speed limiter / limiter</b> <b>off / offline</b> · <b>disengage / disable / deactivate / turn off / switch off / remove</b> (the) <b>speed limiter / limiter</b> · <b>no / lift the</b> speed limit</td></tr>
+<tr><td>Speed limiter, the other way</td><td>toggle (the) <b>speed limiter / limiter</b></td></tr>
+<tr><td>Raise the speed limit</td><td><b>raise / increase / bump up</b> (the) <b>speed limit / speed limiter / limiter</b> · <b>speed limit / limiter</b> up · <b>faster / a bit faster</b> limit</td></tr>
+<tr><td>Lower the speed limit</td><td><b>lower / decrease / bring down / drop</b> (the) <b>speed limit / speed limiter / limiter</b> · <b>speed limit / limiter</b> down · <b>slower / a bit slower</b> limit</td></tr>
+<tr><td>Normal throttle</td><td><b>normal / standard / regular</b> throttle (mode) · throttle <b>mode / to</b> <b>normal / standard</b></td></tr>
+<tr><td>Throttle that holds</td><td><b>sticky / cruise / hold</b> throttle (mode) · throttle <b>mode / to</b> <b>sticky / cruise / hold</b> · <b>hold / keep</b> <b>the / my</b> throttle</td></tr>
+<tr><td>Advanced HUD</td><td>(toggle) (the) <b>advanced hud / advanced h u d / holographic hud / advanced display / helmet hud</b> (on / off) · <b>show / hide / open / close</b> (the) <b>advanced hud / advanced h u d / holographic hud</b></td></tr>
+</tbody></table>
+<h3>Power</h3>
+<table class="t"><thead><tr><th>What it does</th><th>Say</th></tr></thead><tbody>
+<tr><td>Flight ready</td><td><b>flight / ship</b> ready · <b>get / make</b> <b>flight / ship</b> ready · <b>power up / start up / spin up / fire up / wake up / bring up</b> (the) <b>ship / engines / systems / reactor</b> · <b>all systems / everything</b> <b>on / online / go</b> · <b>let's / time to</b> <b>fly / go</b> · <b>start / run</b> <b>the / a</b> <b>preflight / startup / start up</b> (sequence / check)</td></tr>
+<tr><td>The ship's power</td><td><b>toggle / cycle</b> (the) <b>ship's / ship</b> power · <b>power / shut</b> <b>down / off</b> (the) <b>ship / everything / all systems</b> · <b>cut / kill</b> <b>all / the</b> power · <b>ship / main</b> power <b>off / on / toggle</b> · <b>go / run</b> dark</td></tr>
+<tr><td>Shield power</td><td>(toggle) <b>shields / shield generator / shield generators / deflectors / shield power</b> <b>on / off / online / offline</b> · <b>raise / lower / drop / bring up / power up / power down / enable / disable</b> (the) <b>shields / deflectors / shield generators</b> · shields <b>up / down</b> · <b>toggle / cycle</b> (the) <b>shields / deflectors</b></td></tr>
+<tr><td>Weapon power</td><td>(toggle) <b>weapons / guns / weapon power / weapon systems</b> <b>on / off / online / offline / hot / cold</b> · <b>arm / disarm / power up / power down / enable / disable</b> (the) <b>weapons / guns / weapon systems</b> · weapons <b>hot / cold / free / safe</b> · <b>toggle / cycle</b> (the) <b>weapons / guns</b></td></tr>
+<tr><td>Engine power</td><td>(toggle) <b>engines / thrusters / engine power / drives / main engines</b> <b>on / off / online / offline</b> · <b>kill / cut / start / light / power up / power down / enable / disable</b> (the) <b>engines / thrusters / main engines</b> · engines <b>on / off / up / down</b> · <b>toggle / cycle</b> (the) <b>engines / thrusters</b></td></tr>
+<tr><td>More power to engines</td><td><b>more / increase / add / boost / raise</b> power <b>to / for</b> (the) <b>engines / thrusters / drives</b> · <b>engines / thrusters</b> <b>up / more power</b></td></tr>
+<tr><td>Less power to engines</td><td><b>less / decrease / reduce / lower / cut</b> power <b>to / for</b> (the) <b>engines / thrusters / drives</b> · <b>engines / thrusters</b> <b>down / less power</b></td></tr>
+<tr><td>All power to engines</td><td><b>max / maximum / full / all</b> power <b>to / for</b> (the) <b>engines / thrusters / drives</b> · <b>max / maximize</b> (the) <b>engines / thrusters</b> · <b>everything / all</b> <b>to / in</b> (the) <b>engines / thrusters</b></td></tr>
+<tr><td>Least power to engines</td><td><b>min / minimum</b> power <b>to / for</b> (the) <b>engines / thrusters / drives</b> · <b>minimize / starve</b> (the) <b>engines / thrusters</b></td></tr>
+<tr><td>More power to shields</td><td><b>more / increase / add / boost / raise</b> power <b>to / for</b> (the) <b>shields / deflectors</b> · <b>shields / deflectors</b> <b>up power / more power</b></td></tr>
+<tr><td>Less power to shields</td><td><b>less / decrease / reduce / lower / cut</b> power <b>to / for</b> (the) <b>shields / deflectors</b></td></tr>
+<tr><td>All power to shields</td><td><b>max / maximum / full / all</b> power <b>to / for</b> (the) <b>shields / deflectors</b> · <b>max / maximize</b> (the) <b>shields / deflectors</b> · <b>everything / all</b> <b>to / in</b> (the) <b>shields / deflectors</b></td></tr>
+<tr><td>Least power to shields</td><td><b>min / minimum</b> power <b>to / for</b> (the) <b>shields / deflectors</b> · <b>minimize / starve</b> (the) <b>shields / deflectors</b></td></tr>
+<tr><td>More power to weapons</td><td><b>more / increase / add / boost / raise</b> power <b>to / for</b> (the) <b>weapons / guns</b> · <b>weapons / guns</b> <b>more power</b></td></tr>
+<tr><td>Less power to weapons</td><td><b>less / decrease / reduce / lower / cut</b> power <b>to / for</b> (the) <b>weapons / guns</b></td></tr>
+<tr><td>All power to weapons</td><td><b>max / maximum / full / all</b> power <b>to / for</b> (the) <b>weapons / guns</b> · <b>max / maximize</b> (the) <b>weapons / guns</b> · <b>everything / all</b> <b>to / in</b> (the) <b>weapons / guns</b></td></tr>
+<tr><td>Least power to weapons</td><td><b>min / minimum</b> power <b>to / for</b> (the) <b>weapons / guns</b> · <b>minimize / starve</b> (the) <b>weapons / guns</b></td></tr>
+<tr><td>Balance the power</td><td><b>balance / equalize / even out / reset / normalize / level</b> (the) power (distribution / split / triangle) · <b>reset / balance</b> (the) <b>power / power split / power triangle</b> · power <b>balanced / even / reset</b></td></tr>
+</tbody></table>
+<h3>Weapons, missiles, countermeasures</h3>
+<table class="t"><thead><tr><th>What it does</th><th>Say</th></tr></thead><tbody>
+<tr><td>Guns mode</td><td><b>guns / gun / weapons / combat / fighting</b> mode · <b>switch / go / change</b> to <b>guns / gun / weapons / combat</b> (mode) · <b>ready / arm</b> (the) guns · guns <b>up / out / ready</b></td></tr>
+<tr><td>Missile mode</td><td><b>missile / missiles / torpedo / torpedoes</b> mode · <b>switch / go / change</b> to <b>missiles / missile mode / torpedoes</b> · <b>ready / arm / prepare</b> (the) <b>missiles / torpedoes</b> · missiles <b>ready / up / armed</b></td></tr>
+<tr><td>Launch a missile</td><td><b>fire / launch / loose / send</b> (a / the) <b>missile / missiles / torpedo / torpedoes</b> · <b>missile / missiles / torpedo</b> <b>away / out / launch</b> · fox <b>two / three</b> · <b>send it / let it fly</b></td></tr>
+<tr><td>Decoys</td><td><b>fire / launch / drop / deploy / pop / release</b> (a / some / the) <b>decoy / decoys / flare / flares</b> · <b>decoy / decoys / flare / flares</b> <b>out / away / now</b> · <b>flare / flares</b> <b>them / it</b></td></tr>
+<tr><td>Noise</td><td><b>fire / launch / drop / deploy / pop / release</b> (a / some / the) <b>noise / chaff / noise field / jammer / jamming</b> · <b>noise / chaff</b> <b>out / away / now</b> · <b>jam them / jam it / throw noise</b></td></tr>
+<tr><td>Gimbals</td><td>(toggle) (the) <b>gimbals / gimbal / gimbal lock / gun gimbals</b> · <b>lock / unlock / free / fix / release</b> (the) <b>gimbals / gimbal / guns</b> · <b>gimbals / gimbal</b> <b>locked / unlocked / free / fixed / on / off</b> · <b>fixed / gimbaled / gimballed</b> <b>guns / weapons / mode</b></td></tr>
+<tr><td>Staggered fire</td><td>(toggle) <b>staggered / combined / alternating / linked</b> fire · <b>switch to / use</b> <b>staggered / combined / alternating / linked</b> fire · <b>stagger / link</b> <b>the / my</b> guns · fire <b>sequence / mode</b> toggle</td></tr>
+<tr><td>Lead or lag pips</td><td><b>lead / lag</b> pips · <b>pips / pip</b> to <b>lead / lag</b> · <b>toggle / switch</b> <b>lead / lag</b> (pips / pip)</td></tr>
+<tr><td>Fading pips</td><td>(toggle) <b>pip fading / fading pips / pip fade</b></td></tr>
+<tr><td>Precision lines</td><td>(toggle) <b>precision lines / precision line / aim lines</b></td></tr>
+<tr><td>Dump volatile cargo (asks first)</td><td><b>jettison / dump / eject / drop / vent</b> (the) <b>volatile / dangerous / unstable / hot</b> cargo · <b>jettison / dump</b> (the) <b>volatiles / quantanium / explosive cargo</b></td></tr>
+</tbody></table>
+<h3>Targeting, scanning, comms</h3>
+<table class="t"><thead><tr><th>What it does</th><th>Say</th></tr></thead><tbody>
+<tr><td>Target what's ahead</td><td><b>target / select / lock</b> (the) <b>one / ship / thing / target / contact</b> <b>ahead / in front / under the reticle / in my sights / I'm looking at</b> · <b>target / lock</b> <b>that / this / him / her / them / it</b> · <b>pick up / grab</b> (that) target</td></tr>
+<tr><td>Let the target go</td><td><b>unlock / clear / drop / release / deselect / lose</b> (the / my) <b>target / lock / selection</b> · <b>target / lock</b> <b>off / clear / released</b> · <b>break / drop</b> <b>the / my</b> lock</td></tr>
+<tr><td>Next hostile</td><td><b>next / cycle / find / nearest / another</b> <b>hostile / hostiles / enemy / enemies / bandit / bandits / threat / threats / attacker / tango</b> · <b>target / select</b> (the) <b>next / nearest</b> <b>hostile / enemy / bandit / threat / attacker</b></td></tr>
+<tr><td>Hail the target</td><td><b>hail / call / contact / ping / open a channel to / open comms with / message</b> <b>the / that / my</b> <b>target / ship / contact</b> · <b>open / hailing</b> <b>a channel / frequencies / hailing frequencies</b> · <b>hail / call</b> <b>them / him / her / it</b></td></tr>
+<tr><td>Ping</td><td><b>ping / radar ping / sonar ping / active ping / send a ping / send ping / pulse</b> · <b>one / a single</b> ping (only) · ping the area · light <b>them / the area</b> up</td></tr>
+<tr><td>Scan</td><td><b>scan / start scan / run a scan / deep scan / detailed scan / scan that / scan it / scan the target / analyze / analyse</b> · <b>scan / analyze / analyse</b> <b>that / this / it / the target / the object / the rock / the wreck</b></td></tr>
+<tr><td>Narrower scan</td><td><b>narrow / tighten / focus</b> (the) <b>scanner / scan / scan beam / focus</b> · <b>scanner / scan</b> <b>zoom in / focus in / narrower / tighter</b></td></tr>
+<tr><td>Wider scan</td><td><b>widen / broaden / open / relax</b> (the) <b>scanner / scan / scan beam / focus</b> · <b>scanner / scan</b> <b>zoom out / focus out / wider / broader</b></td></tr>
+<tr><td>The game's star map</td><td><b>open / show / bring up / display / close / hide</b> (the) <b>star map / starmap / map / nav map / navigation map / system map / galaxy map</b> · <b>where can we go / plot a course / set a course</b></td></tr>
+</tbody></table>
+<h3>Modes</h3>
+<table class="t"><thead><tr><th>What it does</th><th>Say</th></tr></thead><tbody>
+<tr><td>NAV mode</td><td><b>nav / navigation / n a v / cruise</b> mode · <b>switch / go / change</b> to <b>nav / navigation / n a v</b> (mode) · <b>stow / put away</b> (the) <b>weapons / guns</b> and cruise</td></tr>
+<tr><td>SCM mode</td><td><b>scm / s c m / combat / space combat / space combat maneuvering</b> mode · <b>switch / go / change</b> to <b>scm / s c m / combat / space combat</b> (mode)</td></tr>
+<tr><td>The other master mode</td><td><b>next / cycle / switch / change</b> master mode · <b>toggle / cycle / swap</b> <b>nav and scm / scm and nav / nav / scm</b></td></tr>
+<tr><td>Flight mode</td><td><b>flight / flying / plain flight / normal</b> mode · <b>switch / go / change</b> to <b>flight / normal</b> (mode) · <b>no / clear</b> <b>mode / operator mode</b></td></tr>
+<tr><td>Scan mode</td><td><b>scan / scanning / scanner / radar</b> mode · <b>switch / go / change</b> to <b>scan / scanning / scanner</b> (mode) · <b>open / ready / enable</b> (the) scanner</td></tr>
+<tr><td>Mining mode</td><td><b>mining / miner / extraction</b> mode · <b>switch / go / change</b> to <b>mining / extraction</b> (mode) · <b>ready / deploy / open</b> (the) mining <b>laser / head / arm</b> · <b>let's / time to</b> mine</td></tr>
+<tr><td>Salvage mode</td><td><b>salvage / salvaging / scraping</b> mode · <b>switch / go / change</b> to <b>salvage / salvaging / scraping</b> (mode) · <b>ready / deploy / open</b> (the) <b>salvage / scraper</b> <b>heads / arm / beam</b> · <b>let's / time to</b> <b>salvage / scrape</b></td></tr>
+<tr><td>Ready the quantum drive</td><td><b>prepare / get ready / stand by</b> <b>to / for</b> <b>jump / quantum / quantum travel / warp / the jump</b> · <b>spool / charge / warm up / prime</b> (the) <b>quantum / quantum drive / jump drive / drive</b> · quantum <b>mode / ready / standby</b> · <b>switch / go</b> to quantum (mode)</td></tr>
+<tr><td>Jump</td><td><b>engage / initiate / start</b> (the) <b>quantum drive / quantum / qt / quantum travel</b> · <b>go / hit it / punch it</b> quantum · <b>make the / commence the</b> <b>jump / quantum jump</b> now</td></tr>
+</tbody></table>
+<h3>Mining and salvage</h3>
+<table class="t"><thead><tr><th>What it does</th><th>Say</th></tr></thead><tbody>
+<tr><td>Fracture or extract</td><td><b>switch / swap / change / toggle</b> (the) <b>mining laser / laser / beam</b> (type / mode) · <b>fracture / extraction / extract</b> <b>mode / beam / laser</b> · <b>switch / go</b> to <b>fracture / extraction / extract</b></td></tr>
+<tr><td>Mining module 1</td><td><b>use / fire / activate / apply</b> (the) <b>first / 1st / number one / module one / slot one</b> <b>module / consumable / booster / gadget</b> · <b>module / consumable / booster / slot</b> one</td></tr>
+<tr><td>Mining module 2</td><td><b>use / fire / activate / apply</b> (the) <b>second / 2nd / number two / module two / slot two</b> <b>module / consumable / booster / gadget</b> · <b>module / consumable / booster / slot</b> two</td></tr>
+<tr><td>Mining module 3</td><td><b>use / fire / activate / apply</b> (the) <b>third / 3rd / number three / module three / slot three</b> <b>module / consumable / booster / gadget</b> · <b>module / consumable / booster / slot</b> three</td></tr>
+<tr><td>Salvage gimbals</td><td>(toggle) (the) salvage <b>gimbal / gimbals</b> (on / off / mode) · <b>lock / unlock / free</b> (the) salvage <b>gimbal / gimbals / heads</b></td></tr>
+<tr><td>Centre the salvage heads</td><td><b>reset / recentre / recenter / center / centre / straighten</b> (the) salvage <b>gimbal / gimbals / heads / arm</b></td></tr>
+<tr><td>Left salvage head</td><td><b>focus / select / use</b> (the) left <b>head / salvage head / scraper</b></td></tr>
+<tr><td>Right salvage head</td><td><b>focus / select / use</b> (the) right <b>head / salvage head / scraper</b></td></tr>
+<tr><td>All salvage heads</td><td><b>focus / select / use</b> <b>all / both</b> (the) <b>heads / salvage heads / scrapers</b></td></tr>
+<tr><td>Next salvage modifier</td><td><b>cycle / switch / change / next</b> (the) salvage <b>modifier / modifiers</b> · <b>next / switch</b> <b>scraper / salvage</b> <b>mode / modifier</b></td></tr>
+<tr><td>Salvage beams apart</td><td><b>widen / spread / increase</b> (the) <b>beam / beams / salvage beam / head</b> <b>spacing / spread / gap</b> · <b>beams / heads</b> <b>wider / apart</b></td></tr>
+<tr><td>Salvage beams together</td><td><b>narrow / tighten / decrease</b> (the) <b>beam / beams / salvage beam / head</b> <b>spacing / spread / gap</b> · <b>beams / heads</b> <b>narrower / together / closer</b></td></tr>
+</tbody></table>
+<h3>Ship</h3>
+<table class="t"><thead><tr><th>What it does</th><th>Say</th></tr></thead><tbody>
+<tr><td>Lights</td><td>(toggle) (the) <b>lights / headlights / head lights / running lights / exterior lights / external lights / landing lights / spotlights / floodlights</b> (on / off) · <b>lights / headlights</b> <b>on / off / up / out</b> · <b>turn / switch / flip</b> <b>on / off</b> (the) <b>lights / headlights</b> · <b>light / lights</b> <b>it up / them up</b> · <b>go / run</b> <b>dark / lights out</b></td></tr>
+<tr><td>Night vision on</td><td><b>night vision / light amp / light amplification / low light / n v g / nvg</b> <b>on / online</b> · <b>enable / activate / turn on / switch on</b> (the) <b>night vision / light amp / light amplification / low light mode</b></td></tr>
+<tr><td>Night vision off</td><td><b>night vision / light amp / light amplification / low light / n v g / nvg</b> <b>off / offline</b> · <b>disable / deactivate / turn off / switch off</b> (the) <b>night vision / light amp / light amplification / low light mode</b></td></tr>
+<tr><td>Night vision, the other way</td><td>toggle (the) <b>night vision / light amp / light amplification / low light mode</b></td></tr>
+<tr><td>Doors and ramps</td><td>(toggle) <b>all / the</b> <b>doors / hatches / ramps / doors and ramps</b> · <b>open / close / shut</b> <b>all / the / every</b> <b>doors / hatches / ramps / doors and ramps</b> · <b>open / close</b> <b>her / it</b> up · <b>ramp / ramps / doors / hatches</b> <b>up / down / open / closed / shut</b></td></tr>
+<tr><td>Door locks</td><td>(toggle) <b>all / the</b> <b>door / doors / hatch / hatches</b> <b>locks / lock</b> · <b>lock / unlock / secure / seal</b> <b>all / the / every</b> <b>doors / hatches / ship</b> · <b>lock / unlock / secure / seal</b> <b>her / it</b> up · batten down the hatches</td></tr>
+<tr><td>Change the ship's shape</td><td><b>cycle / transform / switch / change</b> (the) <b>wings / wing position / ship mode / configuration / stance / mode</b> · <b>transform / reconfigure</b> (the ship)</td></tr>
+<tr><td>Wings or arms out</td><td><b>deploy / extend / open / spread / unfold</b> (the) <b>wings / transform / arms / cargo arm / spindle</b> · <b>wings / arms</b> <b>out / open / down</b></td></tr>
+<tr><td>Wings or arms in</td><td><b>retract / stow / fold / close / tuck</b> (the) <b>wings / transform / arms / cargo arm / spindle</b> · <b>wings / arms</b> <b>in / up / closed / folded</b></td></tr>
+<tr><td>Leave the seat</td><td><b>exit / leave / get out of / climb out of / vacate</b> (the / my) <b>seat / chair / pilot seat / cockpit / turret / bed</b> · <b>get / stand</b> up · <b>unbuckle / unstrap</b> (me) · <b>I'm / I am</b> getting up</td></tr>
+<tr><td>Eject (asks first)</td><td><b>emergency / quick</b> <b>eject / exit / bail out</b> · <b>eject / bail out / punch out / bail</b> (bail / eject) · <b>eject / bail</b> <b>eject / bail</b> <b>eject / bail</b></td></tr>
+<tr><td>Self destruct (asks first)</td><td>(start / trigger / activate / arm / initiate / engage) (the) self destruct (sequence) · <b>scuttle / blow up</b> <b>the / my</b> ship</td></tr>
+</tbody></table>
+<h3>Pages</h3>
+<table class="t"><thead><tr><th>What it does</th><th>Say</th></tr></thead><tbody>
+<tr><td>Flight</td><td><b>show / open / switch to / go to / bring up / display</b> (the) <b>flight / flying / flight data / pilot</b> <b>page / screen / display / panel</b> · flight <b>page / screen / display</b></td></tr>
+<tr><td>Navigation</td><td><b>show / open / switch to / go to / bring up / display</b> (the) <b>navigation / nav / course / route / position</b> <b>page / screen / display / panel</b> · <b>navigation / nav</b> <b>page / screen / display</b></td></tr>
+<tr><td>Self Status</td><td><b>show / open / switch to / go to / bring up / display</b> (the) <b>ship / self status / status / hologram / damage / ship status</b> <b>page / screen / display / panel</b> · <b>self status / ship status</b> (page / screen)</td></tr>
+<tr><td>Combat</td><td><b>show / open / switch to / go to / bring up / display</b> (the) <b>combat / fight / battle / weapons / target</b> <b>page / screen / display / panel</b> · <b>combat / battle</b> <b>page / screen / display</b></td></tr>
+<tr><td>Power</td><td><b>show / open / switch to / go to / bring up / display</b> (the) <b>systems / power / engineering / power management / resources</b> <b>page / screen / display / panel</b> · <b>systems / power</b> <b>page / screen / display</b></td></tr>
+<tr><td>Comms</td><td><b>show / open / switch to / go to / bring up / display</b> (the) <b>comms / communications / messages / message / inbox</b> <b>page / screen / display / panel</b> · <b>comms / messages</b> <b>page / screen / display</b> · any messages</td></tr>
+<tr><td>Quantum</td><td><b>show / open / switch to / go to / bring up / display</b> (the) <b>quantum / jump / travel</b> <b>page / screen / display / panel</b> · quantum <b>page / screen / display</b></td></tr>
+<tr><td>Vitals</td><td><b>show / open / switch to / go to / bring up / display</b> (the) <b>vitals / health / body / medical / suit / me</b> <b>page / screen / display / panel</b> · <b>vitals / health / medical</b> <b>page / screen / display</b> · how am I doing</td></tr>
+<tr><td>Mission</td><td><b>show / open / switch to / go to / bring up / display</b> (the) <b>mission / missions / contract / contracts / job / jobs</b> <b>page / screen / display / panel</b> · <b>mission / contract</b> <b>page / screen / display</b></td></tr>
+<tr><td>Trade</td><td><b>show / open / switch to / go to / bring up / display</b> (the) <b>trade / trading / cargo / commodities / market / prices</b> <b>page / screen / display / panel</b> · <b>trade / market / trading</b> <b>page / screen / display</b></td></tr>
+<tr><td>Star Map</td><td><b>show / open / switch to / go to / bring up / display</b> (the) <b>map / planet / globe / surface / location</b> <b>page / screen / display / panel</b></td></tr>
+<tr><td>Radio</td><td><b>show / open / switch to / go to / bring up / display</b> (the) <b>radio / music / station / player</b> <b>page / screen / display / panel</b> · <b>radio / music</b> <b>page / screen / display</b></td></tr>
+<tr><td>Wing</td><td><b>show / open / switch to / go to / bring up / display</b> (the) <b>wing / wingmen / squad / team / fleet / org / party / group</b> <b>page / screen / display / panel</b></td></tr>
+<tr><td>Operator Mode</td><td><b>show / open / switch to / go to / bring up / display</b> (the) <b>operations / ops / mining / salvage / industry / work</b> <b>page / screen / display / panel</b></td></tr>
+<tr><td>Settings</td><td><b>show / open / switch to / go to / bring up / display</b> (the) <b>settings / options / setup / config / configuration</b> <b>page / screen / display / panel</b> · <b>panel / screen</b> settings</td></tr>
+<tr><td>Your own page</td><td><b>show / open / switch to / go to / bring up / display</b> (my / the) <b>custom / own / personal / designed</b> <b>page / screen / display / panel</b> · my page</td></tr>
+</tbody></table>
+<h3>Orders that keep running</h3>
+<table class="t"><thead><tr><th>What it does</th><th>Say</th></tr></thead><tbody>
+<tr><td>Gear up on the way up</td><td><b>gear / landing gear / the gear</b> up <b>above / after / past / over / at</b> <em>number</em> <b>meters / meter / m</b> · <b>raise / retract / stow</b> (the) (landing) gear <b>above / after / past / over / at</b> <em>number</em> <b>meters / meter / m</b> · gear up <b>above / after / past / over</b> <em>number</em> <b>kilometers / kilometer / km</b> · <b>gear / landing gear</b> up <b>after takeoff / after take off / once we're up / when we're up / when we climb / on the way up</b> · <b>raise / retract</b> (the) (landing) gear <b>after takeoff / after take off / once we're up</b></td></tr>
+<tr><td>Gear down on approach</td><td><b>gear / landing gear / the gear</b> down on <b>approach / the approach / landing / the way down / every approach / final</b> · <b>auto / automatic</b> <b>gear / landing gear</b> (on) · <b>lower / drop / deploy</b> (the) (landing) gear <b>on approach / when we come in / when we land / on the way down</b> · <b>gear / landing gear</b> down <b>on approach / when we come in</b> <b>below / under</b> <em>number</em> <b>meters / meter / m</b> · <b>lower / drop / deploy</b> (the) (landing) gear on approach <b>below / under</b> <em>number</em> <b>meters / meter / m</b></td></tr>
+<tr><td>VTOL near the ground</td><td><b>vtol / v tol / hover mode / vertical thrusters</b> <b>on / </b> <b>below / under</b> <em>number</em> <b>meters / meter / m</b> · <b>auto / automatic</b> <b>vtol / v tol / hover mode</b> <b>below / under</b> <em>number</em> <b>meters / meter / m</b> · <b>auto / automatic</b> <b>vtol / v tol / hover mode</b> · <b>vtol / v tol / hover mode</b> <b>near / close to</b> the ground</td></tr>
+<tr><td>Lights after dark</td><td><b>lights / headlights</b> on <b>after dark / at night / when it's dark / when it gets dark / in the dark</b> · <b>auto / automatic</b> <b>lights / headlights</b> · <b>turn on / switch on</b> (the) <b>lights / headlights</b> <b>after dark / at night / when it's dark</b></td></tr>
+<tr><td>Shields up if hit</td><td><b>shields / shield</b> up if <b>we're / we are / we get / I'm / I get</b> <b>hit / shot / attacked / fired on / under fire</b> · <b>raise / bring up / power up</b> (the) shields if <b>we're / we get / I'm / I get</b> <b>hit / shot / attacked / fired on</b> · <b>auto / automatic</b> shields</td></tr>
+<tr><td>Countermeasures on a missile lock</td><td><b>countermeasures / flares / decoys / chaff</b> <b>on / when / if</b> <b>missile lock / a missile lock / locked / we're locked / a missile / missiles / incoming</b> · <b>auto / automatic</b> <b>countermeasures / flares / decoys / chaff</b> · <b>pop / drop / fire</b> <b>flares / countermeasures / decoys</b> <b>on / if / when</b> <b>lock / locked / a missile comes / missiles come</b></td></tr>
+<tr><td>Weapons on outside armistice</td><td>weapons <b>hot / on / up / armed</b> <b>outside / when we leave / on leaving / after leaving / out of</b> (the) <b>armistice / armistice zone / green zone / safe zone / no fire zone</b> · <b>auto / automatic</b> weapons <b>hot / on</b></td></tr>
+<tr><td>Weapons off inside armistice</td><td>weapons <b>cold / off / down / safe</b> <b>inside / in / when we enter / on entering</b> (the / an) <b>armistice / armistice zone / armistice zones / green zone / safe zone / no fire zone</b> · <b>auto / automatic</b> weapons <b>cold / off / safe</b></td></tr>
+<tr><td>Doors shut on takeoff</td><td><b>close / shut</b> (the) <b>doors / ramps / hatches</b> <b>on takeoff / on take off / when we take off / when we lift off / after takeoff / once we're up</b> · <b>auto / automatic</b> <b>doors / door close</b></td></tr>
+<tr><td>Lock up behind you</td><td><b>lock / secure</b> (the) <b>doors / ship / hatches</b> <b>when / after / once</b> <b>I leave / I get out / I'm out / I walk away</b> · <b>lock up / lock it up / lock her up</b> when I <b>leave / go / get out</b> · <b>auto / automatic</b> <b>lock / locks / door lock</b></td></tr>
+<tr><td>Flight ready when you sit</td><td>flight ready when I <b>sit down / take the seat / get in / climb in / sit</b> · <b>auto / automatic</b> <b>flight ready / startup / start up / power up</b> · <b>power up / start up</b> when I <b>sit down / get in / take the seat</b></td></tr>
+<tr><td>Power down after landing</td><td><b>power down / engines off / shut down</b> after <b>landing / we land / touchdown / touching down</b> · <b>auto / automatic</b> <b>shutdown / shut down / power down / engines off</b> · <b>power down / engines off / shut down</b> <em>number</em> seconds after <b>landing / we land / touchdown</b></td></tr>
+<tr><td>Jump when ready</td><td><b>jump / engage / go</b> when <b>spooled / ready / the drive is ready / it's spooled / we're spooled / charged</b> · <b>jump / engage</b> as soon as <b>it's / the drive is / we're</b> <b>spooled / ready / charged</b> · <b>auto / automatic</b> jump</td></tr>
+<tr><td>Radio off in combat</td><td><b>radio / music</b> off <b>in / during / for</b> <b>combat / a fight / fights / battle / fighting</b> · <b>pause / mute / stop</b> the <b>radio / music</b> <b>in / during / when we're in</b> <b>combat / a fight / fights / battle</b> · <b>quiet / silence</b> <b>in / during</b> combat</td></tr>
+<tr><td>Record fights</td><td><b>record / log / film / capture</b> <b>fights / every fight / combat / battles / dogfights</b> · <b>auto / automatic</b> <b>record / recording / recorder</b> · <b>start / turn on</b> the recorder <b>in / when there's / for</b> <b>a fight / combat / fights</b></td></tr>
+<tr><td>Tell me on arrival</td><td><b>wake me / tell me / let me know / ping me / call me / alert me</b> <b>on arrival / when we arrive / when we get there / when we land / when the jump ends / when we're there</b> · <b>arrival / landing</b> <b>alert / alarm / call / notice</b></td></tr>
+<tr><td>Fuel warning</td><td><b>warn / tell / alert</b> me at <em>number</em> <b>percent / %</b> fuel · <b>warn / tell / alert</b> me when fuel <b>is / gets / drops to / hits / falls to</b> <em>number</em> <b>percent / %</b> · fuel <b>warning / alarm / alert</b> at <em>number</em> <b>percent / %</b> · <b>low fuel / fuel</b> <b>warning / alarm / alert / callout</b> · <b>warn / tell / alert</b> me <b>when / if</b> <b>we're / we are / I'm / I am / fuel is / fuel's / fuel gets</b> <b>low / low on fuel / running low / running out / getting low</b></td></tr>
+<tr><td>Target within a distance</td><td><b>tell / warn / alert</b> me when the target <b>is / gets / comes</b> <b>inside / within / closer than / under</b> <em>number</em> <b>meters / meter / m / kilometers / kilometer / km / k / clicks / click</b> · <b>call / callout</b> <b>the / a</b> target at <em>number</em> <b>meters / meter / m / kilometers / kilometer / km / k / clicks / click</b> · target <b>callout / alert / warning</b> at <em>number</em> <b>meters / meter / m / kilometers / kilometer / km / k / clicks / click</b> · <b>tell / warn / alert</b> me when the target <b>is close / gets close / is in range / comes into range</b> · <b>range / target</b> <b>callout / alert</b></td></tr>
+<tr><td>Contract reminder</td><td><b>remind / warn / tell</b> me <em>number</em> minutes before the <b>contract / mission / job / deadline</b> <b>ends / runs out / expires / is up / is due</b> · <b>contract / mission / deadline</b> reminder at <em>number</em> minutes · <b>remind / warn</b> me <em>number</em> minutes before the deadline · <b>remind / warn</b> me before the <b>contract / mission / job / deadline</b> <b>ends / runs out / expires</b> · <b>contract / mission / deadline</b> <b>reminder / alarm / alert</b></td></tr>
+<tr><td>Oxygen warning</td><td><b>warn / tell / alert</b> me <b>when / if</b> <b>my oxygen / oxygen / my air / air / o2 / o two</b> <b>is / gets / runs / goes</b> <b>low / out / short</b> · <b>oxygen / air / o2 / o two</b> <b>warning / alarm / alert / callout</b> · <b>low oxygen / low air</b> <b>warning / alarm / alert</b></td></tr>
+<tr><td>Cancel every order</td><td><b>cancel / stop / end / clear / drop / forget</b> <b>all / every / the</b> <b>watches / automations / automatic commands / auto commands / standing orders / orders</b> · <b>all / every</b> <b>watches / automations / standing orders</b> off · <b>stand down / belay</b> <b>all / everything / all orders</b></td></tr>
+<tr><td>Cancel: gear up on the way up</td><td><b>cancel / stop / forget / belay</b> (the) <b>gear up / auto gear up / gear up order</b></td></tr>
+<tr><td>Cancel: gear down on approach</td><td><b>cancel / stop / forget / belay</b> (the) <b>auto gear / gear down on approach / automatic gear / approach gear</b></td></tr>
+<tr><td>Cancel: vtol near the ground</td><td><b>cancel / stop / forget / belay</b> (the) <b>auto vtol / automatic vtol / auto hover</b></td></tr>
+<tr><td>Cancel: lights after dark</td><td><b>cancel / stop / forget / belay</b> (the) <b>auto lights / automatic lights / lights after dark / night lights</b></td></tr>
+<tr><td>Cancel: shields up if hit</td><td><b>cancel / stop / forget / belay</b> (the) <b>auto shields / automatic shields / shields if hit</b></td></tr>
+<tr><td>Cancel: countermeasures on a missile lock</td><td><b>cancel / stop / forget / belay</b> (the) <b>auto countermeasures / automatic countermeasures / auto flares / automatic flares</b></td></tr>
+<tr><td>Cancel: weapons on outside armistice</td><td><b>cancel / stop / forget / belay</b> (the) <b>auto weapons hot / weapons hot outside / automatic weapons hot</b></td></tr>
+<tr><td>Cancel: weapons off inside armistice</td><td><b>cancel / stop / forget / belay</b> (the) <b>auto weapons cold / weapons cold inside / automatic weapons cold</b></td></tr>
+<tr><td>Cancel: doors shut on takeoff</td><td><b>cancel / stop / forget / belay</b> (the) <b>auto doors / automatic doors / doors on takeoff</b></td></tr>
+<tr><td>Cancel: lock up behind you</td><td><b>cancel / stop / forget / belay</b> (the) <b>auto lock / automatic lock / lock on leaving / auto locks</b></td></tr>
+<tr><td>Cancel: flight ready when you sit</td><td><b>cancel / stop / forget / belay</b> (the) <b>auto startup / auto start up / automatic flight ready / auto flight ready</b></td></tr>
+<tr><td>Cancel: power down after landing</td><td><b>cancel / stop / forget / belay</b> (the) <b>auto shutdown / auto shut down / automatic power down / auto power down</b></td></tr>
+<tr><td>Cancel: jump when ready</td><td><b>cancel / stop / forget / belay</b> (the) <b>auto jump / automatic jump / jump when spooled</b></td></tr>
+<tr><td>Cancel: radio off in combat</td><td><b>cancel / stop / forget / belay</b> (the) <b>combat radio / radio off in combat / auto radio</b></td></tr>
+<tr><td>Cancel: record fights</td><td><b>cancel / stop / forget / belay</b> (the) <b>auto record / automatic recording / fight recording / recording fights</b></td></tr>
+<tr><td>Cancel: tell me on arrival</td><td><b>cancel / stop / forget / belay</b> (the) <b>arrival alert / wake up call / arrival call / wake on arrival</b></td></tr>
+<tr><td>Cancel: fuel warning</td><td><b>cancel / stop / forget / belay</b> (the) <b>fuel warning / fuel alarm / fuel alert / low fuel warning</b></td></tr>
+<tr><td>Cancel: target within a distance</td><td><b>cancel / stop / forget / belay</b> (the) <b>target callout / range callout / target alert / range alert</b></td></tr>
+<tr><td>Cancel: contract reminder</td><td><b>cancel / stop / forget / belay</b> (the) <b>contract reminder / mission reminder / deadline reminder</b></td></tr>
+<tr><td>Cancel: oxygen warning</td><td><b>cancel / stop / forget / belay</b> (the) <b>oxygen warning / air warning / oxygen alarm / o2 warning</b></td></tr>
+<tr><td>Which orders are running</td><td><b>what are you / what're you</b> <b>watching / watching for / keeping an eye on</b> · <b>list / read / tell me</b> (the / my) <b>watches / automations / standing orders / automatic commands</b> · <b>any / what</b> <b>watches / automations / standing orders</b> (are) <b>on / active / running</b> · what's <b>armed / on watch</b></td></tr>
+</tbody></table>
+<h3>Song requests</h3>
+<table class="t"><thead><tr><th>What it does</th><th>Say</th></tr></thead><tbody>
+<tr><td>Request a song</td><td><b>request / make</b> a song (request) · request a track · make a (song) request (on / to / from the radio)</td></tr>
+</tbody></table></section>
+<p id="none" class="hide">Nothing in the manual has all those words. Try one word, or a shorter one.</p>
+</main>
+</div>
+<script>
+const m = document.getElementById("m"), q = document.getElementById("q"), n = document.getElementById("n"), none = document.getElementById("none"), toc = document.getElementById("toc");
+if (innerWidth <= 860) toc.open = false;
+const rows = [...m.querySelectorAll("tbody tr, li, p:not(#none)")].map((el) => ({ el, html: el.innerHTML, text: el.textContent.toLowerCase(), sec: el.closest("section") }));
+const extra = [...m.querySelectorAll("h1, h3, figure, thead")], secs = [...m.querySelectorAll("section")], tables = [...m.querySelectorAll("table, ul, ol")];
+function paint(el, words) {
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), hits = [];
+  while (w.nextNode()) hits.push(w.currentNode);
+  const re = new RegExp("(" + words.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "ig");
+  for (const t of hits) {
+    if (t.data.search(re) < 0) continue;
+    const f = document.createDocumentFragment();
+    t.data.split(re).forEach((p, i) => { if (i % 2) { const k = document.createElement("mark"); k.textContent = p; f.append(k); } else f.append(p); });
+    t.replaceWith(f);
+  }
+}
+function find() {
+  const words = q.value.toLowerCase().split(/\s+/).filter(Boolean), on = words.length > 0;
+  let hits = 0;
+  for (const r of rows) {
+    if (r.done) { r.el.innerHTML = r.html; r.done = false; }
+    const hit = !on || (r.sec && words.every((w) => r.text.includes(w)));
+    r.el.classList.toggle("hide", !hit);
+    if (on && hit) { paint(r.el, words); r.done = true; hits++; }
+  }
+  for (const e of extra) e.classList.toggle("hide", on);
+  for (const e of [...tables, ...secs]) e.classList.toggle("hide", on && ![...e.querySelectorAll("tbody tr, li, p")].some((x) => !x.classList.contains("hide")));
+  none.classList.toggle("hide", !on || hits > 0);
+  n.textContent = on ? (hits === 1 ? "1 match" : hits + " matches") : "";
+}
+q.addEventListener("input", () => { find(); if (q.value) scrollTo(0, 0); });
+toc.addEventListener("click", (e) => { if (e.target.tagName === "A") { if (q.value) { q.value = ""; find(); } if (innerWidth <= 860) toc.open = false; } });
+</script>
+</body>
+</html>
