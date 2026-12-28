@@ -279,6 +279,32 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_RUN_DO3                0x101C  /* str: See run_do0 */
 #define VF_RUN_DO4                0x101D  /* str: See run_do0 */
 #define VF_RUN_DO5                0x101E  /* str: See run_do0 */
+#define VF_TRADE14                0x1020  /* str: Commodity here (more rows) */
+#define VF_TRADE15                0x1021  /* str: Commodity here (more rows) */
+#define VF_TRADE16                0x1022  /* str: Commodity here (more rows) */
+#define VF_TRADE17                0x1023  /* str: Commodity here (more rows) */
+#define VF_TRADE18                0x1024  /* str: Commodity here (more rows) */
+#define VF_TRADE19                0x1025  /* str: Commodity here (more rows) */
+#define VF_TRADE20                0x1026  /* str: Commodity here (more rows) */
+#define VF_TRADE21                0x1027  /* str: Commodity here (more rows) */
+#define VF_TRADE22                0x1028  /* str: Commodity here (more rows) */
+#define VF_TRADE23                0x1029  /* str: Commodity here (more rows) */
+#define VF_TRADE24                0x102A  /* str: Commodity here (more rows) */
+#define VF_TRADE25                0x102B  /* str: Commodity here (more rows) */
+#define VF_TRADE26                0x102C  /* str: Commodity here (more rows) */
+#define VF_TRADE27                0x102D  /* str: Commodity here (more rows) */
+#define VF_TRADE28                0x102E  /* str: Commodity here (more rows) */
+#define VF_TRADE29                0x102F  /* str: Commodity here (more rows) */
+#define VF_TRADE30                0x1030  /* str: Commodity here (more rows) */
+#define VF_TRADE31                0x1031  /* str: Commodity here (more rows) */
+#define VF_TRADE32                0x1032  /* str: Commodity here (more rows) */
+#define VF_TRADE33                0x1033  /* str: Commodity here (more rows) */
+#define VF_TRADE34                0x1034  /* str: Commodity here (more rows) */
+#define VF_TRADE35                0x1035  /* str: Commodity here (more rows) */
+#define VF_TRADE36                0x1036  /* str: Commodity here (more rows) */
+#define VF_TRADE37                0x1037  /* str: Commodity here (more rows) */
+#define VF_TRADE38                0x1038  /* str: Commodity here (more rows) */
+#define VF_TRADE39                0x1039  /* str: Commodity here (more rows) */
 #define VF_REC_STATE              0x1100  /* u8: 0 off, 1 recording, 2 playing back, 3 paused */
 #define VF_REC_POS_S              0x1101  /* f32: Playback position s (while recording: length so far) */
 #define VF_REC_LEN_S              0x1102  /* f32: Length of the flight played back */
@@ -663,5 +689,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_ALERT_QUIET            0x1B7F  /* i32: Seconds warnings stay quiet for (absent: they aren't) */
 #define VF_PORTRAIT_REV           0x1B80  /* i32: Your portrait's pictures (picture kind 16): changes with a new build */
 
-#define VMFD_FIELD_COUNT 656
+#define VMFD_FIELD_COUNT 682
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

@@ -162,7 +162,7 @@ void ui_list_open_at(int list, int arg) {
     s_gen = vmfd_planet(14, &pt) ? pt.gen : 0;   // not the answer from last time
     lv_obj_set_flex_flow(s_body, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(s_body, g_compact ? 4 : 6, 0);
-    lv_obj_add_flag(s_body, LV_OBJ_FLAG_SCROLLABLE);
+    ui_scrolls(s_body);
     lv_obj_set_scroll_dir(s_body, LV_DIR_VER);
     lv_obj_add_event_cb(s_body, gone_cb, LV_EVENT_DELETE, NULL);
     lv_obj_t *l = ui_label(s_body, F.body, T->text, vmfd_link() == VMFD_LINK_NO_BRIDGE ? "This list comes from the StarScreen app." : "Asking the StarScreen app...");
@@ -211,7 +211,7 @@ static lv_obj_t *pane(lv_obj_t *parent) {
     lv_obj_t *b = ui_box(parent);
     lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(b, g_compact ? 4 : 6, 0);
-    lv_obj_add_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+    ui_scrolls(b);
     lv_obj_set_scroll_dir(b, LV_DIR_VER);
     return b;
 }

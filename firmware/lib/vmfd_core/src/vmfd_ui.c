@@ -590,7 +590,7 @@ static void fulltext_open(const char *text, int x) {
     lv_obj_set_style_pad_all(s_fulltext, g_compact ? 8 : 16, 0);
     lv_obj_set_style_pad_row(s_fulltext, g_compact ? 6 : 10, 0);
     lv_obj_set_flex_flow(s_fulltext, LV_FLEX_FLOW_COLUMN);
-    lv_obj_add_flag(s_fulltext, LV_OBJ_FLAG_SCROLLABLE);
+    ui_scrolls(s_fulltext);
     lv_obj_t *l = ui_label(s_fulltext, F.value, T->text, text);
     lv_obj_set_width(l, LV_PCT(100));
     lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
@@ -1021,6 +1021,17 @@ void ui_fmt_speed(char *out, size_t n, float mps, const char **unit) {
 }
 
 // ---- Containers -------------------------------------------------------------------------------
+
+// A finger only scrolls what it can touch: a plain box can't be, so a list of text in one stayed put
+// unless the finger landed on a button. The bar shows where you are while it moves.
+void ui_scrolls(lv_obj_t *o) {
+    lv_obj_add_flag(o, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_scrollbar_mode(o, LV_SCROLLBAR_MODE_ACTIVE);
+    lv_obj_set_style_width(o, 4, LV_PART_SCROLLBAR);
+    lv_obj_set_style_radius(o, 2, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_color(o, C(T->accent), LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, LV_PART_SCROLLBAR);
+}
 
 lv_obj_t *ui_box(lv_obj_t *parent) {
     lv_obj_t *o = lv_obj_create(parent);
@@ -4822,7 +4833,7 @@ static void build_mfd(lv_obj_t *scr) {
         lv_obj_set_size(s_rail, g_w, tab_h);
         lv_obj_set_flex_flow(s_rail, LV_FLEX_FLOW_ROW);
         lv_obj_set_style_pad_column(s_rail, 3, 0);
-        lv_obj_add_flag(s_rail, LV_OBJ_FLAG_SCROLLABLE);
+        ui_scrolls(s_rail);
         lv_obj_set_scroll_dir(s_rail, LV_DIR_HOR);
         lv_obj_set_scrollbar_mode(s_rail, LV_SCROLLBAR_MODE_OFF);
         int cy = bar_h + gap + tab_h + UI_PAD;
@@ -4855,7 +4866,7 @@ static void build_mfd(lv_obj_t *scr) {
     lv_obj_set_size(s_rail, s_rail_w - (elbow ? 0 : UI_PAD * 2), g_h - s_strip_h - 4 - rail_y);
     lv_obj_set_flex_flow(s_rail, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(s_rail, elbow ? 3 : (g_compact ? 3 : 4), 0);
-    lv_obj_add_flag(s_rail, LV_OBJ_FLAG_SCROLLABLE);
+    ui_scrolls(s_rail);
     lv_obj_set_scrollbar_mode(s_rail, LV_SCROLLBAR_MODE_OFF);
 
     // Content.
@@ -4875,7 +4886,7 @@ static void build_mfd(lv_obj_t *scr) {
     lv_obj_set_size(s_actions, s_act_w - UI_PAD * 2, g_h - s_top_h - s_strip_h - UI_PAD * 2 - (rside ? (g_compact ? 10 : 18) : 0));
     lv_obj_set_flex_flow(s_actions, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(s_actions, g_compact ? 4 : 6, 0);
-    lv_obj_add_flag(s_actions, LV_OBJ_FLAG_SCROLLABLE);
+    ui_scrolls(s_actions);
     lv_obj_set_scrollbar_mode(s_actions, LV_SCROLLBAR_MODE_OFF);
     }
 
@@ -4986,7 +4997,7 @@ static void picker_open_cb(lv_event_t *e) {
     lv_obj_set_style_pad_column(s_picker, UI_PAD * 2, 0);
     lv_obj_set_flex_flow(s_picker, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_flex_align(s_picker, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_add_flag(s_picker, LV_OBJ_FLAG_SCROLLABLE);
+    ui_scrolls(s_picker);
     int bw = (lv_area_get_width(&a) - UI_PAD * 12) / 3, bh = g_compact ? 30 : 40;
     int list[PG_COUNT], n = page_list(list);
     for (int k = 0; k < n; k++) {
@@ -5085,7 +5096,7 @@ static void build_mfd_origin(lv_obj_t *scr) {
     lv_obj_set_flex_flow(s_actions, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(s_actions, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(s_actions, g_compact ? 2 : 4, 0);
-    lv_obj_add_flag(s_actions, LV_OBJ_FLAG_SCROLLABLE);
+    ui_scrolls(s_actions);
     lv_obj_set_scroll_dir(s_actions, LV_DIR_HOR);
     lv_obj_set_scrollbar_mode(s_actions, LV_SCROLLBAR_MODE_OFF);
 
@@ -6274,7 +6285,7 @@ static void build_mfd_std(lv_obj_t *scr) {
     lv_obj_set_flex_flow(s_actions, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(s_actions, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(s_actions, g_compact ? 3 : 5, 0);
-    lv_obj_add_flag(s_actions, LV_OBJ_FLAG_SCROLLABLE);
+    ui_scrolls(s_actions);
     lv_obj_set_scroll_dir(s_actions, LV_DIR_HOR);
     lv_obj_set_scrollbar_mode(s_actions, LV_SCROLLBAR_MODE_OFF);
 

@@ -94,7 +94,7 @@ static lv_obj_t *sheet(const char *title) {
     lv_obj_set_style_pad_row(b, g_compact ? 4 : 8, 0);
     lv_obj_set_style_pad_column(b, 0, 0);
     lv_obj_set_flex_align(b, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_add_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+    ui_scrolls(b);
     lv_obj_set_scroll_dir(b, LV_DIR_VER);
     return b;
 }
@@ -184,7 +184,7 @@ void timers_build(lv_obj_t *content, lv_obj_t *rail) {
     lv_obj_set_style_pad_column(root, UI_PAD, 0);
     lv_obj_set_style_pad_row(root, UI_PAD, 0);
     if (narrow) {
-        lv_obj_add_flag(root, LV_OBJ_FLAG_SCROLLABLE);
+        ui_scrolls(root);
         lv_obj_set_scroll_dir(root, LV_DIR_VER);
     }
     lv_obj_t *lp = ui_panel(root, "waiting on"), *lo = lv_obj_get_parent(lp);
@@ -205,7 +205,7 @@ void timers_build(lv_obj_t *content, lv_obj_t *rail) {
         lv_obj_set_width(ho, 1);
         lv_obj_set_flex_grow(lo, 5);
         lv_obj_set_flex_grow(ho, 4);
-        lv_obj_add_flag(lp, LV_OBJ_FLAG_SCROLLABLE);
+        ui_scrolls(lp);
         lv_obj_set_scroll_dir(lp, LV_DIR_VER);
     }
     s_list = lp;

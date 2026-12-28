@@ -125,17 +125,18 @@ fn run_minutes(a: &serde_json::Value, b: &serde_json::Value) -> f64 {
     8.0 + travel
 }
 
+/// Commodities the panels can list.
+const ROWS: usize = 40;
+
 impl TradeInfo {
     pub fn publish(&self, snap: &mut Snapshot, cargo_scu: Option<i32>) {
         snap.put(id::TRADE_STATE, Value::U8(self.state));
         snap.put(id::TRADE_WHERE, Value::Str(self.terminal.clone()));
         snap.put(id::CARGO_SCU, cargo_scu.map_or(Value::Absent, Value::I32));
-        let rows = [
-            id::TRADE0, id::TRADE1, id::TRADE2, id::TRADE3, id::TRADE4, id::TRADE5, id::TRADE6, id::TRADE7,
-            id::TRADE8, id::TRADE9, id::TRADE10, id::TRADE11, id::TRADE12, id::TRADE13,
-        ];
-        for (i, f) in rows.iter().enumerate() {
-            snap.put(*f, self.rows.get(i).cloned().map_or(Value::Absent, Value::Str));
+        for i in 0..ROWS {
+            let k = i as u16;
+            let f = if i < 8 { id::TRADE0 + k } else if i < 14 { id::TRADE8 + k - 8 } else { id::TRADE14 + k - 14 };
+            snap.put(f, self.rows.get(i).cloned().map_or(Value::Absent, Value::Str));
         }
         let routes = [id::ROUTE0, id::ROUTE1, id::ROUTE2, id::ROUTE3, id::ROUTE4, id::ROUTE5];
         for (i, f) in routes.iter().enumerate() {
@@ -225,7 +226,7 @@ pub fn wants(p: &serde_json::Value) -> bool {
 }
 
 /// Commodity rows from a commodities_prices answer: biggest trades first, every commodity the
-/// terminal buys or sells (out of stock too), up to 14.
+/// terminal buys or sells (out of stock too).
 pub fn rows_from_prices(prices: &[serde_json::Value]) -> Vec<String> {
     let mut v: Vec<(f64, String)> = prices
         .iter()
@@ -240,7 +241,7 @@ pub fn rows_from_prices(prices: &[serde_json::Value]) -> Vec<String> {
         .filter(|(w, _)| *w > 0.0)
         .collect();
     v.sort_by(|a, b| b.0.total_cmp(&a.0));
-    v.into_iter().take(14).map(|x| x.1).collect()
+    v.into_iter().take(ROWS).map(|x| x.1).collect()
 }
 
 /// Route rows from a commodities_routes answer, ranked by profit for a hold of `scu`.

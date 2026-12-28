@@ -551,6 +551,58 @@ pub mod id {
     pub const RUN_DO4: u16 = 0x101D;
     /// See run_do0
     pub const RUN_DO5: u16 = 0x101E;
+    /// Commodity here (more rows)
+    pub const TRADE14: u16 = 0x1020;
+    /// Commodity here (more rows)
+    pub const TRADE15: u16 = 0x1021;
+    /// Commodity here (more rows)
+    pub const TRADE16: u16 = 0x1022;
+    /// Commodity here (more rows)
+    pub const TRADE17: u16 = 0x1023;
+    /// Commodity here (more rows)
+    pub const TRADE18: u16 = 0x1024;
+    /// Commodity here (more rows)
+    pub const TRADE19: u16 = 0x1025;
+    /// Commodity here (more rows)
+    pub const TRADE20: u16 = 0x1026;
+    /// Commodity here (more rows)
+    pub const TRADE21: u16 = 0x1027;
+    /// Commodity here (more rows)
+    pub const TRADE22: u16 = 0x1028;
+    /// Commodity here (more rows)
+    pub const TRADE23: u16 = 0x1029;
+    /// Commodity here (more rows)
+    pub const TRADE24: u16 = 0x102A;
+    /// Commodity here (more rows)
+    pub const TRADE25: u16 = 0x102B;
+    /// Commodity here (more rows)
+    pub const TRADE26: u16 = 0x102C;
+    /// Commodity here (more rows)
+    pub const TRADE27: u16 = 0x102D;
+    /// Commodity here (more rows)
+    pub const TRADE28: u16 = 0x102E;
+    /// Commodity here (more rows)
+    pub const TRADE29: u16 = 0x102F;
+    /// Commodity here (more rows)
+    pub const TRADE30: u16 = 0x1030;
+    /// Commodity here (more rows)
+    pub const TRADE31: u16 = 0x1031;
+    /// Commodity here (more rows)
+    pub const TRADE32: u16 = 0x1032;
+    /// Commodity here (more rows)
+    pub const TRADE33: u16 = 0x1033;
+    /// Commodity here (more rows)
+    pub const TRADE34: u16 = 0x1034;
+    /// Commodity here (more rows)
+    pub const TRADE35: u16 = 0x1035;
+    /// Commodity here (more rows)
+    pub const TRADE36: u16 = 0x1036;
+    /// Commodity here (more rows)
+    pub const TRADE37: u16 = 0x1037;
+    /// Commodity here (more rows)
+    pub const TRADE38: u16 = 0x1038;
+    /// Commodity here (more rows)
+    pub const TRADE39: u16 = 0x1039;
     /// 0 off, 1 recording, 2 playing back, 3 paused
     pub const REC_STATE: u16 = 0x1100;
     /// Playback position s (while recording: length so far)
@@ -1593,6 +1645,32 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x101C, "run_do3", Ty::Str),
     (0x101D, "run_do4", Ty::Str),
     (0x101E, "run_do5", Ty::Str),
+    (0x1020, "trade14", Ty::Str),
+    (0x1021, "trade15", Ty::Str),
+    (0x1022, "trade16", Ty::Str),
+    (0x1023, "trade17", Ty::Str),
+    (0x1024, "trade18", Ty::Str),
+    (0x1025, "trade19", Ty::Str),
+    (0x1026, "trade20", Ty::Str),
+    (0x1027, "trade21", Ty::Str),
+    (0x1028, "trade22", Ty::Str),
+    (0x1029, "trade23", Ty::Str),
+    (0x102A, "trade24", Ty::Str),
+    (0x102B, "trade25", Ty::Str),
+    (0x102C, "trade26", Ty::Str),
+    (0x102D, "trade27", Ty::Str),
+    (0x102E, "trade28", Ty::Str),
+    (0x102F, "trade29", Ty::Str),
+    (0x1030, "trade30", Ty::Str),
+    (0x1031, "trade31", Ty::Str),
+    (0x1032, "trade32", Ty::Str),
+    (0x1033, "trade33", Ty::Str),
+    (0x1034, "trade34", Ty::Str),
+    (0x1035, "trade35", Ty::Str),
+    (0x1036, "trade36", Ty::Str),
+    (0x1037, "trade37", Ty::Str),
+    (0x1038, "trade38", Ty::Str),
+    (0x1039, "trade39", Ty::Str),
     (0x1100, "rec_state", Ty::U8),
     (0x1101, "rec_pos_s", Ty::F32),
     (0x1102, "rec_len_s", Ty::F32),

@@ -2337,7 +2337,7 @@ static void emotes_cb(lv_event_t *e) {
     lv_obj_set_style_pad_row(b, gap, 0);
     lv_obj_set_style_pad_column(b, gap, 0);
     lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW_WRAP);
-    lv_obj_add_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+    ui_scrolls(b);
     lv_obj_set_scroll_dir(b, LV_DIR_VER);
     lv_obj_update_layout(s_sheet);
     int w = lv_obj_get_content_width(b), cols = w > 900 ? 7 : w > 520 ? 5 : w > 330 ? 4 : 3, bw = (w - gap * (cols - 1)) / cols;
@@ -4459,7 +4459,7 @@ static void wifi_open_cb(lv_event_t *e) {
     WF.list = ui_col(WF.root, 4);
     lv_obj_set_width(WF.list, LV_PCT(100));
     lv_obj_set_flex_grow(WF.list, 1);
-    lv_obj_add_flag(WF.list, LV_OBJ_FLAG_SCROLLABLE);
+    ui_scrolls(WF.list);
     WF.poll = lv_timer_create(wifi_poll_cb, 300, NULL);
     wifi_scan_cb(NULL);
 }
@@ -4703,7 +4703,7 @@ void settings_build(lv_obj_t *content) {
         lv_obj_t *ver = ui_label(p, F.body, T->accent, v);
         lv_obj_set_width(ver, LV_PCT(100));
     }
-    lv_obj_add_flag(p, LV_OBJ_FLAG_SCROLLABLE);
+    ui_scrolls(p);
     lv_obj_update_layout(pp);
     int cw = lv_obj_get_content_width(p);
     int per = g_compact ? 3 : 4;

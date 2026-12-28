@@ -68,7 +68,7 @@ void alerts_build(lv_obj_t *content, lv_obj_t *rail) {
     bool left = T->frame == VT_FRAME_ELBOW;
     lv_obj_align(s_count, left ? LV_ALIGN_TOP_LEFT : LV_ALIGN_TOP_RIGHT, left ? 0 : g_compact ? -4 : -8, 0);
     s_list = p;
-    lv_obj_add_flag(p, LV_OBJ_FLAG_SCROLLABLE);
+    ui_scrolls(p);
     lv_obj_set_scroll_dir(p, LV_DIR_VER);
     lv_obj_set_flex_flow(p, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(p, g_compact ? 3 : 6, 0);

@@ -51,7 +51,7 @@ void buttons_build(lv_obj_t *scr) {
     lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_style_pad_row(grid, pad, 0);
     lv_obj_set_style_pad_column(grid, pad, 0);
-    lv_obj_add_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
+    ui_scrolls(grid);
     s_grid = grid;
     // As many columns as fit buttons a thumb can hit (about 90 px wide).
     int cols = (g_w - pad * 2) / (g_compact ? 76 : 120);

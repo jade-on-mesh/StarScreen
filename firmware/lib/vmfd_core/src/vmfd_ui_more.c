@@ -293,6 +293,11 @@ static void hitring_draw_cb(lv_event_t *e) {
 // ---- Page state ----------------------------------------------------------------------------------------
 
 #define RD_STATIONS 16   // the most radio stations shown
+#ifdef VMFD_LV_BUILTIN_MEM
+enum { TRADE_ROWS = 14 };
+#else
+enum { TRADE_ROWS = 40 };
+#endif
 static struct {
     // combat
     lv_obj_t *t_none, *t_body, *t_name, *t_maker, *t_holo, *t_range, *t_close, *t_aspect, *t_hull, *t_sub[6], *t_note;
@@ -307,7 +312,7 @@ static struct {
     lv_obj_t *m_needs, *m_brief_h, *m_brief, *m_en_h, *m_en[3], *m_opens;
     lv_obj_t *op, *cpw, *r_box, *r_where, *r_head[4], *r_list[4], *r_none, *r_lhead, *r_loot;   // the resources, big
     // trade
-    lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[14][5], *tr_routes[6][3], *tr_body, *tr_rh, *tr_hh, *tr_chain, *tr_run, *tr_run_t, *tr_run_do;
+    lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[TRADE_ROWS][5], *tr_list, *tr_routes[6][3], *tr_body, *tr_rh, *tr_hh, *tr_chain, *tr_run, *tr_run_t, *tr_run_do;
     // wing
     lv_obj_t *w_msg, *w_state, *w_cards[6], *w_handle[6], *w_seen[6], *w_ship[6], *w_place[6], *w_bars[6], *w_hull[6], *w_shd[6],
         *w_bell[6], *w_pingall, *w_note;
@@ -1160,6 +1165,13 @@ static void refresh_cb(lv_event_t *e) {
     ui_toast("Fetching prices", SEV_NONE);
 }
 
+// Every commodity a terminal trades: rows are made as they're needed. The smallest boards keep to
+// the fourteen biggest.
+static const int TR_COLS[5] = {7, 3, 4, 3, 3};
+static const char *trade_row_field(int i) {
+    return vmfd_get_s((uint16_t)(i < 8 ? VF_TRADE0 + i : i < 14 ? VF_TRADE8 + (i - 8) : VF_TRADE14 + (i - 14)));
+}
+
 static void price(char *out, size_t n, const char *v) {
     long x = atol(v);
     if (x <= 0) { snprintf(out, n, "-"); return; }
@@ -1236,21 +1248,23 @@ static void build_trade(void) {
     lv_obj_t *here = panel(M.tr_body, "here", 1, false);
     // The name gets the room: prices and stock are a few digits.
     // Prices are per SCU; stock is what it sells, wanted what it buys.
-    static const int pc5[5] = {7, 3, 3, 3, 3};
-    lv_obj_t *hr = M.tr_hh = grid_row(here, 5, pc5, NULL, T->dim);
+    lv_obj_t *hr = M.tr_hh = grid_row(here, 5, TR_COLS, NULL, T->dim);
     static const char *h5[5] = {"Commodity", "Buy", "Sell", "Stock", "Wanted"};   // prices per SCU, stock in SCU
     for (int c = 0; c < 5; c++) ui_set_text(lv_obj_get_child(hr, c), ui_up(h5[c]));
-    // Every commodity the terminal trades (up to 14); the list scrolls when they don't all fit.
-    int rows = g_h < 300 ? 8 : 14;
+    // Every commodity the terminal trades: the list scrolls, with its bar at the right.
     lv_obj_t *list = ui_box(here);
     lv_obj_set_width(list, LV_PCT(100));
     lv_obj_set_flex_grow(list, 1);
     lv_obj_set_height(list, 1);
     lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(list, lv_obj_get_style_pad_row(here, 0), 0);
-    lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
+    ui_scrolls(list);
     lv_obj_set_scroll_dir(list, LV_DIR_VER);
-    for (int i = 0; i < rows; i++) grid_row(list, 5, pc5, M.tr_rows[i], T->text);
+    lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_set_style_pad_right(list, g_compact ? 5 : 8, 0);
+    lv_obj_set_style_pad_right(hr, g_compact ? 5 : 8, 0);
+    M.tr_list = list;
+    for (int i = 0; i < 8; i++) grid_row(list, 5, TR_COLS, M.tr_rows[i], T->text);
     lv_obj_t *runs = panel(M.tr_body, "best runs", 1, false);
     static const int pc3[3] = {8, 3, 4};
     lv_obj_t *rh = M.tr_rh = grid_row(runs, 3, pc3, NULL, T->dim);
@@ -1340,15 +1354,34 @@ static void update_trade(void) {
     else snprintf(b, sizeof b, "--");
     ui_chip_set(M.tr_age, b, age > 720 ? SEV_CAUTION : SEV_NONE);
     if (st != 2) return;
-    for (int i = 0; i < 14 && M.tr_rows[i][0]; i++) {
+    bool narrow = false;
+    {
+        lv_obj_t *l = M.tr_rows[0][2];
+        lv_point_t sz;
+        lv_text_get_size(&sz, "888,888", lv_obj_get_style_text_font(l, 0), lv_obj_get_style_text_letter_space(l, 0), 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        int w = lv_obj_get_content_width(l);
+        narrow = w > 0 && sz.x > w;
+    }
+    for (int i = 0; i < TRADE_ROWS; i++) {
         char f[FMAX][FLEN];
-        int n = split(vmfd_get_s((uint16_t)(i < 8 ? VF_TRADE0 + i : VF_TRADE8 + (i - 8))), f);
+        int n = split(trade_row_field(i), f);
+        if (!M.tr_rows[i][0]) {
+            if (n < 5) break;
+            grid_row(M.tr_list, 5, TR_COLS, M.tr_rows[i], T->text);
+        }
         lv_obj_t *row = lv_obj_get_parent(M.tr_rows[i][0]);
         if (n < 5) { for (int c = 0; c < 5; c++) ui_set_text(M.tr_rows[i][c], ""); lv_obj_add_flag(row, LV_OBJ_FLAG_HIDDEN); continue; }
         lv_obj_remove_flag(row, LV_OBJ_FLAG_HIDDEN);
         ui_set_text(M.tr_rows[i][0], f[0]);
-        price(b, sizeof b, f[1]); ui_set_text(M.tr_rows[i][1], b);
-        price(b, sizeof b, f[2]); ui_set_text(M.tr_rows[i][2], b);
+        for (int c = 1; c < 3; c++) {
+            // Millions as "1.30M"; where the column hasn't room for six figures, thousands as "410k",
+            // the whole list alike.
+            long v = atol(f[c]);
+            if (v >= 1000000) snprintf(b, sizeof b, narrow ? "%.1fM" : "%.2fM", v / 1e6);
+            else if (narrow && v >= 10000) snprintf(b, sizeof b, "%.0fk", v / 1e3);
+            else price(b, sizeof b, f[c]);
+            ui_set_text(M.tr_rows[i][c], b);
+        }
         for (int c = 0; c < 2; c++) {
             long v = atol(f[3 + c]);
             if (v > 0) ui_fmt_thousands(b, sizeof b, v); else snprintf(b, sizeof b, "-");
@@ -1519,7 +1552,7 @@ static void build_wing(void) {
     lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(col, gap, 0);
     // Crew mode, an operation and six wingmates are more than a small screen holds: the page scrolls.
-    lv_obj_add_flag(col, LV_OBJ_FLAG_SCROLLABLE);
+    ui_scrolls(col);
     lv_obj_set_scroll_dir(col, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(col, LV_SCROLLBAR_MODE_AUTO);
     lv_obj_t *head = ui_box(col);
@@ -1856,7 +1889,7 @@ static void build_log(void) {
     lv_obj_set_flex_flow(body, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(body, gap, 0);
     lv_obj_t *fl = panel(body, "flights", 2, false);
-    lv_obj_add_flag(fl, LV_OBJ_FLAG_SCROLLABLE);
+    ui_scrolls(fl);
     lv_obj_set_scrollbar_mode(fl, LV_SCROLLBAR_MODE_OFF);
     for (int i = 0; i < 6; i++) {
         M.r_flights[i] = ui_nav_btn(fl, "", flight_cb, (void *)(intptr_t)i, false);
@@ -1865,7 +1898,7 @@ static void build_log(void) {
         if (l) { lv_obj_set_width(l, LV_PCT(100)); lv_obj_set_style_text_font(l, F.small, 0); one_line(l); }
     }
     lv_obj_t *db = panel(body, "debrief", 3, false);
-    lv_obj_add_flag(db, LV_OBJ_FLAG_SCROLLABLE);
+    ui_scrolls(db);
     lv_obj_set_scrollbar_mode(db, LV_SCROLLBAR_MODE_AUTO);
     for (int i = 0; i < 8; i++) M.r_dbf[i][0] = kv(db, F.small, &M.r_dbf[i][1]);
 }
@@ -2252,7 +2285,7 @@ static void build_radio(void) {
     lv_obj_set_size(M.rd_strip, LV_PCT(100), strip);
     lv_obj_set_flex_flow(M.rd_strip, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(M.rd_strip, g_compact ? 6 : 8, 0);
-    lv_obj_add_flag(M.rd_strip, LV_OBJ_FLAG_SCROLLABLE);
+    ui_scrolls(M.rd_strip);
     lv_obj_remove_flag(M.rd_strip, LV_OBJ_FLAG_GESTURE_BUBBLE | LV_OBJ_FLAG_SCROLL_CHAIN);
     lv_obj_set_scroll_dir(M.rd_strip, LV_DIR_HOR);
     lv_obj_set_scrollbar_mode(M.rd_strip, LV_SCROLLBAR_MODE_OFF);

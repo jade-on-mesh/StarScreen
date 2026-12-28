@@ -55,6 +55,7 @@ void ui_fmt_duration(char *out, size_t n, float seconds);
 void ui_fmt_speed(char *out, size_t n, float mps, const char **unit);
 
 // Containers.
+void ui_scrolls(lv_obj_t *o);                                    // a box whose contents scroll under a finger
 lv_obj_t *ui_box(lv_obj_t *parent);                              // bare, transparent, no scroll
 lv_obj_t *ui_row(lv_obj_t *parent, int gap);
 lv_obj_t *ui_col(lv_obj_t *parent, int gap);

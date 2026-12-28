@@ -633,7 +633,7 @@ static lv_obj_t *sheet_list(const char *title) {
     lv_obj_t *b = ui_sheet_open(title);
     lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(b, g_compact ? 4 : 6, 0);
-    lv_obj_add_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+    ui_scrolls(b);
     lv_obj_set_scroll_dir(b, LV_DIR_VER);
     return b;
 }

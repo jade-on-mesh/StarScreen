@@ -107,7 +107,7 @@ static void build_tab(void) {
         int tw = (g_w - UI_PAD * 2 - 3 * UI_PAD) / 4;
         for (int i = 0; i < 12; i++) ui_tile(s_tab_area, TILES[i].name, TILES[i].action, TILES[i].field, tw, th);
     } else if (s_tab == 2) {
-        lv_obj_add_flag(s_tab_area, LV_OBJ_FLAG_SCROLLABLE);
+        ui_scrolls(s_tab_area);
         int bh = 30;
         char v[64];
         snprintf(v, sizeof v, "StarScreen %s  |  %s", VMFD_FW_VERSION, vmfd_board_id());
