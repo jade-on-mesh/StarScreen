@@ -710,9 +710,23 @@ async fn main() -> Result<()> {
     {
         let game_links = Arc::clone(&game_links);
         let action_keys = !args.no_action_keys;
+        let power_tx = act_tx.clone();
         tokio::spawn(async move {
             while let Some(mut req) = act_rx.recv().await {
                 req.action = actions::current(&req.action).to_owned();
+                // Powering up a dead ship: its switch may read on already, and flipping that turns it
+                // off. Set it on; still dead two seconds later, flight ready does it.
+                if matches!(req.action.as_str(), "v_power_toggle" | "v_power_set_on") && snapshot::COLD.load(std::sync::atomic::Ordering::Relaxed) {
+                    req.action = "v_power_set_on".into();
+                    let again = power_tx.clone();
+                    tokio::spawn(async move {
+                        tokio::time::sleep(Duration::from_secs(2)).await;
+                        if snapshot::COLD.load(std::sync::atomic::Ordering::Relaxed) {
+                            tracing::info!("still no power: flight ready");
+                            let _ = again.try_send(ActionRequest { panel: "power".into(), action: "v_flightready".into(), hold_ms: 0, reply: Box::new(|_| {}) });
+                        }
+                    });
+                }
                 // Ships holographic or as wire frames, from a panel's Settings.
                 if let Some(look) = req.action.strip_prefix("starscreen_ship_look_") {
                     holo::set_look(&paths::data_dir(), look == "holographic");

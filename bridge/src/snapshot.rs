@@ -449,7 +449,31 @@ pub fn build(frame: &TelemetryStreamResponse, contract: Option<&TrackedContract>
     }
     b.b(id::TURRET_PRESENT, frame.turret.is_some());
 
+    let cold = cold_ship(&b.snap);
+    COLD.store(cold, std::sync::atomic::Ordering::Relaxed);
+    if cold {
+        for f in [id::PWR_PLANTS, id::PWR_ENGINES, id::PWR_WEAPONS, id::PWR_COOLERS, id::PWR_LIFE, id::PWR_GRAVITY, id::PWR_SENSORS, id::PWR_SHIELD_GEN, id::PWR_SHIELD_EMIT] {
+            b.snap.put(f, Value::Bool(false));
+        }
+    }
     b.snap
+}
+
+/// The ship you're in is dead, whatever its switches say (`cold_ship`).
+pub static COLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A ship you find powered off can still have its switches sent as on: plants, coolers, weapons,
+/// often life support and sensors. What a dead ship never sends is fuel: hydrogen reads nothing (or
+/// 0) and there's no quantum fuel, until the moment it powers up. In 139 recorded flights that went
+/// with engines off every time. (Only from the pilot's seat: a passenger is sent no fuel at all.)
+fn cold_ship(s: &Snapshot) -> bool {
+    let is = |f, v: Value| s.get(f).same(&v);
+    let dry = match s.get(id::H2_FUEL) {
+        Value::Absent => true,
+        Value::F32(v) => *v <= 0.0,
+        _ => false,
+    };
+    is(id::VEH_PRESENT, Value::Bool(true)) && is(id::VEH_TYPE, Value::U8(1)) && is(id::CREW_ROLE, Value::U8(1)) && is(id::PWR_ENGINES, Value::Bool(false)) && dry && matches!(s.get(id::QT_FUEL), Value::Absent)
 }
 
 /// Game text with typographic quotes and dashes made plain, which every panel font has
@@ -475,6 +499,28 @@ mod tests {
 
     /// As recorded on 27 December: in the Dragonfly's back seat and the Zeus's co-pilot's the tank,
     /// compass and climb read 0 all flight, engines running; the pilot's tank reads 0 with them off.
+    #[test]
+    fn a_dead_ship_is_off_whatever_its_switches_say() {
+        // A Zeus Mk II CL sat in at Area18 on 27 December, powered off: as the game sent it.
+        let mut s = Snapshot::empty();
+        for (f, v) in [(id::VEH_PRESENT, Value::Bool(true)), (id::VEH_TYPE, Value::U8(1)), (id::CREW_ROLE, Value::U8(1)), (id::PWR_PLANTS, Value::Bool(true)), (id::PWR_WEAPONS, Value::Bool(true)), (id::PWR_COOLERS, Value::Bool(true)), (id::PWR_ENGINES, Value::Bool(false))] {
+            s.put(f, v);
+        }
+        assert!(cold_ship(&s));
+        s.put(id::H2_FUEL, Value::F32(0.0));
+        assert!(cold_ship(&s), "or a hydrogen reading of nothing");
+        // Powered up, engines still off.
+        s.put(id::H2_FUEL, Value::F32(0.82));
+        s.put(id::QT_FUEL, Value::F32(1.0));
+        assert!(!cold_ship(&s));
+        // Run dry in flight: the quantum tank still reads. A passenger's seat gets no fuel at all.
+        s.put(id::H2_FUEL, Value::F32(0.0));
+        assert!(!cold_ship(&s));
+        s.put(id::QT_FUEL, Value::Absent);
+        s.put(id::CREW_ROLE, Value::U8(3));
+        assert!(!cold_ship(&s));
+    }
+
     #[test]
     fn a_dial_the_game_does_not_send_is_not_a_zero() {
         use std::time::{Duration, Instant};
