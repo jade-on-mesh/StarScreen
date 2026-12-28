@@ -382,15 +382,16 @@ mark { background: var(--mark); color: var(--mark-text); border-radius: 3px; }
 </section><section id="trade-and-your-hold">
 <h2>Trade and your hold</h2>
 <figure><img src="manual/hold.webp" alt="The Trade page with your hold open" width="800" height="480" loading="lazy"></figure>
-<p>On the left, what the terminal where you are buys and sells. On the right, three tabs.</p>
+<p>On the left, what the terminal where you are buys and sells. On the right, four tabs. (On a panel too small for four, there's one button: touch it for the next.)</p>
 <table class="t"><thead><tr><th>Touch</th><th>What happens</th></tr></thead><tbody>
 <tr><td><b>From here</b></td><td>The best runs starting where you are.</td></tr>
-<tr><td><b>All of Stanton</b> (or your system)</td><td>The best runs anywhere in it.</td></tr>
+<tr><td><b>Stanton</b> (or the system you are in)</td><td>The best runs anywhere in it.</td></tr>
 <tr><td><b>A run</b></td><td>Starts it and guides you. Stop the one you're on first.</td></tr>
 <tr><td><b>Done here</b></td><td>The terminal had less than planned: go on with what you've got.</td></tr>
 <tr><td><b>Hold</b></td><td>What you're carrying, and where it sells best.</td></tr>
 <tr><td><b>+</b> and <b>−</b> in the hold</td><td>One SCU more or less. Hold for ten.</td></tr>
 <tr><td><b>Guide me there</b></td><td>Sets a course to sell it.</td></tr>
+<tr><td><b>Money</b></td><td>Your aUEC, today's money and the last two weeks: up is money in, down is money out. The newest changes are underneath.</td></tr>
 <tr><td><b>My list</b></td><td>Your shopping list. Touch a thing to tick it off.</td></tr>
 <tr><td><b>The circular arrow</b></td><td>Fetches the prices again.</td></tr>
 </tbody></table>
@@ -411,6 +412,7 @@ mark { background: var(--mark); color: var(--mark-text); border-radius: 3px; }
 <tr><td><q class="say">take me to sell my hold</q></td><td>Sets a course there.</td></tr>
 <tr><td><q class="say">empty the hold</q></td><td>Clears it.</td></tr>
 </tbody></table>
+<figure><img src="manual/money.webp" alt="The Money tab" width="800" height="480" loading="lazy"></figure>
 <p>The game doesn't tell other programs what's in your hold, so you tell StarScreen. What you buy and sell at terminals is counted for you.</p>
 <table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
 <tr><td><q class="say">how much money do I have</q></td><td>Your balance.</td></tr>
@@ -500,6 +502,7 @@ mark { background: var(--mark); color: var(--mark-text); border-radius: 3px; }
 <table class="t"><thead><tr><th>Touch</th><th>What happens</th></tr></thead><tbody>
 <tr><td><b>A station's logo</b></td><td>Plays it. Swipe the row for more.</td></tr>
 <tr><td><b>Play</b>, <b>Stop</b></td><td>The station you had last.</td></tr>
+<tr><td><b>Request</b></td><td>Search The People's Radio's library and ask for a song.</td></tr>
 <tr><td><b>Vol +</b>, <b>Vol −</b></td><td>Louder, quieter.</td></tr>
 <tr><td><b>The waveform</b></td><td>Changes how it looks: bars, fine lines, equaliser.</td></tr>
 </tbody></table>
@@ -511,7 +514,10 @@ mark { background: var(--mark); color: var(--mark-text); border-radius: 3px; }
 <tr><td><q class="say">give me a rock station</q> <q class="say">put on something calm</q></td><td>Picks a station that suits.</td></tr>
 <tr><td><q class="say">stop the radio</q> <q class="say">turn it up</q> <q class="say">turn it down</q></td><td>As they say.</td></tr>
 </tbody></table>
+<p>While The People's Radio is picked, the page also says which show is on, until when, and what's next.</p>
 <p><b>Song requests</b> go to The People's Radio, whatever is playing. StarScreen looks the song up in the station's library first, by how it sounds, so names that are hard to spell still work.</p>
+<figure><img src="manual/songs.webp" alt="Searching for a song" width="800" height="480" loading="lazy"></figure>
+<p>On the panel, touch <b>Request</b>, type part of a song or an artist, then touch a song <b>twice</b>: once to pick it, once to send it. Songs marked "Asked for lately" have to wait a while.</p>
 <table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
 <tr><td><q class="say">tell the People's Radio to play Daft Punk</q> <q class="say">play Neural Link on the radio</q></td><td>Requests it.</td></tr>
 <tr><td><q class="say">request a song</q></td><td>Your companion asks which one.</td></tr>
@@ -540,6 +546,7 @@ mark { background: var(--mark); color: var(--mark-text); border-radius: 3px; }
 <p>Every flight is recorded on your PC.</p>
 <table class="t"><thead><tr><th>Touch</th><th>What happens</th></tr></thead><tbody>
 <tr><td><b>A flight</b></td><td>Its debrief: time, distance, jumps, fights, landings.</td></tr>
+<tr><td><b>The line above the debrief</b></td><td>The path you flew, seen from above with north up. It ends at the amber dot, and is dashed over a quantum jump. Touch it to make it big, and again for the figures.</td></tr>
 <tr><td><b>Play</b>, <b>the pause button</b></td><td>Plays it back on all your panels.</td></tr>
 <tr><td><b>The start button</b></td><td>Back to the beginning.</td></tr>
 <tr><td><b>Drag the bar</b></td><td>Anywhere in the flight. The marks are jumps, fights, landings and deaths.</td></tr>

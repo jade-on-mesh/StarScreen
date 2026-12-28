@@ -394,17 +394,18 @@ The Resources page lists what you can mine or pick where you are, with its chanc
 
 ![The Trade page with your hold open](manual/hold.webp)
 
-On the left, what the terminal where you are buys and sells. On the right, three tabs.
+On the left, what the terminal where you are buys and sells. On the right, four tabs. (On a panel too small for four, there's one button: touch it for the next.)
 
 | Touch | What happens |
 |---|---|
 | **From here** | The best runs starting where you are. |
-| **All of Stanton** (or your system) | The best runs anywhere in it. |
+| **Stanton** (or the system you are in) | The best runs anywhere in it. |
 | **A run** | Starts it and guides you. Stop the one you're on first. |
 | **Done here** | The terminal had less than planned: go on with what you've got. |
 | **Hold** | What you're carrying, and where it sells best. |
 | **+** and **−** in the hold | One SCU more or less. Hold for ten. |
 | **Guide me there** | Sets a course to sell it. |
+| **Money** | Your aUEC, today's money and the last two weeks: up is money in, down is money out. The newest changes are underneath. |
 | **My list** | Your shopping list. Touch a thing to tick it off. |
 | **The circular arrow** | Fetches the prices again. |
 
@@ -425,6 +426,8 @@ On the left, what the terminal where you are buys and sells. On the right, three
 | *where can I sell my salvage* | The best place. |
 | *take me to sell my hold* | Sets a course there. |
 | *empty the hold* | Clears it. |
+
+![The Money tab](manual/money.webp)
 
 The game doesn't tell other programs what's in your hold, so you tell StarScreen. What you buy and sell at terminals is counted for you.
 
@@ -540,6 +543,7 @@ Everything you're waiting on, soonest first: your contract, your refinery orders
 |---|---|
 | **A station's logo** | Plays it. Swipe the row for more. |
 | **Play**, **Stop** | The station you had last. |
+| **Request** | Search The People's Radio's library and ask for a song. |
 | **Vol +**, **Vol −** | Louder, quieter. |
 | **The waveform** | Changes how it looks: bars, fine lines, equaliser. |
 
@@ -552,7 +556,13 @@ Everything you're waiting on, soonest first: your contract, your refinery orders
 | *give me a rock station* · *put on something calm* | Picks a station that suits. |
 | *stop the radio* · *turn it up* · *turn it down* | As they say. |
 
+While The People's Radio is picked, the page also says which show is on, until when, and what's next.
+
 **Song requests** go to The People's Radio, whatever is playing. StarScreen looks the song up in the station's library first, by how it sounds, so names that are hard to spell still work.
+
+![Searching for a song](manual/songs.webp)
+
+On the panel, touch **Request**, type part of a song or an artist, then touch a song **twice**: once to pick it, once to send it. Songs marked "Asked for lately" have to wait a while.
 
 | Say | What happens |
 |---|---|
@@ -592,6 +602,7 @@ Every flight is recorded on your PC.
 | Touch | What happens |
 |---|---|
 | **A flight** | Its debrief: time, distance, jumps, fights, landings. |
+| **The line above the debrief** | The path you flew, seen from above with north up. It ends at the amber dot, and is dashed over a quantum jump. Touch it to make it big, and again for the figures. |
 | **Play**, **the pause button** | Plays it back on all your panels. |
 | **The start button** | Back to the beginning. |
 | **Drag the bar** | Anywhere in the flight. The marks are jumps, fights, landings and deaths. |

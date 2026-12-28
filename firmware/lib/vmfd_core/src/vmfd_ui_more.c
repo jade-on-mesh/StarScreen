@@ -308,18 +308,21 @@ static struct {
     lv_obj_t *m_needs, *m_brief_h, *m_brief, *m_en_h, *m_en[3], *m_opens;
     lv_obj_t *op, *cpw, *r_box, *r_where, *r_head[4], *r_list[4], *r_none, *r_lhead, *r_loot;   // the resources, big
     // trade
-    lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[TRADE_SEEN][5], *tr_list, *tr_here, *tr_hb, *tr_tabs, *tr_tab[3], *tr_holdl, *hd_row[8][3], *hd_sum, *hd_sell, *hd_go, *tr_sysl, *tr_sys[8][3], *tr_sysn, *tr_routes[6][3], *tr_body, *tr_rh, *tr_hh, *tr_chain, *tr_run, *tr_run_t, *tr_run_do;
+    lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[TRADE_SEEN][5], *tr_list, *tr_here, *tr_hb, *tr_tabs, *tr_tab[4], *tr_holdl, *tr_moneyl, *mo_bal, *mo_day, *mo_bars, *mo_fort, *mo_row[6][3], *hd_row[8][3], *hd_sum, *hd_sell, *hd_go, *tr_sysl, *tr_sys[8][3], *tr_sysn, *tr_routes[6][3], *tr_body, *tr_rh, *tr_hh, *tr_chain, *tr_run, *tr_run_t, *tr_run_do;
+    bool tr_one;         // no room for the tabs side by side: one, that goes round
+    uint8_t tr_can;      // the tabs there are
     // wing
     lv_obj_t *w_msg, *w_state, *w_cards[6], *w_handle[6], *w_seen[6], *w_ship[6], *w_place[6], *w_bars[6], *w_hull[6], *w_shd[6],
         *w_bell[6], *w_pingall, *w_note;
     lv_obj_t *c_box, *c_title, *c_rows[4], *c_note;
     char w_names[6][FLEN];
     // recorder
-    lv_obj_t *r_state, *r_name, *r_time, *r_bar, *r_play, *r_flights[6], *r_dbf[8][2], *r_rec;
+    lv_obj_t *r_state, *r_name, *r_time, *r_bar, *r_play, *r_flights[6], *r_dbf[8][2], *r_rec, *r_path, *r_dbox;
+    bool r_big;
     int r_selected;
     uint32_t r_last_seek;
     // radio
-    lv_obj_t *rd_box, *rd_art, *rd_disc, *rd_station, *rd_title, *rd_status, *rd_wave;
+    lv_obj_t *rd_box, *rd_art, *rd_disc, *rd_station, *rd_title, *rd_status, *rd_wave, *rd_show, *rd_ask;
     int32_t rd_art_gen;
     // The row of stations under the waveform.
     lv_obj_t *rd_strip, *rd_tile[RD_STATIONS], *rd_logo[RD_STATIONS], *rd_name[RD_STATIONS];
@@ -1169,7 +1172,7 @@ static const char *trade_row_field(int i) {
 }
 
 static int16_t s_tr_top, s_tr_n, s_tr_fit, s_tr_dy, s_tr_v;
-static uint8_t s_tr_tab;   // 0 runs from here, 1 in the system, 2 what's in your hold
+static uint8_t s_tr_tab;   // 0 runs from here, 1 in the system, 2 what's in your hold, 3 your money
 static void update_trade(void);
 static void tr_move(int d) {
     int last = s_tr_n > s_tr_fit ? s_tr_n - s_tr_fit : 0, t = s_tr_top + d;
@@ -1241,7 +1244,10 @@ static void wing_op_cb(lv_event_t *e);
 // Best runs: from the terminal you're at, or anywhere in the system you're in (the bridge works
 // both out). Kept while the panel's on.
 static void tr_tab_cb(lv_event_t *e) {
-    s_tr_tab = (uint8_t)(intptr_t)lv_event_get_user_data(e);
+    int t = (int)(intptr_t)lv_event_get_user_data(e);
+    // One button where there's no room for them all: on to the next.
+    if (M.tr_one) for (int k = 1; k <= 4; k++) if (M.tr_can >> ((t + k) & 3) & 1) { t = (t + k) & 3; break; }
+    s_tr_tab = (uint8_t)t;
     update_trade();
 }
 static void tr_sys_cb(lv_event_t *e) {
@@ -1328,23 +1334,109 @@ static void update_hold(void) {
     show(M.hd_go, sell);
 }
 
+// Your aUEC: what you have, today, the last two weeks and the newest changes.
+static void money_bars_cb(lv_event_t *e) {
+    const char *d = vmfd_get_s(VF_MONEY_DAYS);
+    if (!d) return;
+    int n = (int)strlen(d) / 2;
+    if (n < 1) return;
+    lv_area_t o;
+    lv_obj_get_coords(lv_event_get_target(e), &o);
+    int w = lv_area_get_width(&o), half = (lv_area_get_height(&o) - 1) / 2, mid = o.y1 + half;
+    lv_draw_rect_dsc_t r;
+    lv_draw_rect_dsc_init(&r);
+    for (int i = 0; i < n; i++) {
+        int x1 = o.x1 + i * w / n + 1, x2 = o.x1 + (i + 1) * w / n - 2;
+        int in = (d[i * 2] - '0') * (half - 1) / 63, out = (d[i * 2 + 1] - '0') * (half - 1) / 63;
+        if (d[i * 2] > '0' && in < 2) in = 2;
+        if (d[i * 2 + 1] > '0' && out < 2) out = 2;
+        if (in > 0) { r.bg_color = C(T->ok); lv_area_t a = {x1, mid - in, x2, mid - 1}; lv_draw_rect(lv_event_get_layer(e), &r, &a); }
+        if (out > 0) { r.bg_color = C(T->warning); lv_area_t a = {x1, mid + 1, x2, mid + out}; lv_draw_rect(lv_event_get_layer(e), &r, &a); }
+    }
+    r.bg_color = C(T->line);
+    lv_area_t a = {o.x1, mid, o.x2, mid};
+    lv_draw_rect(lv_event_get_layer(e), &r, &a);
+}
+
+static void build_money(lv_obj_t *l) {
+    M.mo_bal = line_label(l, F.value, T->text, "");
+    M.mo_day = wrap_label(l, F.small, T->dim, "");
+    M.mo_bars = lv_obj_create(l);
+    lv_obj_remove_style_all(M.mo_bars);
+    lv_obj_remove_flag(M.mo_bars, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(M.mo_bars, LV_PCT(100), g_compact ? 36 : 72);
+    lv_obj_add_event_cb(M.mo_bars, money_bars_cb, LV_EVENT_DRAW_MAIN, NULL);
+    M.mo_fort = wrap_label(l, F.small, T->dim, "");
+}
+
+static void aeuc(char *b, size_t n, const char *v, bool sign) {
+    char p[24];
+    bool neg = v[0] == '-';
+    ui_fmt_thousands(p, sizeof p, atol(neg ? v + 1 : v));
+    snprintf(b, n, "%s%s", neg ? "-" : sign ? "+" : "", p);
+}
+
+static void update_money(void) {
+    char f[FMAX][FLEN], b[120], p[24], q[24];
+    if (split(vmfd_get_s(VF_MONEY_SUM), f) >= 5) {
+        aeuc(p, sizeof p, f[0], false);
+        snprintf(b, sizeof b, "%s aUEC", p);
+        ui_set_text(M.mo_bal, b);
+        aeuc(p, sizeof p, f[1], false);
+        aeuc(q, sizeof q, f[2], false);
+        if (atol(f[1]) || atol(f[2])) snprintf(b, sizeof b, "Today: %s in, %s out", p, q);
+        else snprintf(b, sizeof b, "Nothing in or out today");
+        ui_set_text(M.mo_day, b);
+        aeuc(p, sizeof p, f[3], false);
+        aeuc(q, sizeof q, f[4], false);
+        snprintf(b, sizeof b, "14 days: %s in, %s out", p, q);
+        ui_set_text(M.mo_fort, b);
+    }
+    lv_obj_invalidate(M.mo_bars);
+    for (int i = 0; i < 6; i++) {
+        bool on = split(vmfd_get_s((uint16_t)(VF_MONEY_0 + i)), f) >= 3;
+        if (!on) { if (M.mo_row[i][0]) show(lv_obj_get_parent(M.mo_row[i][0]), false); continue; }
+        if (!M.mo_row[i][0]) {
+            lv_obj_t *r = ui_row(M.tr_moneyl, g_compact ? 4 : 8);
+            lv_obj_set_width(r, LV_PCT(100));
+            lv_obj_set_style_pad_top(r, g_compact ? 1 : 3, 0);
+            lv_obj_set_style_border_width(r, 1, 0);
+            lv_obj_set_style_border_side(r, LV_BORDER_SIDE_TOP, 0);
+            lv_obj_set_style_border_color(r, C(T->line), 0);
+            for (int c = 0; c < 3; c++) M.mo_row[i][c] = ui_label(r, F.small, c == 2 ? T->dim : T->text, "");
+            lv_obj_set_flex_grow(M.mo_row[i][1], 1);
+            lv_obj_set_width(M.mo_row[i][1], 1);
+            one_line(M.mo_row[i][1]);
+        }
+        show(lv_obj_get_parent(M.mo_row[i][0]), true);
+        aeuc(p, sizeof p, f[0], true);
+        ui_set_text(M.mo_row[i][0], p);
+        ui_set_color(M.mo_row[i][0], f[0][0] == '-' ? T->warning : T->ok);
+        ui_set_text(M.mo_row[i][1], f[1]);
+        ui_set_text(M.mo_row[i][2], f[2]);
+        show(M.mo_row[i][2], !g_compact);
+    }
+}
+
 static void update_trade_system(int st) {
     char f[FMAX][FLEN], b[200];
     int n = 0;
     while (n < 8 && split(vmfd_get_s((uint16_t)(VF_SYSR0 + n)), f) >= 6) n++;
     const char *name = vmfd_get_s(VF_SYSR_NAME);
     bool sys = name && *name && (st == 2 || st == 3), only = st != 2, hold = vmfd_get_s(VF_HOLD_SUM) != NULL;
-    int tab = s_tr_tab == 2 && hold ? 2 : only ? (sys ? 1 : 2) : sys && s_tr_tab == 1 ? 1 : 0;
-    show(M.tr_tabs, (sys && !only) || (hold && (sys || !only)));
-    show(M.tr_tab[0], !only);
-    show(M.tr_tab[1], sys);
-    show(M.tr_tab[2], hold);
+    bool money = vmfd_get_s(VF_MONEY_SUM) != NULL;
+    int tab = s_tr_tab == 3 && money ? 3 : s_tr_tab == 2 && hold ? 2 : only ? (sys ? 1 : 2) : sys && s_tr_tab == 1 ? 1 : 0;
+    show(M.tr_tabs, (sys && !only) || ((hold || money) && (sys || !only)) || (hold && money));
+    M.tr_can = (uint8_t)((only ? 0 : 1) | (sys ? 2 : 0) | (hold ? 4 : 0) | (money ? 8 : 0));
+    M.tr_one = !lv_obj_has_flag(M.tr_tabs, LV_OBJ_FLAG_HIDDEN) && lv_obj_get_content_width(M.tr_tabs) > 0 && lv_obj_get_content_width(M.tr_tabs) < __builtin_popcount(M.tr_can) * (g_compact ? 40 : 52);
+    for (int i = 0; i < 4; i++) show(M.tr_tab[i], M.tr_one ? i == tab : (M.tr_can >> i & 1) != 0);
     // (A small panel gives the hold all its width: the buttons need it.)
-    show(M.tr_here, !only && !(tab == 2 && g_compact));
+    show(M.tr_here, !only && !(tab >= 2 && g_compact));
     show(M.tr_hb, tab == 0);
     show(M.tr_sysl, tab == 1);
     show(M.tr_holdl, tab == 2);
-    for (int i = 0; i < 3; i++) {
+    show(M.tr_moneyl, tab == 3);
+    for (int i = 0; i < 4; i++) {
         lv_obj_t *l = lv_obj_get_child(M.tr_tab[i], 0);
         bool on = i == tab;
         lv_obj_set_style_bg_color(M.tr_tab[i], C(on ? T->accent : T->panel2), 0);
@@ -1352,9 +1444,16 @@ static void update_trade_system(int st) {
         if (l) lv_obj_set_style_text_color(l, C(on ? T->on_accent : T->text), 0);
     }
     if (tab == 2) update_hold();
+    if (tab == 3) update_money();
     if (!sys) return;
-    snprintf(b, sizeof b, "All of %s", name);
-    if (!g_compact && lv_obj_get_child(M.tr_tab[1], 0)) ui_set_text(lv_obj_get_child(M.tr_tab[1], 0), ui_up(b));
+    if (!g_compact && lv_obj_get_child(M.tr_tab[1], 0)) {
+        char all[48], one[40];
+        snprintf(b, sizeof b, "All of %s", name);
+        snprintf(all, sizeof all, "%s", ui_up(b));
+        snprintf(one, sizeof one, "%s", ui_up(name));
+        const char *forms[2] = {all, one};
+        text_fit(lv_obj_get_child(M.tr_tab[1], 0), forms, 2);
+    }
     if (tab != 1) return;
     if (n) snprintf(b, sizeof b, "Profit, and per hour with getting there. Tap a run to start it.");
     else snprintf(b, sizeof b, vmfd_i(VF_CARGO_SCU, 0) > 0 ? "No run in %s pays with your hold and wallet right now." : "Sit in the ship you're hauling with: its hold isn't known yet.", name);
@@ -1478,10 +1577,10 @@ static void build_trade(void) {
     lv_obj_set_style_pad_right(hr, g_compact ? 5 : 8, 0);
     M.tr_list = list;
     grid_row(list, 5, TR_COLS, M.tr_rows[0], T->text);   // (the others when the page has its size)
-    lv_obj_t *rp = panel(M.tr_body, g_compact ? "runs" : "runs and hold", 1, false);
+    lv_obj_t *rp = panel(M.tr_body, g_compact ? "runs" : "runs, hold, money", 1, false);
     M.tr_tabs = ui_row(rp, 4);
-    static const char *tabs[3] = {"From here", "System", "Hold"}, *small[3] = {"Here", "All", "Hold"};
-    for (int i = 0; i < 3; i++) {
+    static const char *tabs[4] = {"From here", "System", "Hold", "Money"}, *small[4] = {"Here", "All", "Hold", "Money"};
+    for (int i = 0; i < 4; i++) {
         M.tr_tab[i] = ui_nav_btn(M.tr_tabs, g_compact ? small[i] : tabs[i], tr_tab_cb, (void *)(intptr_t)i, false);
         lv_obj_set_width(M.tr_tab[i], 1);
         lv_obj_set_flex_grow(M.tr_tab[i], 1);
@@ -1494,8 +1593,9 @@ static void build_trade(void) {
     M.tr_sysl = ui_box(rp);
     lv_obj_t *runs = M.tr_hb = ui_box(rp);
     M.tr_holdl = ui_box(rp);
-    for (int i = 0; i < 3; i++) {
-        lv_obj_t *o = i == 2 ? M.tr_holdl : i ? runs : M.tr_sysl;
+    M.tr_moneyl = ui_box(rp);
+    for (int i = 0; i < 4; i++) {
+        lv_obj_t *o = i == 3 ? M.tr_moneyl : i == 2 ? M.tr_holdl : i ? runs : M.tr_sysl;
         lv_obj_set_width(o, LV_PCT(100));
         lv_obj_set_height(o, 1);
         lv_obj_set_flex_grow(o, 1);
@@ -1515,6 +1615,12 @@ static void build_trade(void) {
     M.hd_sell = wrap_label(M.tr_holdl, F.small, T->text, "");
     M.hd_go = ui_nav_btn(M.tr_holdl, "Guide me there", hold_go_cb, NULL, false);
     lv_obj_set_size(M.hd_go, LV_PCT(100), g_compact ? 26 : 36);
+    ui_scrolls(M.tr_moneyl);
+    lv_obj_set_scroll_dir(M.tr_moneyl, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(M.tr_moneyl, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_set_style_pad_right(M.tr_moneyl, g_compact ? 5 : 8, 0);
+    build_money(M.tr_moneyl);
+    lv_obj_add_flag(M.tr_moneyl, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(M.tr_holdl, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(M.tr_sysl, LV_OBJ_FLAG_HIDDEN);
     static const int pc3[3] = {8, 3, 4};
@@ -2117,6 +2223,108 @@ static void bar_draw_cb(lv_event_t *e) {
     }
 }
 
+// The path of the flight shown, from above with north up: what's been flown so far brighter while it
+// plays back, dashes over a quantum jump. A tap gives it all the room, or gives it back.
+#define PATH_PTS 210
+static bool path_pt(int i, int *x, int *y) {
+    const char *s = vmfd_get_s((uint16_t)(VF_PATH_0 + i / 21));
+    int k = i % 21 * 3;
+    if (!s || (int)strlen(s) < k + 3) return false;
+    uint32_t v = (uint32_t)(s[k] - '0') | (uint32_t)(s[k + 1] - '0') << 6 | (uint32_t)(s[k + 2] - '0') << 12;
+    *x = (int)(v & 511);
+    *y = (int)(v >> 9 & 511);
+    return *x != 511;
+}
+
+static void path_draw_cb(lv_event_t *e) {
+    char f[FMAX][FLEN];
+    if (split(vmfd_get_s(VF_PATH_INFO), f) < 3) return;
+    int n = atoi(f[0]);
+    if (n < 2 || n > PATH_PTS) return;
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(lv_event_get_target(e), &a);
+    int w = lv_area_get_width(&a), h = lv_area_get_height(&a) - lv_font_get_line_height(F.small) - 2;
+    // As big as it goes: a long flight east and west fills the width.
+    int lo = 511, hi = 0, l = 511, r = 0, x, y;
+    for (int i = 0; i < n; i++) if (path_pt(i, &x, &y)) {
+        if (x < l) l = x;
+        if (x > r) r = x;
+        if (y < lo) lo = y;
+        if (y > hi) hi = y;
+    }
+    if (r < l) return;
+    int pad = g_compact ? 5 : 9;
+    float kx = (float)(w - 2 * pad) / (float)(r - l > 8 ? r - l : 8), ky = (float)(h - 2 * pad) / (float)(hi - lo > 8 ? hi - lo : 8);
+    float k = kx < ky ? kx : ky;
+    float cx = (float)(a.x1 + a.x2) / 2, cy = (float)a.y1 + (float)h / 2, mx = (float)(l + r) / 2, my = (float)(lo + hi) / 2;
+    int st = vmfd_i(VF_REC_STATE, 0);
+    float len = vmfd_f(VF_REC_LEN_S, 0);
+    int at = st >= 2 && len > 0 ? (int)(fclamp(vmfd_f(VF_REC_POS_S, 0) / len, 0, 1) * (float)(n - 1) + 0.5f) : -1;
+    lv_draw_line_dsc_t d;
+    lv_draw_line_dsc_init(&d);
+    d.width = g_compact ? 2 : 3;
+    d.round_start = d.round_end = 1;
+    lv_draw_rect_dsc_t o;
+    lv_draw_rect_dsc_init(&o);
+    o.radius = LV_RADIUS_CIRCLE;
+    int R = g_compact ? 3 : 5;
+    bool had = false, gap = false;
+    float px = 0, py = 0, nowx = 0, nowy = 0, sx = 0, sy = 0;
+    bool started = false, now = false;
+    for (int i = 0; i < n; i++) {
+        if (!path_pt(i, &x, &y)) { gap = had; continue; }
+        float X = cx + ((float)x - mx) * k, Y = cy - ((float)y - my) * k;
+        if (!started) { sx = X; sy = Y; started = true; }
+        if (had && (X != px || Y != py)) {
+            d.color = C(gap ? T->accent2 : at < 0 || i <= at ? T->accent : T->dim);
+            d.width = gap ? 1 : g_compact ? 2 : 3;
+            // (LVGL dashes only level and upright lines: these are cut by hand.)
+            float far = sqrtf((X - px) * (X - px) + (Y - py) * (Y - py));
+            int cuts = gap && far > 5 ? (int)(far / 5) | 1 : 1;
+            for (int c = 0; c < cuts; c += 2) {
+                float t0 = (float)c / (float)cuts, t1 = (float)(c + 1) / (float)cuts;
+                d.p1.x = (lv_value_precise_t)(px + (X - px) * t0); d.p1.y = (lv_value_precise_t)(py + (Y - py) * t0);
+                d.p2.x = (lv_value_precise_t)(px + (X - px) * t1); d.p2.y = (lv_value_precise_t)(py + (Y - py) * t1);
+                lv_draw_line(layer, &d);
+            }
+        }
+        px = X; py = Y;
+        had = true; gap = false;
+        if (at >= 0 && i <= at) { nowx = X; nowy = Y; now = true; }
+    }
+    // Where it began, where it ended, and where the playback is.
+    for (int i = 0; i < 3; i++) {
+        if (i == 2 && !now) break;
+        float X = i == 0 ? sx : i == 1 ? px : nowx, Y = i == 0 ? sy : i == 1 ? py : nowy;
+        int q = i == 2 ? R + 2 : R;
+        o.bg_color = C(i == 0 ? T->ok : i == 1 ? T->caution : T->text);
+        lv_area_t c = {(int)X - q, (int)Y - q, (int)X + q, (int)Y + q};
+        lv_draw_rect(layer, &o, &c);
+    }
+    char b[64];
+    int jumps = atoi(f[2]);
+    // (Legs either side of a jump are set side by side: no one scale fits them.)
+    if (jumps > 0) snprintf(b, sizeof b, "%d quantum jump%s", jumps, jumps == 1 ? "" : "s");
+    else snprintf(b, sizeof b, "%s km across", f[1]);
+    lv_draw_label_dsc_t t;
+    lv_draw_label_dsc_init(&t);
+    t.font = F.small;
+    t.color = C(T->dim);
+    t.text = b;
+    t.text_local = 1;
+    lv_area_t c = {a.x1, a.y2 - lv_font_get_line_height(F.small), a.x2, a.y2};
+    lv_draw_label(layer, &t, &c);
+}
+
+static void path_fit(void) {
+    bool have = vmfd_get_s(VF_PATH_INFO) != NULL;
+    if (!have) M.r_big = false;
+    show(M.r_path, have);
+    for (int i = 0; i < 8; i++) show(lv_obj_get_parent(M.r_dbf[i][0]), !M.r_big);
+}
+static void path_tap_cb(lv_event_t *e) { (void)e; M.r_big = !M.r_big; path_fit(); }
+
 static void build_log(void) {
     int gap = UI_PAD;
     M.r_selected = -1;
@@ -2172,11 +2380,24 @@ static void build_log(void) {
     lv_obj_t *db = panel(body, "debrief", 3, false);
     ui_scrolls(db);
     lv_obj_set_scrollbar_mode(db, LV_SCROLLBAR_MODE_AUTO);
+    // The flight's path over its figures (on a small screen the figures scroll under it).
+    M.r_big = false;
+    M.r_dbox = db;
+    M.r_path = lv_obj_create(db);
+    lv_obj_remove_style_all(M.r_path);
+    lv_obj_set_width(M.r_path, LV_PCT(100));
+    lv_obj_set_flex_grow(M.r_path, 1);
+    lv_obj_set_style_min_height(M.r_path, 70, 0);
+    lv_obj_add_flag(M.r_path, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_event_cb(M.r_path, path_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+    lv_obj_add_event_cb(M.r_path, path_tap_cb, LV_EVENT_CLICKED, NULL);
     for (int i = 0; i < 8; i++) M.r_dbf[i][0] = kv(db, F.small, &M.r_dbf[i][1]);
 }
 
 static void update_log(void) {
     int st = vmfd_i(VF_REC_STATE, 0);
+    path_fit();
+    lv_obj_invalidate(M.r_path);
     static const char *names[4] = {"IDLE", "REC", "PLAYBACK", "PAUSED"};
     static const int sevs[4] = {SEV_NONE, SEV_WARNING, SEV_GOOD, SEV_CAUTION};
     ui_chip_set(M.r_state, names[st & 3], sevs[st & 3]);
@@ -2543,6 +2764,8 @@ static void build_radio(void) {
     M.rd_station = wrap_label(txt, F.label, T->accent, "");
     M.rd_title = wrap_label(txt, g_compact ? F.body : F.value, T->text, "");
     M.rd_status = line_label(txt, F.small, T->dim, "");
+    M.rd_show = wrap_label(txt, F.small, T->text, "");
+    lv_obj_add_flag(M.rd_show, LV_OBJ_FLAG_HIDDEN);
     if (side < 70) one_line(M.rd_title);   // the smallest screens: three lines is all there's room for
     M.rd_wave = lv_obj_create(col);
     lv_obj_remove_style_all(M.rd_wave);
@@ -2564,6 +2787,8 @@ static void build_radio(void) {
     M.rd_at = -1;
     ui_action_btn(s_rail, "Play", "starscreen_radio_play", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Stop", "starscreen_radio_stop", NULL, BTN_TAP);
+    M.rd_ask = ui_nav_btn(s_rail, "Request", ui_songs_cb, NULL, false);
+    lv_obj_add_flag(M.rd_ask, LV_OBJ_FLAG_HIDDEN);
     ui_action_btn(s_rail, "Vol +", "starscreen_radio_up", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Vol -", "starscreen_radio_down", NULL, BTN_TAP);
     M.rd_art_gen = -1;
@@ -2590,6 +2815,19 @@ static void update_radio(void) {
     else snprintf(air, sizeof air, "On the air");
     ui_set_text(M.rd_status, !on ? (M.rd_n ? "Off. Tap Play or a station." : "Off. Tap Play to listen.") : fx_radio_level(0, &lv) ? air : "Tuning in...");
     rd_strip_update();
+    show(M.rd_ask, vmfd_get_s(VF_SONG_NOTE) != NULL);
+    {
+        // The People's Radio's shows: the one on now, and the next.
+        char a[FMAX][FLEN], b[FMAX][FLEN], s[176] = "";
+        bool now = split(vmfd_get_s(VF_RADIO_SHOW), a) >= 2, next = split(vmfd_get_s(VF_RADIO_NEXT), b) >= 2;
+        size_t l = 0;
+        if (now) l = (size_t)snprintf(s, sizeof s, "On now: %s, %s", a[0], a[1]);
+        if (next) snprintf(s + l, sizeof s - l, "%sNext: %s at %s", l ? "\n" : "", b[0], b[1]);
+        ui_set_text(M.rd_show, s);
+        // A small screen has no line to spare: the show takes the status line's place.
+        show(M.rd_show, s[0] != 0 && !g_compact);
+        if (g_compact && on && now) { snprintf(s, sizeof s, "%s %s", a[0], a[1]); ui_set_text(M.rd_status, s); }
+    }
     // The cover, scaled to the box, when the bridge has one for this track.
     static lv_image_dsc_t pic;
     vmfd_planet_t pp;

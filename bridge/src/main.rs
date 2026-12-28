@@ -1375,6 +1375,14 @@ async fn main() -> Result<()> {
                     }
                 }
                 wire::PanelCmd::NavFind(q) => nav.command(navigator::Cmd::Find(q)),
+                wire::PanelCmd::SongFind(q) => radio::find_songs(&q),
+                wire::PanelCmd::SongAsk { row, seq } => {
+                    let user = match live.get(fields_gen::id::PLAYER) {
+                        wire::Value::Str(p) if !p.is_empty() => p.clone(),
+                        _ => orglogo::boot(&data_dir).rsi_handle,
+                    };
+                    radio::ask_found(row as usize, seq, user);
+                }
                 wire::PanelCmd::Alert(op) => alert_ops.push(op),
                 wire::PanelCmd::Speak(t) => {
                     if a11y::CONFIG.lock().expect("a11y").speak {
@@ -2641,6 +2649,7 @@ async fn main() -> Result<()> {
         refinery.publish(&mut snap);
         if !is_demo {
             hold::publish(&paths::data_dir(), &mut snap);
+            ledger::publish(&paths::data_dir(), &mut snap);
             for (name, how, q, note) in std::mem::take(&mut *finds::FROM_APP.lock().expect("finds app")) {
                 if !finds::log(&paths::data_dir(), &name, &how, q, &note, &snap, nav.fix().as_ref()) {
                     nav.command(navigator::Cmd::Locate);
@@ -2842,6 +2851,8 @@ async fn main() -> Result<()> {
             snap.put(fields_gen::id::RADIO_STATIONS, wire::Value::Str(a));
             snap.put(fields_gen::id::RADIO_STATIONS2, if b.is_empty() { wire::Value::Absent } else { wire::Value::Str(b) });
             snap.put(fields_gen::id::RADIO_STATION_AT, wire::Value::U8(at));
+            stations::publish(at, &mut snap);
+            radio::publish_songs(&mut snap);
             snap.put(fields_gen::id::RADIO_FREQ, stations::STATIONS.get(at as usize).map_or(wire::Value::Absent, |s| wire::Value::Str(s.freq.into())));
         }
         published.planet[15] = Some(stations::SHEET.clone());

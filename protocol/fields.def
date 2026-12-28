@@ -409,6 +409,17 @@
 0x1110  dbf6                 str     Debrief line
 0x1111  dbf7                 str     Debrief line
 0x1112  rec_marks            str     Event marks on the timeline: "pos:kind,pos:kind" (pos 0..999; kinds Q quantum, C combat, L landing, D death)
+0x1120  path_0               str     The path of the flight shown, seen from above: points at even times, 3 characters each (see path_info)
+0x1121  path_1               str     The rest of path_0
+0x1122  path_2               str     The rest of path_0
+0x1123  path_3               str     The rest of path_0
+0x1124  path_4               str     The rest of path_0
+0x1125  path_5               str     The rest of path_0
+0x1126  path_6               str     The rest of path_0
+0x1127  path_7               str     The rest of path_0
+0x1128  path_8               str     The rest of path_0
+0x1129  path_9               str     The rest of path_0
+0x112A  path_info            str     About path_0..: "points|km across|quantum jumps"; a point is x + 512 y in 18 bits, six a character from '0', x 511 while in quantum; absent: none
 
 # --- wing: who in your wing is online and pings (relay: no game data), or Starglance's fleet view ----
 0x1200  wing_state           u8      0 off, 1 connecting, 2 online, 3 error
@@ -463,6 +474,18 @@
 0x1311  radio_stations2      str     The rest of a list too long for radio_stations
 0x1312  radio_station_at     u8      The station picked, by its place in the list
 0x1313  radio_freq           str     Its frequency in the 'verse ("305.5")
+0x1314  radio_show           str     The show on The People's Radio now, while it's the station picked: "name|until 22:00"
+0x1315  radio_next           str     The show after it: "name|22:00"
+0x1316  song_find            str     The song search the list below answers, as it was typed
+0x1317  song_0               str     A song in The People's Radio's library: "title|artist|1 when it was asked for lately"
+0x1318  song_1               str     A song in The People's Radio's library: "title|artist|1 when it was asked for lately"
+0x1319  song_2               str     A song in The People's Radio's library: "title|artist|1 when it was asked for lately"
+0x131A  song_3               str     A song in The People's Radio's library: "title|artist|1 when it was asked for lately"
+0x131B  song_4               str     A song in The People's Radio's library: "title|artist|1 when it was asked for lately"
+0x131C  song_5               str     A song in The People's Radio's library: "title|artist|1 when it was asked for lately"
+0x131D  song_note            str     About the search or the last request: "6 of 48", "Requested: ..." (empty: nothing yet; absent: this StarScreen has no song search)
+0x131E  song_seq             i32     Changes with each list of songs
+0x131F  song_said            i32     Changes when the station has answered a request (song_note says what)
 
 # --- updates: new releases on GitHub for the bridge and panel firmware -------------------------
 0x1400  upd_state            u8      0 not checked, 1 checking, 2 up to date, 3 update available, 4 downloading, 5 installing, 6 failed
@@ -739,6 +762,14 @@
 0x19E8  hold_sum             str     All of the hold: "SCU|worth"
 0x19E9  hold_sell            str     The one stop in the system that pays most for it: "terminal|aUEC|1 when it takes everything"
 0x19EA  hold_split           str     More by selling at several: "stops|aUEC|where"
+0x19F0  money_sum            str     Your aUEC: "balance|in today|out today|in 14 days|out 14 days" (absent: not seen yet)
+0x19F1  money_days           str     The last 14 days, oldest first, two characters each: in, then out, '0' (none) to 'o' (the most of any day)
+0x19F2  money_0              str     A change of your aUEC, newest first: "amount|what for|14:05, or the day"
+0x19F3  money_1              str     A change of your aUEC, newest first: "amount|what for|14:05, or the day"
+0x19F4  money_2              str     A change of your aUEC, newest first: "amount|what for|14:05, or the day"
+0x19F5  money_3              str     A change of your aUEC, newest first: "amount|what for|14:05, or the day"
+0x19F6  money_4              str     A change of your aUEC, newest first: "amount|what for|14:05, or the day"
+0x19F7  money_5              str     A change of your aUEC, newest first: "amount|what for|14:05, or the day"
 
 # --- item finder (Cornerstone's Universal Item Finder, finder.cstone.space) -----------------------
 0x1A00  item_seq             i32     Changes for each item looked up (the panels show its card)

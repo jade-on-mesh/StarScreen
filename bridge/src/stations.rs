@@ -395,6 +395,22 @@ pub fn whats_on(key: &str) -> String {
     on_line(&week(), chrono::Utc::now().timestamp(), wanted, clock)
 }
 
+/// The show that's on and the next, for the panels, while The People's Radio is the station picked.
+pub fn publish(at: u8, snap: &mut crate::snapshot::Snapshot) {
+    use crate::fields_gen::id;
+    let (a, b) = if STATIONS.get(at as usize).is_some_and(|s| s.key == "tpr") { now_next(&week(), chrono::Utc::now().timestamp(), clock) } else { (None, None) };
+    for (f, v) in [(id::RADIO_SHOW, a), (id::RADIO_NEXT, b)] {
+        snap.put(f, v.map_or(crate::wire::Value::Absent, crate::wire::Value::Str));
+    }
+}
+
+fn now_next(week: &[Slot], now: i64, clock: impl Fn(i64) -> String) -> (Option<String>, Option<String>) {
+    let name = |s: &Slot| crate::wire::truncate_utf8(&s.show.replace('|', "/"), 44).to_owned();
+    let on = airing(week, now);
+    let next = week.iter().find(|s| s.start > now && s.start < now + 86_400);
+    (on.map(|s| format!("{}|until {}", name(s), clock(s.end))), next.map(|s| format!("{}|{}", name(s), clock(s.start))))
+}
+
 fn on_line(week: &[Slot], now: i64, wanted: Option<&str>, clock: impl Fn(i64) -> String) -> String {
     let on = airing(week, now);
     let mut l = on.map_or(String::new(), |s| format!(" {} is on until {}.", s.show, clock(s.end)));
@@ -470,6 +486,16 @@ pub fn tidy_title(key: &str, title: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_show_now_and_next() {
+        let s = |start, end, show: &str| Slot { start, end, show: show.into(), genres: vec![] };
+        let w = [s(100, 200, "Drum & Space"), s(200, 300, "Nitemix"), s(999_999, 1_000_000, "Far off")];
+        let c = |t: i64| t.to_string();
+        assert_eq!(now_next(&w, 150, c), (Some("Drum & Space|until 200".into()), Some("Nitemix|200".into())));
+        assert_eq!(now_next(&w, 250, c), (Some("Nitemix|until 300".into()), None));
+        assert_eq!(now_next(&[], 250, c), (None, None));
+    }
 
     #[test]
     fn hears_stations() {

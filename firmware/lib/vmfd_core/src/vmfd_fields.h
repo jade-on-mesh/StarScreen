@@ -374,6 +374,17 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_DBF6                   0x1110  /* str: Debrief line */
 #define VF_DBF7                   0x1111  /* str: Debrief line */
 #define VF_REC_MARKS              0x1112  /* str: Event marks on the timeline: "pos:kind,pos:kind" (pos 0..999; kinds Q quantum, C combat, L landing, D death) */
+#define VF_PATH_0                 0x1120  /* str: The path of the flight shown, seen from above: points at even times, 3 characters each (see path_info) */
+#define VF_PATH_1                 0x1121  /* str: The rest of path_0 */
+#define VF_PATH_2                 0x1122  /* str: The rest of path_0 */
+#define VF_PATH_3                 0x1123  /* str: The rest of path_0 */
+#define VF_PATH_4                 0x1124  /* str: The rest of path_0 */
+#define VF_PATH_5                 0x1125  /* str: The rest of path_0 */
+#define VF_PATH_6                 0x1126  /* str: The rest of path_0 */
+#define VF_PATH_7                 0x1127  /* str: The rest of path_0 */
+#define VF_PATH_8                 0x1128  /* str: The rest of path_0 */
+#define VF_PATH_9                 0x1129  /* str: The rest of path_0 */
+#define VF_PATH_INFO              0x112A  /* str: About path_0..: "points|km across|quantum jumps"; a point is x + 512 y in 18 bits, six a character from '0', x 511 while in quantum; absent: none */
 #define VF_WING_STATE             0x1200  /* u8: 0 off, 1 connecting, 2 online, 3 error */
 #define VF_WING_NAME              0x1201  /* str: Wing name */
 #define VF_WING_N                 0x1202  /* i32: Wingmates online (not counting you) */
@@ -424,6 +435,18 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_RADIO_STATIONS2        0x1311  /* str: The rest of a list too long for radio_stations */
 #define VF_RADIO_STATION_AT       0x1312  /* u8: The station picked, by its place in the list */
 #define VF_RADIO_FREQ             0x1313  /* str: Its frequency in the 'verse ("305.5") */
+#define VF_RADIO_SHOW             0x1314  /* str: The show on The People's Radio now, while it's the station picked: "name|until 22:00" */
+#define VF_RADIO_NEXT             0x1315  /* str: The show after it: "name|22:00" */
+#define VF_SONG_FIND              0x1316  /* str: The song search the list below answers, as it was typed */
+#define VF_SONG_0                 0x1317  /* str: A song in The People's Radio's library: "title|artist|1 when it was asked for lately" */
+#define VF_SONG_1                 0x1318  /* str: A song in The People's Radio's library: "title|artist|1 when it was asked for lately" */
+#define VF_SONG_2                 0x1319  /* str: A song in The People's Radio's library: "title|artist|1 when it was asked for lately" */
+#define VF_SONG_3                 0x131A  /* str: A song in The People's Radio's library: "title|artist|1 when it was asked for lately" */
+#define VF_SONG_4                 0x131B  /* str: A song in The People's Radio's library: "title|artist|1 when it was asked for lately" */
+#define VF_SONG_5                 0x131C  /* str: A song in The People's Radio's library: "title|artist|1 when it was asked for lately" */
+#define VF_SONG_NOTE              0x131D  /* str: About the search or the last request: "6 of 48", "Requested: ..." (empty: nothing yet; absent: this StarScreen has no song search) */
+#define VF_SONG_SEQ               0x131E  /* i32: Changes with each list of songs */
+#define VF_SONG_SAID              0x131F  /* i32: Changes when the station has answered a request (song_note says what) */
 #define VF_UPD_STATE              0x1400  /* u8: 0 not checked, 1 checking, 2 up to date, 3 update available, 4 downloading, 5 installing, 6 failed */
 #define VF_UPD_LATEST             0x1401  /* str: Newest release, e.g. 0.2.1 */
 #define VF_UPD_BRIDGE             0x1402  /* str: This bridge's version */
@@ -684,6 +707,14 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_HOLD_SUM               0x19E8  /* str: All of the hold: "SCU|worth" */
 #define VF_HOLD_SELL              0x19E9  /* str: The one stop in the system that pays most for it: "terminal|aUEC|1 when it takes everything" */
 #define VF_HOLD_SPLIT             0x19EA  /* str: More by selling at several: "stops|aUEC|where" */
+#define VF_MONEY_SUM              0x19F0  /* str: Your aUEC: "balance|in today|out today|in 14 days|out 14 days" (absent: not seen yet) */
+#define VF_MONEY_DAYS             0x19F1  /* str: The last 14 days, oldest first, two characters each: in, then out, '0' (none) to 'o' (the most of any day) */
+#define VF_MONEY_0                0x19F2  /* str: A change of your aUEC, newest first: "amount|what for|14:05, or the day" */
+#define VF_MONEY_1                0x19F3  /* str: A change of your aUEC, newest first: "amount|what for|14:05, or the day" */
+#define VF_MONEY_2                0x19F4  /* str: A change of your aUEC, newest first: "amount|what for|14:05, or the day" */
+#define VF_MONEY_3                0x19F5  /* str: A change of your aUEC, newest first: "amount|what for|14:05, or the day" */
+#define VF_MONEY_4                0x19F6  /* str: A change of your aUEC, newest first: "amount|what for|14:05, or the day" */
+#define VF_MONEY_5                0x19F7  /* str: A change of your aUEC, newest first: "amount|what for|14:05, or the day" */
 #define VF_ITEM_SEQ               0x1A00  /* i32: Changes for each item looked up (the panels show its card) */
 #define VF_ITEM_NAME              0x1A01  /* str: The item's name */
 #define VF_ITEM_KIND              0x1A02  /* str: Its kind and maker, e.g. "FPS ranged weapon, Klaus & Werner" */
@@ -761,5 +792,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_EVENT_NOW              0x1B81  /* str: The festival or show that's on: "name|how long still|its last day|1 when that's announced" */
 #define VF_EVENT_NEXT             0x1B82  /* str: The next one: "name|in how long|its first day|1 announced, 0 its usual time" */
 
-#define VMFD_FIELD_COUNT 754
+#define VMFD_FIELD_COUNT 785
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

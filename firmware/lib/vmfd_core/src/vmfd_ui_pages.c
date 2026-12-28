@@ -2898,12 +2898,17 @@ static lv_obj_t *small_btn(lv_obj_t *parent, const char *text, lv_event_cb_t cb,
 // ---- Search: every place, by name ---------------------------------------------------------------
 // Its own keys (letters, figures and what place names have in them) under what's typed and the
 // first places that match, over the whole screen. Tap one to go there; Done leaves them in the list.
+// The Radio page uses the same for songs: tap one, and again to request it.
 #define FIND_ROWS 6
 static struct {
     lv_obj_t *root, *text, *note, *row[FIND_ROWS], *name[FIND_ROWS], *dist[FIND_ROWS];
     lv_timer_t *tick;
     char typed[41], sent[41];
     int rows;
+    bool songs;
+    int armed;           // the song tapped once (-1: none), and when
+    uint32_t armed_at;
+    int32_t said;
 } FD;
 
 static void find_close_now(void *u) { (void)u; if (FD.root) lv_obj_delete(FD.root); }
@@ -2925,10 +2930,43 @@ static bool find_pc_old(char *note, size_t n) {
     return true;
 }
 
+// "title|artist|1 when it was asked for lately".
+static bool song_row(int i, char *title, size_t tn, char *artist, size_t an) {
+    const char *s = vmfd_get_s((uint16_t)(VF_SONG_0 + i));
+    const char *a = s ? strchr(s, '|') : NULL, *l = a ? strchr(a + 1, '|') : NULL;
+    if (!l) return false;
+    snprintf(title, tn, "%.*s", (int)(a - s), s);
+    snprintf(artist, an, "%.*s", (int)(l - a - 1), a + 1);
+    return l[1] == '1';
+}
+
+static void songs_show(void) {
+    const char *f = vmfd_get_s(VF_SONG_FIND), *note = vmfd_get_s(VF_SONG_NOTE);
+    bool ours = FD.typed[0] && f && !strcmp(FD.typed, f);
+    int32_t said = vmfd_i(VF_SONG_SAID, 0);
+    if (said != FD.said) {
+        FD.said = said;
+        if (note && *note) ui_toast(note, strncmp(note, "Requested", 9) ? SEV_CAUTION : SEV_OK);
+    }
+    if (FD.armed >= 0 && vmfd_millis() - FD.armed_at > 6000) FD.armed = -1;
+    ui_set_text(FD.note, !FD.typed[0] ? "Type an artist or a song in The People's Radio's library" : ours && note ? note : "Looking...");
+    for (int i = 0; i < FD.rows; i++) {
+        char t[64] = "", a[64] = "";
+        const char *s = ours ? vmfd_get_s((uint16_t)(VF_SONG_0 + i)) : NULL;
+        bool on = s && *s, lately = on && song_row(i, t, sizeof t, a, sizeof a), armed = on && i == FD.armed;
+        ui_set_text(FD.name[i], t);
+        ui_set_text(FD.dist[i], armed ? "Tap again to request" : lately ? "Asked for lately" : a);
+        ui_set_color(FD.name[i], lately ? T->dim : T->text);
+        ui_set_color(FD.dist[i], armed ? T->accent : T->dim);
+        if (on) lv_obj_remove_flag(FD.row[i], LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(FD.row[i], LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
 static void find_show(void) {
     char b[48], old[80];
     snprintf(b, sizeof b, "%s_", FD.typed);
     ui_set_text(FD.text, b);
+    if (FD.songs) { songs_show(); return; }
     // The list is the search's once the PC has it.
     bool ours = vmfd_i(VF_NAV_LIST_CAT, 0) == 12 && FD.typed[0] && !strcmp(FD.typed, FD.sent);
     int n = ours ? vmfd_i(VF_NAV_LIST_N, 0) : 0;
@@ -2947,7 +2985,7 @@ static void find_tick(lv_timer_t *t) {
     (void)t;
     if (strcmp(FD.typed, FD.sent)) {
         snprintf(FD.sent, sizeof FD.sent, "%s", FD.typed);
-        vmfd_send_nav_find(FD.typed);
+        if (FD.songs) { FD.armed = -1; vmfd_send_song_find(FD.typed); } else vmfd_send_nav_find(FD.typed);
     }
     find_show();
 }
@@ -2969,6 +3007,15 @@ static void find_key_cb(lv_event_t *e) {
 
 static void find_row_cb(lv_event_t *e) {
     int i = (int)(intptr_t)lv_event_get_user_data(e);
+    if (FD.songs) {
+        char t[64], a[64];
+        if (song_row(i, t, sizeof t, a, sizeof a)) { ui_toast("The station plays it again later", SEV_NONE); return; }
+        // It goes on the air: a second tap makes sure.
+        if (FD.armed == i) { FD.armed = -1; vmfd_send_song_ask((uint8_t)i, vmfd_i(VF_SONG_SEQ, 0)); }
+        else { FD.armed = i; FD.armed_at = vmfd_millis(); }
+        find_show();
+        return;
+    }
     if (vmfd_i(VF_NAV_LIST_CAT, 0) != 12 || i >= vmfd_i(VF_NAV_LIST_N, 0)) return;
     vmfd_send_nav(2, (int16_t)i);
     pick_show(false);
@@ -2976,9 +3023,11 @@ static void find_row_cb(lv_event_t *e) {
     lv_async_call(find_close_now, NULL);
 }
 
-static void find_open_cb(lv_event_t *e) {
-    (void)e;
+static void find_open(bool songs) {
     if (FD.root) return;
+    FD.songs = songs;
+    FD.armed = -1;
+    FD.said = vmfd_i(VF_SONG_SAID, 0);
     lv_obj_t *o = FD.root = lv_obj_create(lv_layer_top());
     lv_obj_remove_style_all(o);
     lv_obj_set_size(o, LV_PCT(100), LV_PCT(100));
@@ -3068,9 +3117,12 @@ static void find_open_cb(lv_event_t *e) {
     find_show();
 }
 
-// Simulator: the search with this typed.
+static void find_open_cb(lv_event_t *e) { (void)e; find_open(false); }
+void ui_songs_cb(lv_event_t *e) { (void)e; find_open(true); }
+
+// Simulator: the search with this typed (the songs', when there are any).
 void vmfd_ui_test_find(const char *typed) {
-    find_open_cb(NULL);
+    find_open(vmfd_get_s(VF_SONG_FIND) != NULL);
     snprintf(FD.typed, sizeof FD.typed, "%s", typed);
     snprintf(FD.sent, sizeof FD.sent, "%s", typed);
     find_show();

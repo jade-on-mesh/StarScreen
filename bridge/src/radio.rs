@@ -891,6 +891,149 @@ fn tracks_in(html: &str) -> Vec<Track> {
         .collect()
 }
 
+// ---- Songs from a panel: search the library, tap one ------------------------------------------------
+
+/// Rows a panel shows.
+const SONG_ROWS: usize = 6;
+
+#[derive(Default)]
+struct Songs {
+    /// What was typed, and the answer to it.
+    asked: String,
+    find: String,
+    list: Vec<Track>,
+    note: String,
+    seq: i32,
+    said: i32,
+    /// A request is on its way: one at a time.
+    asking: bool,
+}
+static SONGS: Mutex<Option<Songs>> = Mutex::new(None);
+
+fn songs<R>(f: impl FnOnce(&mut Songs) -> R) -> R {
+    f(SONGS.lock().expect("songs").get_or_insert_with(Songs::default))
+}
+
+/// The songs with these words, for the panels. Waits for the typing to pause, so the station isn't
+/// asked for every letter.
+pub fn find_songs(typed: &str) {
+    let q = typed.trim().to_owned();
+    songs(|s| s.asked = typed.to_owned());
+    let typed = typed.to_owned();
+    if q.chars().count() < 2 {
+        songs(|s| {
+            s.find = typed;
+            s.list.clear();
+            s.note = if q.is_empty() { String::new() } else { "One more letter".into() };
+            s.seq += 1;
+        });
+        return;
+    }
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(450));
+        if songs(|s| s.asked != typed) {
+            return;
+        }
+        let got = search_once(&q).map(|v| {
+            let v = in_order(&q, v);
+            // Nothing spelled like that: what sounds like it.
+            if v.is_empty() && q.chars().count() >= 4 { look_up(&q, search_once) } else { v }
+        });
+        songs(|s| {
+            if s.asked != typed {
+                return;
+            }
+            (s.list, s.note) = match got {
+                Ok(v) if v.is_empty() => (v, "Nothing in the library with that name".into()),
+                Ok(v) if v.len() > SONG_ROWS => { let n = v.len(); (v, format!("The first {SONG_ROWS} of {n}. Type more to narrow it down.")) }
+                Ok(v) => { let n = v.len(); (v, format!("{n} found. Tap one to request it.")) }
+                Err(e) => {
+                    tracing::info!("radio library: {e:#}");
+                    (Vec::new(), "The station's library didn't answer. Try again in a moment.".into())
+                }
+            };
+            s.list.truncate(SONG_ROWS);
+            s.find = typed;
+            s.seq += 1;
+        });
+    });
+}
+
+/// Songs only, those whose title or artist begins with what was typed first, and those that can't be
+/// asked for again yet last.
+fn in_order(q: &str, v: Vec<Track>) -> Vec<Track> {
+    let q = q.to_lowercase();
+    let mut out: Vec<Track> = Vec::new();
+    for t in v.into_iter().filter(|t| is_song(&format!("{} - {}", t.artist, t.title))) {
+        if !out.iter().any(|o| o.artist == t.artist && o.title == t.title) {
+            out.push(t);
+        }
+    }
+    out.sort_by_key(|t| (t.lately, !(t.title.to_lowercase().starts_with(&q) || t.artist.to_lowercase().starts_with(&q))));
+    out
+}
+
+/// Requests the song in that row, if the list is still the one the panel showed.
+pub fn ask_found(row: usize, seq: i32, user: String) {
+    let Some(t) = songs(|s| {
+        if s.seq != seq || s.asking {
+            return None;
+        }
+        let t = s.list.get(row).filter(|t| !t.lately).cloned()?;
+        s.asking = true;
+        s.note = "Asking the station...".into();
+        Some(t)
+    }) else {
+        return;
+    };
+    std::thread::spawn(move || {
+        let name = format!("{} - {}", t.artist, t.title);
+        tracing::info!("radio: requesting \"{name}\" from a panel for {user}");
+        let r = request_once(&desk_words(&t), &user);
+        let (ok, note) = match &r {
+            Ok(r) if took_it(r) => (true, format!("Requested: {}", now_queued(r).unwrap_or(name))),
+            Ok(r) => (false, format!("Not taken: {r}")),
+            Err(e) => (false, format!("Not sent: {e:#}")),
+        };
+        tracing::info!("radio request: {note}");
+        songs(|s| {
+            s.asking = false;
+            s.note = note;
+            s.said += 1;
+            if ok {
+                // The station won't take it again for a while.
+                if let Some(x) = s.list.iter_mut().find(|x| **x == t) {
+                    x.lately = true;
+                }
+                s.seq += 1;
+            }
+        });
+    });
+}
+
+pub fn publish_songs(snap: &mut crate::snapshot::Snapshot) {
+    use crate::fields_gen::id;
+    use crate::wire::Value;
+    let txt = |s: &str| Value::Str(crate::wire::truncate_utf8(s, 63).to_owned());
+    songs(|s| {
+        snap.put(id::SONG_FIND, txt(&s.find));
+        for i in 0..SONG_ROWS {
+            snap.put(id::SONG_0 + i as u16, s.list.get(i).map_or(Value::Absent, song_row));
+        }
+        snap.put(id::SONG_NOTE, txt(&s.note));
+        snap.put(id::SONG_SEQ, Value::I32(s.seq));
+        snap.put(id::SONG_SAID, Value::I32(s.said));
+    });
+}
+
+fn song_row(t: &Track) -> crate::wire::Value {
+    let one = |s: &str, n: usize| crate::wire::truncate_utf8(&s.replace('|', "/"), n).trim_end().to_owned();
+    let title = one(&t.title, 36);
+    // The artist gets what the title leaves of the 63 there are.
+    let artist = one(&t.artist, 63 - 3 - title.len());
+    crate::wire::Value::Str(format!("{title}|{artist}|{}", u8::from(t.lately)))
+}
+
 /// Asks the desk (`ask`) for a song in every way it might know it, until it takes one.
 fn request_with(song: &str, ask: impl Fn(&str) -> Result<String>) -> Result<(String, Option<String>)> {
     let whole = clean_song(song);
@@ -1507,6 +1650,18 @@ pub const ANNOUNCE: &[&str] = &[
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn songs_for_a_panel() {
+        let t = |artist: &str, title: &str, lately| Track { artist: artist.into(), title: title.into(), lately };
+        let v = in_order("prod", vec![t("A Producer", "Tune", false), t("Prodigy", "Omen", true), t("Prodigy", "Breathe", false), t("Prodigy", "Breathe", false)]);
+        assert_eq!(v.iter().map(|x| x.title.as_str()).collect::<Vec<_>>(), ["Breathe", "Tune", "Omen"]);
+        let crate::wire::Value::Str(s) = song_row(&t("An artist with quite a long name indeed", "A title that goes on | and on and on and on", true)) else { panic!() };
+        assert!(s.len() <= 63 && s.ends_with("|1") && s.matches('|').count() == 2, "{s}");
+        // A list that has changed since isn't asked from.
+        ask_found(0, -5, "x".into());
+        assert!(!songs(|s| s.asking));
+    }
+
     #[test]
     fn the_song_out_of_the_words() {
         for t in ["to hear the cantina band", "a song by the cantina band", "I'd like to hear something by the cantina band please", "the cantina band on the people's radio", "\"the cantina band.\"", "request a song by the cantina band"] {

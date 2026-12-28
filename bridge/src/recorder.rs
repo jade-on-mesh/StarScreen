@@ -255,6 +255,7 @@ struct Frame {
 
 pub struct Playback {
     name: String,
+    path: PathBuf,
     frames: Vec<Frame>,
     keyframes: Vec<usize>,
     cursor: usize,
@@ -337,7 +338,7 @@ impl Playback {
             .map(|v| Stats::from_json(&v))
             .unwrap_or_default();
         let name = header.get("ship").and_then(|s| s.as_str()).unwrap_or("flight").to_owned();
-        let mut p = Playback { name, frames, keyframes, cursor: 0, snap: Snapshot::empty(), pos_s: 0.0, len_s, paused: false, stats, start_utc_ms: header["start_utc_ms"].as_i64().unwrap_or(0) };
+        let mut p = Playback { name, path: path.to_path_buf(), frames, keyframes, cursor: 0, snap: Snapshot::empty(), pos_s: 0.0, len_s, paused: false, stats, start_utc_ms: header["start_utc_ms"].as_i64().unwrap_or(0) };
         p.seek(0.0);
         Ok(p)
     }
@@ -646,8 +647,77 @@ impl Recorder {
         for (i, f) in dbf.iter().enumerate() {
             snap.put(*f, lines.get(i).cloned().map_or(Value::Absent, Value::Str));
         }
+        // The same flight's path, once it's been worked out.
+        let file = match (self.shown, &self.play, &self.rec) {
+            (Some(i), _, _) => self.list.get(i).map(|l| l.path.clone()),
+            (None, Some(p), _) => Some(p.path.clone()),
+            (None, None, Some(_)) => None,
+            (None, None, None) => self.list.first().map(|l| l.path.clone()),
+        };
+        let path = file.and_then(|f| path_for(&f)).unwrap_or_default();
+        for i in 0..=PATH_ROWS {
+            snap.put(id::PATH_0 + i as u16, path.get(i).cloned().map_or(Value::Absent, Value::Str));
+        }
         snap.put(id::REC_MARKS, stats.map_or(Value::Absent, |s| Value::Str(s.marks_field())));
     }
+}
+
+/// Fields a path's points take (21 in each), then path_info.
+const PATH_ROWS: usize = 10;
+const PATH_POINTS: usize = PATH_ROWS * 21;
+
+/// The path of a recorded flight for the panels; worked out in the background the first time (a long
+/// flight takes a moment to read), None until then.
+fn path_for(file: &Path) -> Option<Vec<String>> {
+    type Kept = Option<(PathBuf, Option<Vec<String>>)>;
+    static KEPT: std::sync::Mutex<Kept> = std::sync::Mutex::new(None);
+    let mut g = KEPT.lock().expect("path");
+    if let Some((f, p)) = g.as_ref() {
+        if f == file {
+            return p.clone();
+        }
+    }
+    *g = Some((file.to_path_buf(), None));
+    let file = file.to_path_buf();
+    std::thread::spawn(move || {
+        let got = crate::replay3d::load(&file, &crate::paths::data_dir().join("nav")).ok().and_then(|r| path_fields(&r));
+        let mut g = KEPT.lock().expect("path");
+        if g.as_ref().is_some_and(|k| k.0 == file) {
+            *g = Some((file, Some(got.unwrap_or_default())));
+        }
+    });
+    None
+}
+
+/// Seen from above, north up, at even times: 3 characters a point, then "points|km across|jumps".
+fn path_fields(r: &crate::replay3d::Replay) -> Option<Vec<String>> {
+    let s = &r.samples;
+    let seen = || s.iter().filter(|p| !p.quantum);
+    let span = |f: fn(&crate::replay3d::Sample) -> f32| seen().map(f).fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(v), b.max(v)));
+    let ((x0, x1), (y0, y1)) = (span(|p| p.x), span(|p| p.y));
+    let wide = (x1 - x0).max(y1 - y0);
+    // Sitting on a pad isn't a path.
+    if s.len() < 2 || !wide.is_finite() || wide < 50.0 {
+        return None;
+    }
+    let n = PATH_POINTS.min(s.len());
+    let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+    let at = |v: f32, c: f32, most: f32| ((v - c) / wide * 510.0 + 255.0).round().clamp(0.0, most) as u32;
+    let mut all = String::new();
+    for k in 0..n {
+        let i = |k: usize| k * (s.len() - 1) / (n - 1);
+        let p = &s[i(k)];
+        // A jump shorter than the time between two points still breaks the line.
+        let jump = p.quantum || (k > 0 && s[i(k - 1) + 1..=i(k)].iter().any(|p| p.quantum || p.gap));
+        let v = if jump && k + 1 < n { 511 } else { at(p.x, cx, 510.0) | at(p.y, cy, 511.0) << 9 };
+        for sh in [0, 6, 12] {
+            all.push(char::from(b'0' + (v >> sh & 63) as u8));
+        }
+    }
+    let mut out: Vec<String> = (0..PATH_ROWS).map(|i| all.get(i * 63..((i + 1) * 63).min(all.len())).unwrap_or("").to_owned()).collect();
+    let jumps = r.events.iter().filter(|e| e.kind == "quantum").count();
+    out.push(format!("{n}|{:.1}|{jumps}", wide / 1000.0));
+    Some(out)
 }
 
 #[allow(dead_code)]
@@ -658,6 +728,36 @@ fn _index(f: u16) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A recorded flight's path as a panel gets it: VMFR=file.
+    #[test]
+    #[ignore]
+    fn dump_path() {
+        let r = crate::replay3d::load(Path::new(&std::env::var("VMFR").unwrap()), Path::new("/nonexistent")).unwrap();
+        println!("PATH {}", path_fields(&r).map_or("none".into(), |f| f.join(" ")));
+    }
+
+    #[test]
+    fn a_flights_path_for_the_panels() {
+        use crate::replay3d::{Event, Replay, Sample};
+        let s = |t: f32, x: f32, y: f32, quantum: bool| Sample { t, x, y, quantum, ..Default::default() };
+        // 10 km east, a jump, 4 km north.
+        let mut v: Vec<Sample> = (0..500).map(|i| s(i as f32, i as f32 * 20.0, 0.0, false)).collect();
+        v.extend((0..100).map(|i| s(500.0 + i as f32, 0.0, 9e9, true)));
+        v.extend((0..400).map(|i| s(600.0 + i as f32, 9980.0, i as f32 * 10.0, false)));
+        let r = |samples: Vec<Sample>| Replay { ship: String::new(), len_s: 1000.0, samples, events: vec![Event { t: 500.0, kind: "quantum", text: String::new() }], geo: Default::default() };
+        let f = path_fields(&r(v)).unwrap();
+        assert_eq!((f.len(), f[PATH_ROWS].as_str()), (PATH_ROWS + 1, "210|10.0|1"));
+        assert!(f[..PATH_ROWS].iter().all(|x| x.len() == 63 && x.bytes().all(|b| (b'0'..=b'o').contains(&b))));
+        let all = f[..PATH_ROWS].concat();
+        let at = |k: usize| all.as_bytes()[k * 3..k * 3 + 3].iter().enumerate().map(|(i, b)| u32::from(b - b'0') << (6 * i)).sum::<u32>();
+        assert_eq!(at(0) & 511, 0);
+        assert_eq!(at(115) & 511, 511, "in quantum");
+        assert_eq!(at(209) & 511, 510);
+        assert!((at(209) >> 9) > (at(0) >> 9) + 190);
+        // Sat on a pad: no path.
+        assert!(path_fields(&r((0..50).map(|i| s(i as f32, 1.0, 1.0, false)).collect())).is_none());
+    }
 
     #[test]
     #[ignore]

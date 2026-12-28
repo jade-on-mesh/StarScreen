@@ -371,6 +371,75 @@ pub fn report(dir: &Path, days: i64) -> J {
     })
 }
 
+/// For the panels' Trade page: worked out again when something changed, and every half minute for the
+/// time of day.
+pub fn publish(dir: &Path, snap: &mut Snapshot) {
+    use crate::fields_gen::id;
+    use crate::wire::Value;
+    type Out = ((usize, i64, Option<i64>), Option<std::time::Instant>, Vec<(u16, Value)>);
+    static OUT: Mutex<Option<Out>> = Mutex::new(None);
+    let key = with(dir, |s| {
+        let ch = s.channel.clone();
+        let b = s.books.entry(ch).or_default();
+        (b.entries.len(), b.entries.last().map_or(0, |e| e.ms), b.balance)
+    });
+    let mut g = OUT.lock().expect("ledger out");
+    if g.as_ref().is_none_or(|o| o.0 != key || o.1.is_none_or(|t| t.elapsed().as_secs() >= 30)) {
+        let (e, balance, _) = entries(dir);
+        let mut v = Vec::new();
+        if let Some(b) = balance {
+            let days: Vec<(i64, i64)> = (0..14).rev().map(|d| sums(&e, midnight(d), if d == 0 { i64::MAX } else { midnight(d - 1) })).map(|s| (s.0, s.1)).collect();
+            v.push((id::MONEY_SUM, Value::Str(money_sum(b, &days))));
+            v.push((id::MONEY_DAYS, Value::Str(day_bars(&days))));
+        } else {
+            v.push((id::MONEY_SUM, Value::Absent));
+            v.push((id::MONEY_DAYS, Value::Absent));
+        }
+        let today = midnight(0);
+        for i in 0..6 {
+            v.push((id::MONEY_0 + i as u16, e.iter().rev().nth(i).map_or(Value::Absent, |e| Value::Str(money_row(e, today)))));
+        }
+        *g = Some((key, Some(std::time::Instant::now()), v));
+    }
+    for (f, v) in &g.as_ref().expect("ledger out").2 {
+        snap.put(*f, v.clone());
+    }
+}
+
+fn money_sum(balance: i64, days: &[(i64, i64)]) -> String {
+    let t = days.last().copied().unwrap_or_default();
+    format!("{balance}|{}|{}|{}|{}", t.0, t.1, days.iter().map(|d| d.0).sum::<i64>(), days.iter().map(|d| d.1).sum::<i64>())
+}
+
+/// Two characters a day, in and out, '0' to 'o' (63) of the most on any day; anything at all shows.
+fn day_bars(days: &[(i64, i64)]) -> String {
+    let most = days.iter().map(|d| d.0.max(d.1)).max().unwrap_or(0).max(1) as f64;
+    let c = |n: i64| char::from(b'0' + if n <= 0 { 0 } else { ((n as f64 / most * 63.0).round() as u8).clamp(1, 63) });
+    days.iter().flat_map(|d| [c(d.0), c(d.1)]).collect()
+}
+
+fn money_row(e: &Entry, today: i64) -> String {
+    let when = chrono::DateTime::from_timestamp_millis(e.ms).map(|d| d.with_timezone(&chrono::Local).format(if e.ms >= today { "%H:%M" } else { "%-d %b" }).to_string()).unwrap_or_default();
+    let what = if e.what.is_empty() {
+        match e.kind.as_str() {
+            "contract" => "Contract",
+            "trade" => "Cargo",
+            "shop" => "Shop",
+            "service" => "Fuel and repairs",
+            "refinery" => "Refining",
+            "insurance" => "Insurance claim",
+            "fine" => "Fine",
+            "sent" => "Sent to someone",
+            "received" => "From someone",
+            "away" => "While StarScreen was off",
+            _ => "Not known",
+        }
+    } else {
+        &e.what
+    };
+    format!("{}|{}|{when}", e.amount, crate::wire::truncate_utf8(&what.replace('|', "/"), 38).trim_end())
+}
+
 /// The whole ledger for a spreadsheet.
 pub fn csv(dir: &Path) -> String {
     let q = |s: &str| {
@@ -435,6 +504,14 @@ pub fn balance_spoken(dir: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn money_for_the_panels() {
+        assert_eq!(day_bars(&[(0, 0), (630, 1), (10, 315)]), "00o11P");
+        assert_eq!(money_sum(500, &[(10, 4), (7, 2)]), "500|7|2|17|6");
+        let e = Entry { ms: chrono::Utc::now().timestamp_millis(), amount: -3500, kind: "fine".into(), ..Default::default() };
+        assert!(money_row(&e, 0).starts_with("-3500|Fine|"));
+    }
 
     // The ledger is one for the whole program: these tests take turns.
     static TURN: Mutex<()> = Mutex::new(());

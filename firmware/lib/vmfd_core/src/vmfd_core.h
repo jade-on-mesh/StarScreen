@@ -161,6 +161,8 @@ void vmfd_ui_setting(uint8_t key, uint8_t value);   // a setting the app changed
 void vmfd_send_trade_refresh(void);
 void vmfd_send_nav(uint8_t op, int16_t arg);   // navigation: see vmfd_proto.c
 void vmfd_send_alert(uint8_t op);   // the ALERTS page's buttons: see alerts.rs
+void vmfd_send_song_find(const char *text);
+void vmfd_send_song_ask(uint8_t row, int32_t seq);
 void vmfd_send_nav_find(const char *text);   // the picker lists the places that match
 void vmfd_send_view(float lat, float lon, float span_km);   // the ground there, closer (picture kind 10)
 void vmfd_send_plan(int16_t map, int8_t deck, int16_t a, int16_t b, int32_t have);   // a location map (picture kinds 12 and 13)

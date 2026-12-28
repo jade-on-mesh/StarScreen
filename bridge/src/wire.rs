@@ -457,6 +457,10 @@ pub enum PanelCmd {
     Nav { op: u8, arg: i16 },
     /// The picker lists the places that match these words, everywhere.
     NavFind(String),
+    /// The songs in The People's Radio's library with these words.
+    SongFind(String),
+    /// Request the song in this row of the list with this number.
+    SongAsk { row: u8, seq: i32 },
     /// Alerts: 1 shields on, 2 a course to the nearest fuel, 3 the way to the nearest med bay,
     /// 20 quiet for five minutes (or no longer), 21 read them aloud.
     Alert(u8),
@@ -510,6 +514,8 @@ pub mod cmd {
     pub const ROCK: u8 = 19;
     pub const NAV_FIND: u8 = 20;
     pub const ALERT: u8 = 21;
+    pub const SONG_FIND: u8 = 22;
+    pub const SONG_ASK: u8 = 23;
 }
 
 /// A setting the app changed for one panel: key 1 = its place in a panel wall (value as PLACE),
@@ -586,6 +592,8 @@ pub fn parse_from_panel(payload: &[u8]) -> Option<FromPanel> {
                 cmd::ROCK => PanelCmd::Rock { mass: f32::from_bits(r.u32()?), res: f32::from_bits(r.u32()?) },
                 cmd::NAV_FIND => PanelCmd::NavFind(r.str()?),
                 cmd::ALERT => PanelCmd::Alert(r.u8()?),
+                cmd::SONG_FIND => PanelCmd::SongFind(r.str()?),
+                cmd::SONG_ASK => PanelCmd::SongAsk { row: r.u8()?, seq: r.u32()? as i32 },
                 cmd::UPDATE => PanelCmd::Update(r.u8()?),
                 cmd::RESEND_MODELS => PanelCmd::ResendModels,
                 cmd::REFINERY => PanelCmd::Refinery(r.u8()?),

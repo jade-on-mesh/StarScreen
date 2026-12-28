@@ -741,6 +741,28 @@ pub mod id {
     pub const DBF7: u16 = 0x1111;
     /// Event marks on the timeline: "pos:kind,pos:kind" (pos 0..999; kinds Q quantum, C combat, L landing, D death)
     pub const REC_MARKS: u16 = 0x1112;
+    /// The path of the flight shown, seen from above: points at even times, 3 characters each (see path_info)
+    pub const PATH_0: u16 = 0x1120;
+    /// The rest of path_0
+    pub const PATH_1: u16 = 0x1121;
+    /// The rest of path_0
+    pub const PATH_2: u16 = 0x1122;
+    /// The rest of path_0
+    pub const PATH_3: u16 = 0x1123;
+    /// The rest of path_0
+    pub const PATH_4: u16 = 0x1124;
+    /// The rest of path_0
+    pub const PATH_5: u16 = 0x1125;
+    /// The rest of path_0
+    pub const PATH_6: u16 = 0x1126;
+    /// The rest of path_0
+    pub const PATH_7: u16 = 0x1127;
+    /// The rest of path_0
+    pub const PATH_8: u16 = 0x1128;
+    /// The rest of path_0
+    pub const PATH_9: u16 = 0x1129;
+    /// About path_0..: "points|km across|quantum jumps"; a point is x + 512 y in 18 bits, six a character from '0', x 511 while in quantum; absent: none
+    pub const PATH_INFO: u16 = 0x112A;
     /// 0 off, 1 connecting, 2 online, 3 error
     pub const WING_STATE: u16 = 0x1200;
     /// Wing name
@@ -841,6 +863,30 @@ pub mod id {
     pub const RADIO_STATION_AT: u16 = 0x1312;
     /// Its frequency in the 'verse ("305.5")
     pub const RADIO_FREQ: u16 = 0x1313;
+    /// The show on The People's Radio now, while it's the station picked: "name|until 22:00"
+    pub const RADIO_SHOW: u16 = 0x1314;
+    /// The show after it: "name|22:00"
+    pub const RADIO_NEXT: u16 = 0x1315;
+    /// The song search the list below answers, as it was typed
+    pub const SONG_FIND: u16 = 0x1316;
+    /// A song in The People's Radio's library: "title|artist|1 when it was asked for lately"
+    pub const SONG_0: u16 = 0x1317;
+    /// A song in The People's Radio's library: "title|artist|1 when it was asked for lately"
+    pub const SONG_1: u16 = 0x1318;
+    /// A song in The People's Radio's library: "title|artist|1 when it was asked for lately"
+    pub const SONG_2: u16 = 0x1319;
+    /// A song in The People's Radio's library: "title|artist|1 when it was asked for lately"
+    pub const SONG_3: u16 = 0x131A;
+    /// A song in The People's Radio's library: "title|artist|1 when it was asked for lately"
+    pub const SONG_4: u16 = 0x131B;
+    /// A song in The People's Radio's library: "title|artist|1 when it was asked for lately"
+    pub const SONG_5: u16 = 0x131C;
+    /// About the search or the last request: "6 of 48", "Requested: ..." (empty: nothing yet; absent: this StarScreen has no song search)
+    pub const SONG_NOTE: u16 = 0x131D;
+    /// Changes with each list of songs
+    pub const SONG_SEQ: u16 = 0x131E;
+    /// Changes when the station has answered a request (song_note says what)
+    pub const SONG_SAID: u16 = 0x131F;
     /// 0 not checked, 1 checking, 2 up to date, 3 update available, 4 downloading, 5 installing, 6 failed
     pub const UPD_STATE: u16 = 0x1400;
     /// Newest release, e.g. 0.2.1
@@ -1361,6 +1407,22 @@ pub mod id {
     pub const HOLD_SELL: u16 = 0x19E9;
     /// More by selling at several: "stops|aUEC|where"
     pub const HOLD_SPLIT: u16 = 0x19EA;
+    /// Your aUEC: "balance|in today|out today|in 14 days|out 14 days" (absent: not seen yet)
+    pub const MONEY_SUM: u16 = 0x19F0;
+    /// The last 14 days, oldest first, two characters each: in, then out, '0' (none) to 'o' (the most of any day)
+    pub const MONEY_DAYS: u16 = 0x19F1;
+    /// A change of your aUEC, newest first: "amount|what for|14:05, or the day"
+    pub const MONEY_0: u16 = 0x19F2;
+    /// A change of your aUEC, newest first: "amount|what for|14:05, or the day"
+    pub const MONEY_1: u16 = 0x19F3;
+    /// A change of your aUEC, newest first: "amount|what for|14:05, or the day"
+    pub const MONEY_2: u16 = 0x19F4;
+    /// A change of your aUEC, newest first: "amount|what for|14:05, or the day"
+    pub const MONEY_3: u16 = 0x19F5;
+    /// A change of your aUEC, newest first: "amount|what for|14:05, or the day"
+    pub const MONEY_4: u16 = 0x19F6;
+    /// A change of your aUEC, newest first: "amount|what for|14:05, or the day"
+    pub const MONEY_5: u16 = 0x19F7;
     /// Changes for each item looked up (the panels show its card)
     pub const ITEM_SEQ: u16 = 0x1A00;
     /// The item's name
@@ -1884,6 +1946,17 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1110, "dbf6", Ty::Str),
     (0x1111, "dbf7", Ty::Str),
     (0x1112, "rec_marks", Ty::Str),
+    (0x1120, "path_0", Ty::Str),
+    (0x1121, "path_1", Ty::Str),
+    (0x1122, "path_2", Ty::Str),
+    (0x1123, "path_3", Ty::Str),
+    (0x1124, "path_4", Ty::Str),
+    (0x1125, "path_5", Ty::Str),
+    (0x1126, "path_6", Ty::Str),
+    (0x1127, "path_7", Ty::Str),
+    (0x1128, "path_8", Ty::Str),
+    (0x1129, "path_9", Ty::Str),
+    (0x112A, "path_info", Ty::Str),
     (0x1200, "wing_state", Ty::U8),
     (0x1201, "wing_name", Ty::Str),
     (0x1202, "wing_n", Ty::I32),
@@ -1934,6 +2007,18 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1311, "radio_stations2", Ty::Str),
     (0x1312, "radio_station_at", Ty::U8),
     (0x1313, "radio_freq", Ty::Str),
+    (0x1314, "radio_show", Ty::Str),
+    (0x1315, "radio_next", Ty::Str),
+    (0x1316, "song_find", Ty::Str),
+    (0x1317, "song_0", Ty::Str),
+    (0x1318, "song_1", Ty::Str),
+    (0x1319, "song_2", Ty::Str),
+    (0x131A, "song_3", Ty::Str),
+    (0x131B, "song_4", Ty::Str),
+    (0x131C, "song_5", Ty::Str),
+    (0x131D, "song_note", Ty::Str),
+    (0x131E, "song_seq", Ty::I32),
+    (0x131F, "song_said", Ty::I32),
     (0x1400, "upd_state", Ty::U8),
     (0x1401, "upd_latest", Ty::Str),
     (0x1402, "upd_bridge", Ty::Str),
@@ -2194,6 +2279,14 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x19E8, "hold_sum", Ty::Str),
     (0x19E9, "hold_sell", Ty::Str),
     (0x19EA, "hold_split", Ty::Str),
+    (0x19F0, "money_sum", Ty::Str),
+    (0x19F1, "money_days", Ty::Str),
+    (0x19F2, "money_0", Ty::Str),
+    (0x19F3, "money_1", Ty::Str),
+    (0x19F4, "money_2", Ty::Str),
+    (0x19F5, "money_3", Ty::Str),
+    (0x19F6, "money_4", Ty::Str),
+    (0x19F7, "money_5", Ty::Str),
     (0x1A00, "item_seq", Ty::I32),
     (0x1A01, "item_name", Ty::Str),
     (0x1A02, "item_kind", Ty::Str),

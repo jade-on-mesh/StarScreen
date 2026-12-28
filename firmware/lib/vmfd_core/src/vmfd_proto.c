@@ -42,7 +42,15 @@ static void str_pool_init(void) {
     if (!s_slots) s_slots = calloc(VMFD_FIELD_COUNT, sizeof *s_slots);
     if (s_str_pool) return;
     int n = 0;
-    for (int i = 0; i < VMFD_FIELD_COUNT; i++) s_str_slot[i] = (int16_t)(VMFD_FIELDS[i].type == VT_STR ? n++ : -1);
+    for (int i = 0; i < VMFD_FIELD_COUNT; i++) {
+        bool here = VMFD_FIELDS[i].type == VT_STR;
+#ifdef VMFD_LV_BUILTIN_MEM
+        // The boards with the least memory go without a flight's path and the song search.
+        uint16_t f = VMFD_FIELDS[i].id;
+        if ((f >= VF_PATH_0 && f <= VF_PATH_INFO) || (f >= VF_SONG_FIND && f <= VF_SONG_NOTE)) here = false;
+#endif
+        s_str_slot[i] = (int16_t)(here ? n++ : -1);
+    }
     s_str_pool = calloc((size_t)(n ? n : 1), VMFD_STR_MAX);
 }
 
@@ -315,6 +323,7 @@ static void apply_state(const uint8_t *p, size_t len) {
         if (type != 0 && type != VMFD_FIELDS[i].type) continue;
         if (!s_slots) str_pool_init();
         if (!s_slots) continue;
+        if (type == VT_STR && s_str_slot[i] < 0) continue;   // no room for this one here
         s_slots[i] = tmp;
         if (type == VT_STR) memcpy(str_of(i), str, VMFD_STR_MAX);
     }
@@ -746,6 +755,23 @@ void vmfd_send_nav_find(const char *text) {
     p[0] = 0x0B; p[1] = 20; p[2] = (uint8_t)n;
     memcpy(p + 3, text, n);
     send_payload(p, 3 + n);
+}
+
+// The songs in The People's Radio's library with these words; and the one in this row of the list
+// with this number, requested.
+void vmfd_send_song_find(const char *text) {
+    uint8_t p[72];
+    size_t n = strlen(text);
+    if (n > 48) n = 48;
+    p[0] = 0x0B; p[1] = 22; p[2] = (uint8_t)n;
+    memcpy(p + 3, text, n);
+    send_payload(p, 3 + n);
+}
+
+void vmfd_send_song_ask(uint8_t row, int32_t seq) {
+    uint32_t u = (uint32_t)seq;
+    uint8_t p[7] = {0x0B, 23, row, (uint8_t)u, (uint8_t)(u >> 8), (uint8_t)(u >> 16), (uint8_t)(u >> 24)};
+    send_payload(p, 7);
 }
 
 // The globe zoomed in on this panel: the ground round (lat, lon), span_km across, please.

@@ -98,6 +98,13 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 - **A manual**: everything you can do by touch and by voice, page by page, with pictures. It's in the app
   under **Manual**, with a search box, and [here](docs/MANUAL.md). Every phrase the voice commands know is
   listed in it too.
+- **Request a song from a panel.** RADIO has a **Request** button: type part of a song or an artist, and
+  tap one of the songs The People's Radio has (twice, so nothing goes on the air by accident). The page
+  also says which show is on, until when, and what's next.
+- **Your money on the TRADE page.** A **Money** tab: your balance, what came in and went out today, two
+  weeks of bars, and the newest changes with what they were for.
+- **The path you flew on the LOG page**, seen from above, over each flight's debrief. It fills in as you
+  play the flight back; tap it to make it big.
 - **The Base's logo is sharper**, from the high-resolution original.
 
 ## New in 2.0.16

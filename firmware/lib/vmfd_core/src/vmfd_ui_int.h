@@ -153,6 +153,7 @@ void alerts_update(void);
 void ui_list_open(int list);                 // one of the bridge's lists, over the page
 void loot_build(lv_obj_t *content);         // your things, on their own page
 void loot_update(void);
+void ui_songs_cb(lv_event_t *e);   // the song search (vmfd_ui_pages.c)
 void ui_list_cb(lv_event_t *e);              // the same from a button (user data: which)
 void ui_body_colors(const char *body, uint32_t out[3]);   // dark, mid, light of a body's look
 void ui_view_buttons(lv_obj_t *o, lv_event_cb_t cb);   // +, - and reset; cb gets 1, -1 or 0
