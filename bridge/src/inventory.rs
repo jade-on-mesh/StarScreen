@@ -370,6 +370,17 @@ pub fn place_name(gd: Option<&GameData>, raw: &str) -> String {
     raw.split_once('_').map_or(raw, |x| x.1).replace('_', " ")
 }
 
+/// Everything of yours by name and how many: stored, bought, in a container and on you (not what
+/// you dropped).
+pub fn yours(gd: Option<&GameData>) -> Vec<(String, u32)> {
+    let mut v: Vec<(String, u32)> = on_you(gd).into_iter().map(|(_, n, c)| (n, c)).collect();
+    if let Some(book) = BOOK.lock().expect("inventory").clone() {
+        let b = book.lock().expect("inventory");
+        v.extend(b.things.values().filter(|t| t.how != 3).map(|t| (item_name(gd, &t.class), t.n.max(1))));
+    }
+    v
+}
+
 /// For the app: everything, newest first, grouped by place.
 pub fn report(gd: Option<&GameData>) -> J {
     let Some(book) = BOOK.lock().expect("inventory").clone() else { return json!({"ok": true, "places": [], "off": true}) };

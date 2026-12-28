@@ -374,6 +374,33 @@ fn load(names: &HashSet<String>) -> Result<()> {
     Ok(())
 }
 
+/// The best buys for a ship in general, from the prices already here. None while they're being
+/// fetched (in the background, the first time); an error once when they didn't come.
+pub fn picks_now(slots: &[(String, String)], gd: &GameData, here: &str) -> Option<Result<Vec<Pick>, String>> {
+    static FETCHING: Mutex<(bool, Option<String>)> = Mutex::new((false, None));
+    let fresh = GOODS.lock().expect("goods").as_ref().is_some_and(|(t, _)| t.elapsed() < Duration::from_secs(1200));
+    {
+        let mut f = FETCHING.lock().expect("fetching");
+        if !fresh && !f.0 {
+            if let Some(e) = f.1.take() {
+                return Some(Err(e));
+            }
+            f.0 = true;
+            let names: HashSet<String> = gd.parts.values().map(|p| p.name.to_lowercase()).collect();
+            std::thread::spawn(move || {
+                let e = load(&names).err().map(|e| format!("{e:#}"));
+                if let Some(e) = &e {
+                    tracing::info!("part prices: {e}");
+                }
+                *FETCHING.lock().expect("fetching") = (false, e);
+            });
+        }
+    }
+    // (Old prices do while the new ones come.)
+    let g = GOODS.lock().expect("goods");
+    g.as_ref().map(|(_, g)| Ok(picks(slots, &gd.parts, g, &Want::default(), here)))
+}
+
 // ---- What's worth it ----------------------------------------------------------------------------------
 
 /// The figure that matters for a kind (more is better), and what it's called.
@@ -417,7 +444,7 @@ pub struct Pick {
     pub ammo: bool,
 }
 
-fn spoken_kind(kind: &str, n: usize) -> &'static str {
+pub fn spoken_kind(kind: &str, n: usize) -> &'static str {
     match (kind, n) {
         ("Shield", 1) => "shield",
         ("Shield", _) => "shields",
@@ -493,7 +520,7 @@ pub fn picks(slots: &[(String, String)], parts: &HashMap<String, PartStats>, goo
     out
 }
 
-fn percent(p: &Pick) -> String {
+pub fn percent(p: &Pick) -> String {
     if p.what == "quieter" {
         return format!("{:.0} percent smaller signature", (1.0 - 1.0 / (1.0 + p.gain)) * 100.0);
     }
@@ -549,7 +576,7 @@ pub fn named_ship<'a>(gd: &'a HashMap<String, VehicleFiles>, said: &str, yours: 
 }
 
 /// A ship by its whole name: the plain one of its variants (the files have more than one).
-fn ship_called<'a>(gd: &'a HashMap<String, VehicleFiles>, name: &str) -> Option<(&'a String, &'a VehicleFiles)> {
+pub fn ship_called<'a>(gd: &'a HashMap<String, VehicleFiles>, name: &str) -> Option<(&'a String, &'a VehicleFiles)> {
     gd.iter().filter(|(_, v)| !v.slots.is_empty() && v.name.eq_ignore_ascii_case(name)).min_by_key(|(c, _)| (c.len(), (*c).clone()))
 }
 
@@ -576,7 +603,7 @@ fn listing(name: &str, slots: &[(String, String)], parts: &HashMap<String, PartS
     (format!("Your {name} has {}.", say.join("; ")), Some((format!("{name} loadout"), "What's fitted".into(), rows, "The game's files and your Game.log".into())))
 }
 
-fn cap(s: &str) -> String {
+pub fn cap(s: &str) -> String {
     let mut c = s.chars();
     c.next().map_or_else(String::new, |f| f.to_uppercase().collect::<String>() + c.as_str())
 }

@@ -3,7 +3,7 @@
 //! shows them as a list over its page (vmfd_ui_lists.c).
 //!
 //! The lines, tab-separated: `S list arg`, `T title`, `H heading right`, `I id state text right`
-//! (state 0 plain, 1 ticked, 2 to tick, 3 opens), `N note`.
+//! (state 0 plain, 1 ticked, 2 to tick, 3 opens), `N note`, `W note` (a note to ask again after).
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value as J;
@@ -16,6 +16,10 @@ pub const RECORD: u8 = 3;
 pub const LASERS: u8 = 4;
 /// A run through a location map (roomplan.rs).
 pub const ROUTE: u8 = 5;
+/// Your ship's parts, your blueprints and Wikelo's trades (makes.rs).
+pub const LOADOUT: u8 = 6;
+pub const CRAFT: u8 = 7;
+pub const WIKELO: u8 = 8;
 
 /// The shopping list as last planned in the app, and what you've ticked off.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -54,6 +58,32 @@ pub fn tick(dir: &Path, item: &str) -> Shopping {
     save(dir, &s);
     s
 }
+/// Puts a part on the list, at the stop that sells it, or takes it off again. Whether it's on now.
+pub fn toggle(dir: &Path, buy: crate::shoplist::Buy, place: &str, system: &str) -> bool {
+    let mut s = shopping(dir);
+    let on = listed(&s, &buy.item);
+    if on {
+        for t in &mut s.trip.stops {
+            t.buys.retain(|b| !b.item.eq_ignore_ascii_case(&buy.item));
+        }
+        s.trip.stops.retain(|t| !t.buys.is_empty());
+        s.got.retain(|g| !g.eq_ignore_ascii_case(&buy.item));
+    } else if let Some(t) = s.trip.stops.iter_mut().find(|t| t.place == place && t.system == system) {
+        t.buys.push(buy);
+    } else {
+        s.trip.stops.push(crate::shoplist::Stop { system: system.to_owned(), place: place.to_owned(), buys: vec![buy], total: 0 });
+    }
+    for t in &mut s.trip.stops {
+        t.total = t.buys.iter().map(|b| b.price).sum();
+    }
+    s.trip.total = s.trip.stops.iter().map(|t| t.total).sum();
+    save(dir, &s);
+    !on
+}
+pub fn listed(s: &Shopping, item: &str) -> bool {
+    s.trip.stops.iter().flat_map(|t| &t.buys).any(|b| b.item.eq_ignore_ascii_case(item))
+}
+
 /// Looted: ticked off the list, if it's on it and wasn't yet.
 pub fn looted(dir: &Path, item: &str) -> bool {
     let mut s = shopping(dir);
@@ -72,7 +102,7 @@ fn save(dir: &Path, s: &Shopping) {
 }
 
 /// Only what the panels' fonts draw.
-fn plain(s: &str) -> String {
+pub fn plain(s: &str) -> String {
     let out: String = s
         .chars()
         .map(|c| match c {
@@ -87,7 +117,7 @@ fn plain(s: &str) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 /// 1234567 -> "1,234,567".
-fn thousands(n: u64) -> String {
+pub fn thousands(n: u64) -> String {
     let d = n.to_string();
     d.bytes().enumerate().fold(String::new(), |mut o, (i, c)| {
         if i > 0 && (d.len() - i) % 3 == 0 {
@@ -330,7 +360,8 @@ fn record_lines(ships: &[J], now_in: &str, now: i64) -> String {
 }
 
 /// A panel's ask (PANEL command 17): op 0 show, 1 a tick on row `arg`. What to send back.
-pub fn for_panel(dir: &Path, list: u8, op: u8, arg: i16, ship: &str) -> crate::planet::PlanetTex {
+pub fn for_panel(dir: &Path, list: u8, op: u8, arg: i16, at: &crate::makes::Now) -> crate::planet::PlanetTex {
+    let ship = if at.on_foot { "" } else { at.ship.as_str() };
     let now = crate::timers::now_ms();
     let body = match list {
         SHOPPING => {
@@ -371,6 +402,9 @@ pub fn for_panel(dir: &Path, list: u8, op: u8, arg: i16, ship: &str) -> crate::p
             }
             o + if v.is_empty() { "N\tStarScreen hasn't fetched the lasers yet. Open Resources in the app once.\n" } else { "N\tModules and gadgets are set in the app, under Resources.\n" }
         }
+        LOADOUT => crate::makes::loadout(dir, op, arg, at),
+        CRAFT => crate::makes::craft(dir, op, arg, at),
+        WIKELO => crate::makes::wikelo(op, arg, at),
         ROUTE => crate::roomplan::for_panel(dir, op, arg),
         _ => "T\tNot here\nN\tUpdate the StarScreen app: it doesn't know this list.\n".into(),
     };

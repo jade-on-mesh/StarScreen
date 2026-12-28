@@ -7873,6 +7873,15 @@ void vmfd_ui_on_page(const char *name) {
         else { ui_rebuild_soon(); vmfd_send_page_shown("MAP"); }
         return;
     }
+    // Lists over a page of their own ("show my loadout").
+    static const struct { const char *name; int page, list; } LISTS[] = {{"LOADOUT", PG_SHIP, LIST_LOADOUT}, {"CRAFT", PG_RES, LIST_CRAFT}, {"WIKELO", PG_RES, LIST_WIKELO}};
+    for (int i = 0; i < 3; i++)
+        if (!strcmp(LISTS[i].name, name)) {
+            ui_sheet_close();
+            if (s_page != LISTS[i].page || !s_content) vmfd_ui_show_page(LISTS[i].page);
+            ui_list_open(LISTS[i].list);
+            return;
+        }
 #endif
     for (int i = 0; i < PG_COUNT; i++)
         if (!strcmp(PAGE_NAMES[i], name)) {

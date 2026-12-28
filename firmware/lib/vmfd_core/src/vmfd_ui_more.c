@@ -830,6 +830,10 @@ static void build_res(void) {
     res_block(p);
     ui_action_btn(s_rail, "mobiGlas", "mobiglas", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Star map", "v_starmap", NULL, BTN_TAP);
+#ifndef VMFD_LV_BUILTIN_MEM
+    ui_nav_btn(s_rail, "Crafting", ui_list_cb, (void *)(intptr_t)LIST_CRAFT, false);
+    ui_nav_btn(s_rail, "Wikelo", ui_list_cb, (void *)(intptr_t)LIST_WIKELO, false);
+#endif
 }
 
 static void update_res(void) { res_block_update(); }

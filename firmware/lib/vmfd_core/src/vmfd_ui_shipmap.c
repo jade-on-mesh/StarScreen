@@ -1156,7 +1156,9 @@ void shipmap_build_ship(lv_obj_t *content, lv_obj_t *rail) {
     ui_action_btn_only_if_fitted(ui_action_btn(rail, "Transform", "v_transform_cycle", st_xform, BTN_TAP));
     ui_action_btn(rail, "Ping", "v_invoke_ping", NULL, BTN_HOLD);
 #ifndef VMFD_LV_BUILTIN_MEM
-    ui_nav_btn(rail, "Record", ui_list_cb, (void *)(intptr_t)LIST_RECORD, false);
+    ui_nav_btn(rail, g_compact ? "Parts" : "Loadout", ui_list_cb, (void *)(intptr_t)LIST_LOADOUT, false);
+    // (A small screen gets to it from the loadout.)
+    if (!g_compact) ui_nav_btn(rail, "Record", ui_list_cb, (void *)(intptr_t)LIST_RECORD, false);
 #endif
     ui_nav_btn(rail, "Emergency", ui_emergency_cb, NULL, false);
 }

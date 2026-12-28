@@ -126,8 +126,26 @@ Your own ship as a hologram, with its shields around it. A side flashes when it'
 | **Shields**, **Weapons** | Power for them, on or off. |
 | **Stagger** | Guns fire one after another, or all together. |
 | **Ping** | A radar ping. Hold it for a stronger one, up to ten seconds. |
+| **Loadout** | Your ship's parts, and what's worth buying: see below. (**Parts** on small panels.) |
 | **Record** | This ship's service record: hours, landings, fights. |
 | **Emergency** | Eject and self destruct, under covers. |
+
+### Your loadout
+
+![The loadout, with what's worth buying](manual/loadout.webp)
+
+The parts fitted to your ship, with any you've changed yourself. At the top, better parts that fit and are on sale, with how much better and the price.
+
+| Touch | What happens |
+|---|---|
+| **A part worth buying** | What it replaces, what it costs, the power it draws and where it's sold. |
+| **On the shopping list** | Adds it to your shopping list, or takes it off. |
+| **The whole loadout** | Back to the list. |
+| **Hours, landings, fights** | This ship's service record. |
+
+Say *show loadout* and it opens on the panel you touched last.
+
+### Eject and self destruct
 
 ![Eject and self destruct under their covers](manual/emergency.webp)
 
@@ -136,6 +154,7 @@ Touch a cover to lift it, then touch again. It still asks "Are you sure?" If you
 | Say | What happens |
 |---|---|
 | *show ship* | Opens the page. |
+| *show loadout* · *show my loadout* | Your parts, and what's worth buying. |
 | *shields up* · *raise shields* · *shields off* | Shield power. |
 | *weapons hot* · *weapons cold* | Gun power. |
 | *open doors* · *close the doors* | Every door and ramp. |
@@ -389,6 +408,35 @@ You can also add, name and delete them in the app, under **Resources › Your fi
 ![The Resources page](manual/resources.webp)
 
 The Resources page lists what you can mine or pick where you are, with its chance. Touch **mobiGlas** or **Star map** to open them. Say *show resources* or *show mining page*.
+
+### Crafting
+
+![Your blueprints](manual/crafting.webp)
+
+On the Resources page, touch **Crafting** for the blueprints you own, and any that the contract you're tracking could give you. Beside each is how much of it you already have.
+
+| Touch | What happens |
+|---|---|
+| **A blueprint** | What it takes, and where to find what's missing. |
+| **A thing it takes** | Ticks it off, or unticks it. |
+| **A place** | Sets a course there. |
+| **All blueprints** | Back to the list. |
+
+| Say | What happens |
+|---|---|
+| *show crafting* · *show my blueprints* | Opens the list. |
+
+### Wikelo's trades
+
+![One of Wikelo's trades](manual/wikelo.webp)
+
+Touch **Wikelo** on the same page for everything he trades. The one whose contract you're tracking comes first, then the ones you've started. It works like Crafting: what you get, what he wants, and where to find it.
+
+| Say | What happens |
+|---|---|
+| *show wikelo* | Opens the list. |
+
+Things you store, buy and carry tick themselves off, as far as the game's log shows them. It can't show everything, so tick the rest yourself. A tick you set stays until you touch it again.
 
 ## Trade and your hold
 

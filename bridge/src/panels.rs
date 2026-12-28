@@ -451,8 +451,8 @@ fn run_session_inner(
                     crate::mining::rock_typed(f64::from(mass), f64::from(res), &ship);
                 }
                 Some(FromPanel::Cmd(wire::PanelCmd::List { list, op, arg })) => {
-                    let ship = match published.borrow().snap.get(crate::fields_gen::id::VEH_NAME) { Value::Str(s) => s.clone(), _ => String::new() };
-                    let t = crate::sheets::for_panel(&crate::paths::data_dir(), list, op, arg, &ship);
+                    let at = crate::makes::Now::from(&published.borrow().snap);
+                    let t = crate::sheets::for_panel(&crate::paths::data_dir(), list, op, arg, &at);
                     planet_queue[14] = crate::planet::payloads(&t).into();
                 }
                 Some(FromPanel::Cmd(wire::PanelCmd::Sound { snd, pack })) => crate::sounds::on_pc(snd, pack),

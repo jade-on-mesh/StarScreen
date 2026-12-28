@@ -141,7 +141,7 @@ bool shipmap_plan_on(void);                  // the star map's page shows a loca
 void ui_content_taller(void);                // this page has no buttons: it takes their strip too
 lv_obj_t *ui_sheet_open(const char *title);  // a pop-up over the page; returns its body
 void ui_sheet_close(void);
-enum { LIST_SHOPPING = 1, LIST_LOOT = 2, LIST_RECORD = 3, LIST_LASERS = 4, LIST_ROUTE = 5 };
+enum { LIST_SHOPPING = 1, LIST_LOOT = 2, LIST_RECORD = 3, LIST_LASERS = 4, LIST_ROUTE = 5, LIST_LOADOUT = 6, LIST_CRAFT = 7, LIST_WIKELO = 8 };
 void ui_list_open_at(int list, int arg);       // ...asked for with that arg (LIST_ROUTE: the map)
 void ui_plan_route_cb(lv_event_t *e);          // plan a route on the location map
 void ui_plan_show_route(void);

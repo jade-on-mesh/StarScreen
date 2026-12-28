@@ -1,6 +1,6 @@
 // Lists over a page: the shopping list (TRADE), each ship's service record (SHIP); and a page of
 // their own for your things. The bridge sends them as lines (its sheets.rs; picture kind 14) when asked:
-//   S list arg | T title | H heading right | I id state text right | N note
+//   S list arg | T title | H heading right | I id state text right | N note | W note, ask again
 // state: 0 plain, 1 ticked, 2 to tick, 3 opens another list.
 
 #include <stdio.h>
@@ -16,7 +16,8 @@ static lv_timer_t *s_t;
 static int s_list, s_sel;    // which list, and the row that's open beside it
 static int s_arg;            // what it was opened with
 static uint32_t s_gen, s_asked_at;
-static bool s_waiting;
+static bool s_waiting, s_opened;   // an answer is due; it's to another list opened from this one
+static uint32_t s_again;           // when to ask again (a W line: the PC is still looking it up)
 
 static void ask(int op, int arg) {
     vmfd_send_list((uint8_t)s_list, (uint8_t)op, (int16_t)arg);
@@ -37,7 +38,8 @@ static void open_cb(lv_event_t *e) {
     int id = (int)(intptr_t)lv_event_get_user_data(e);
     if (s_list == LIST_LOOT) things_pick(id);
     else if (s_list == LIST_ROUTE) { ui_sheet_close(); ui_plan_show_route(); }
-    else ask(0, id);
+    else if (s_list == LIST_LOADOUT && id == 900) ui_list_open(LIST_RECORD);
+    else { s_arg = id; s_opened = true; ask(0, id); }
 }
 static void tick_cb(lv_event_t *e) { ask(1, (int)(intptr_t)lv_event_get_user_data(e)); }
 
@@ -65,7 +67,13 @@ static void rows(lv_obj_t *body, char *next, char *title, size_t nt) {
         if (next) *next++ = 0;
         char *c = l;
         char k = *field(&c);
-        if (k == 'T') { snprintf(title, nt, "%s", field(&c)); continue; }
+        if (k == 'T') {
+            snprintf(title, nt, "%s", field(&c));
+            // A list opened from another says what it is.
+            if (s_list >= LIST_LOADOUT && s_arg >= 0 && s_body == body) line(body, F.value, T->text, title, "");
+            continue;
+        }
+        if (k == 'W') { s_again = vmfd_millis() + 1200; k = 'N'; }
         if (k == 'H') {
             char *a = field(&c), *b = field(&c);
             lv_obj_t *r = line(body, F.body, T->accent, ui_up(a), b);
@@ -131,10 +139,12 @@ static void fill(const vmfd_planet_t *pt) {
     char *t, title[48] = "", *next = answer(pt, s_list, &arg, &t);
     if (!next) return;
     s_waiting = false;
-    int32_t keep = lv_obj_get_scroll_y(s_body);   // the same list again, something ticked: where you were in it
+    s_again = 0;
+    int32_t keep = s_opened ? 0 : lv_obj_get_scroll_y(s_body);   // the same list again, something ticked: where you were in it
     rows(s_body, next, title, sizeof title);
     lv_obj_update_layout(s_body);
     lv_obj_scroll_to_y(s_body, keep, LV_ANIM_OFF);
+    s_opened = false;
     free(t);
 }
 
@@ -142,7 +152,8 @@ static void step(lv_timer_t *t) {
     (void)t;
     vmfd_planet_t pt;
     if (vmfd_planet(14, &pt) && pt.gen != s_gen) { s_gen = pt.gen; fill(&pt); }
-    if (s_waiting && vmfd_millis() - s_asked_at > 5000 && lv_obj_get_child_count(s_body) <= 1) ask(0, s_arg);
+    if (s_waiting && vmfd_millis() - s_asked_at > 5000 && (s_opened || lv_obj_get_child_count(s_body) <= 1)) ask(0, s_arg);
+    if (s_again && vmfd_millis() > s_again) { s_again = 0; ask(0, s_arg); }
 }
 
 static void gone_cb(lv_event_t *e) {
@@ -154,7 +165,9 @@ static void gone_cb(lv_event_t *e) {
 
 void ui_list_open(int list) { ui_list_open_at(list, -1); }
 void ui_list_open_at(int list, int arg) {
-    static const char *const TITLES[] = {"", "Shopping list", "Your things", "Service record", "Mining laser", "Plan a route"};
+    static const char *const TITLES[] = {"", "Shopping list", "Your things", "Service record", "Mining laser", "Plan a route", "Loadout", "Crafting", "Wikelo's trades"};
+    s_opened = false;
+    s_again = 0;
     s_arg = arg;
     s_body = ui_sheet_open(TITLES[list]);
     s_list = list;

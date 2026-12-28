@@ -334,6 +334,11 @@ pub fn nudge(dir: &Path, row: usize, by: f64) {
     }
 }
 
+/// What's aboard, by name and SCU.
+pub fn aboard(dir: &Path) -> Vec<(String, f32)> {
+    with(dir, |c, _| c.now.items.iter().map(|i| (i.name.clone(), i.scu as f32)).collect())
+}
+
 fn scu(n: f64) -> String {
     if (n - n.round()).abs() < 0.005 { format!("{n:.0}") } else { format!("{n:.2}").trim_end_matches('0').to_owned() }
 }

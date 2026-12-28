@@ -164,13 +164,26 @@ mark { background: var(--mark); color: var(--mark-text); border-radius: 3px; }
 <tr><td><b>Shields</b>, <b>Weapons</b></td><td>Power for them, on or off.</td></tr>
 <tr><td><b>Stagger</b></td><td>Guns fire one after another, or all together.</td></tr>
 <tr><td><b>Ping</b></td><td>A radar ping. Hold it for a stronger one, up to ten seconds.</td></tr>
+<tr><td><b>Loadout</b></td><td>Your ship's parts, and what's worth buying: see below. (<b>Parts</b> on small panels.)</td></tr>
 <tr><td><b>Record</b></td><td>This ship's service record: hours, landings, fights.</td></tr>
 <tr><td><b>Emergency</b></td><td>Eject and self destruct, under covers.</td></tr>
 </tbody></table>
+<h3>Your loadout</h3>
+<figure><img src="manual/loadout.webp" alt="The loadout, with what&#x27;s worth buying" width="800" height="480" loading="lazy"></figure>
+<p>The parts fitted to your ship, with any you've changed yourself. At the top, better parts that fit and are on sale, with how much better and the price.</p>
+<table class="t"><thead><tr><th>Touch</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>A part worth buying</b></td><td>What it replaces, what it costs, the power it draws and where it's sold.</td></tr>
+<tr><td><b>On the shopping list</b></td><td>Adds it to your shopping list, or takes it off.</td></tr>
+<tr><td><b>The whole loadout</b></td><td>Back to the list.</td></tr>
+<tr><td><b>Hours, landings, fights</b></td><td>This ship's service record.</td></tr>
+</tbody></table>
+<p>Say <em>show loadout</em> and it opens on the panel you touched last.</p>
+<h3>Eject and self destruct</h3>
 <figure><img src="manual/emergency.webp" alt="Eject and self destruct under their covers" width="800" height="480" loading="lazy"></figure>
 <p>Touch a cover to lift it, then touch again. It still asks "Are you sure?" If you do nothing, the cover shuts after six seconds.</p>
 <table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
 <tr><td><q class="say">show ship</q></td><td>Opens the page.</td></tr>
+<tr><td><q class="say">show loadout</q> <q class="say">show my loadout</q></td><td>Your parts, and what's worth buying.</td></tr>
 <tr><td><q class="say">shields up</q> <q class="say">raise shields</q> <q class="say">shields off</q></td><td>Shield power.</td></tr>
 <tr><td><q class="say">weapons hot</q> <q class="say">weapons cold</q></td><td>Gun power.</td></tr>
 <tr><td><q class="say">open doors</q> <q class="say">close the doors</q></td><td>Every door and ramp.</td></tr>
@@ -379,6 +392,25 @@ mark { background: var(--mark); color: var(--mark-text); border-radius: 3px; }
 <h3>What's around here</h3>
 <figure><img src="manual/resources.webp" alt="The Resources page" width="800" height="480" loading="lazy"></figure>
 <p>The Resources page lists what you can mine or pick where you are, with its chance. Touch <b>mobiGlas</b> or <b>Star map</b> to open them. Say <em>show resources</em> or <em>show mining page</em>.</p>
+<h3>Crafting</h3>
+<figure><img src="manual/crafting.webp" alt="Your blueprints" width="800" height="480" loading="lazy"></figure>
+<p>On the Resources page, touch <b>Crafting</b> for the blueprints you own, and any that the contract you're tracking could give you. Beside each is how much of it you already have.</p>
+<table class="t"><thead><tr><th>Touch</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>A blueprint</b></td><td>What it takes, and where to find what's missing.</td></tr>
+<tr><td><b>A thing it takes</b></td><td>Ticks it off, or unticks it.</td></tr>
+<tr><td><b>A place</b></td><td>Sets a course there.</td></tr>
+<tr><td><b>All blueprints</b></td><td>Back to the list.</td></tr>
+</tbody></table>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">show crafting</q> <q class="say">show my blueprints</q></td><td>Opens the list.</td></tr>
+</tbody></table>
+<h3>Wikelo's trades</h3>
+<figure><img src="manual/wikelo.webp" alt="One of Wikelo&#x27;s trades" width="800" height="480" loading="lazy"></figure>
+<p>Touch <b>Wikelo</b> on the same page for everything he trades. The one whose contract you're tracking comes first, then the ones you've started. It works like Crafting: what you get, what he wants, and where to find it.</p>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">show wikelo</q></td><td>Opens the list.</td></tr>
+</tbody></table>
+<p>Things you store, buy and carry tick themselves off, as far as the game's log shows them. It can't show everything, so tick the rest yourself. A tick you set stays until you touch it again.</p>
 </section><section id="trade-and-your-hold">
 <h2>Trade and your hold</h2>
 <figure><img src="manual/hold.webp" alt="The Trade page with your hold open" width="800" height="480" loading="lazy"></figure>

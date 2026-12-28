@@ -1,5 +1,6 @@
-//! Wikelo checklists: how many of each item you've gathered for his trades, ticked in the app,
-//! kept on this PC in wikelo.json.
+//! Wikelo checklists: how many of each item you've gathered for his trades. What StarScreen has seen
+//! you store, buy and carry counts by itself (gather.rs); a number set in the app or a tick on a panel
+//! comes before that, kept on this PC in wikelo.json. Blueprints' materials are ticked here too.
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -21,12 +22,17 @@ fn with<R>(f: impl FnOnce(&mut Haves) -> R) -> R {
     f(h)
 }
 
-/// How many of `item` you have for trade `key`.
+/// How many of `item` you have for trade `key`: as you said, else as seen.
 pub fn have(key: &str, item: &str) -> u32 {
-    with(|h| h.get(key).and_then(|m| m.get(item)).copied().unwrap_or(0))
+    said(key, item).unwrap_or_else(|| crate::gather::seen().pieces(item))
 }
 
-/// Sets how many you have; 0 clears it. Saved straight away.
+/// What you said yourself, if you did.
+pub fn said(key: &str, item: &str) -> Option<u32> {
+    with(|h| h.get(key).and_then(|m| m.get(item)).copied())
+}
+
+/// Sets how many you have; 0 clears it (what's been seen counts again). Saved straight away.
 pub fn set(key: &str, item: &str, n: u32) {
     with(|h| {
         let m = h.entry(key.to_owned()).or_default();
