@@ -93,7 +93,7 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
-## Coming next (not in a release yet)
+## New in 2.0.15
 
 - **Song requests find names by how they sound.** StarScreen looks the song up in The People's Radio's library first, then asks for exactly that one. "Andromedic" finds *Andromedik*, "hot caller" finds *Hotcaller* and "black lolita" finds *Blacklolita*.
 - **Fixed: one request could queue several songs.** When a request matched more than one song, the station had already picked one and StarScreen asked again.
