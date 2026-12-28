@@ -93,7 +93,7 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
-## Coming next (not in a release yet)
+## New in 2.0.13
 
 - **STR - Space Travel Radio joins the radio**: ambient, chillout and space pop for Star Citizens since 2013, from the FaL-Clan in Germany ([spacetravelradio.de](https://www.spacetravelradio.de/)). Touch its logo, or say *play STR* or *play Space Travel Radio*. It's at 1701.0 in the 'verse for now.
 - **Ask for a kind of music and get the right station.** *I'd like to hear some ambient*, *give me a rock station*, *I wanna hear some hip hop*: each station is known by what it really plays, and asking again (or for *another*) goes on to the next one that plays it. For The People's Radio, StarScreen reads its week of shows, so you hear which show is on and when the one you want starts.
@@ -101,6 +101,7 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 - **Your real trades count.** StarScreen reads every cargo sale and purchase from the game's log: it ticks them off your run, shows what you really made, and plans with the prices you paid wherever they're newer than UEX's. *What did I make trading today?*
 - **Into the asteroid belts** (Resources). The Aaron Halo isn't in the star map: this shows which jumps from where you are cross it, and at what distance to drop out. *How do I get to the Aaron Halo*, and it's called out loud on the way.
 - **The Trade page no longer mistakes what a terminal already holds for what it still wants**, which made good runs look tiny.
+- **Fixed: wingmates pushed off the WING page.** The cards were more than twice as tall as what was in them.
 - **Will your ship fit there?** With a course set, Navigation shows whether your ship fits the pads where you're going, whose place it is, and what's there (refuel, repair, hangars...). If it doesn't fit, you're told once, before you jump. Or ask: *will my ship fit there*.
 - **Keys for commands** (Options › General). Many of the game's commands have no key at all, so StarScreen can't press them for you. This finds them, gives them keys you don't use, and writes a control profile you load in the game. Your own keys stay as they are, and your current bindings are backed up first.
 - **Hit warning** (Options, off by default). A red frame flashes around the game when you're hit: thin on shields, thicker on hull.
