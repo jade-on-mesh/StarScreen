@@ -105,7 +105,7 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
   weeks of bars, and the newest changes with what they were for.
 - **The path you flew on the LOG page**, seen from above, over each flight's debrief. It fills in as you
   play the flight back; tap it to make it big.
-- **The Base's logo is sharper**, from the high-resolution original.
+- **New logo for The People's Radio**, and The Base's is sharper, from the high-resolution original.
 
 ## New in 2.0.16
 
