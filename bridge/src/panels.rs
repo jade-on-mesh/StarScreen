@@ -303,6 +303,7 @@ fn run_session_inner(
     // Planet pictures go out a few chunks per pass, so state messages keep flowing meanwhile.
     let mut planet_sent: [i32; PICS] = [0; PICS];
     let mut missing: Option<Missing> = None;
+    let mut unsaid = 0;
     let mut planet_queue: [std::collections::VecDeque<Vec<u8>>; PICS] = Default::default();
     let (plan_tx, plan_rx) = std::sync::mpsc::channel::<(u32, crate::planet::PlanetTex)>();
     let mut plan_seq = 0u32;
@@ -402,14 +403,23 @@ fn run_session_inner(
                     }
                 }
                 Some(FromPanel::Ping) => {}
-                Some(FromPanel::Cmd(wire::PanelCmd::ResendModels)) if !bulk.is_empty() || planet_queue.iter().any(|q| !q.is_empty()) => {
+                Some(FromPanel::Cmd(wire::PanelCmd::ResendModels(_))) if !bulk.is_empty() || planet_queue.iter().any(|q| !q.is_empty()) => {
                     // Still on its way (models go out at the panel's pace): starting again would never finish.
                     tracing::debug!(port, panel = panel_name, "panel asked for models still being sent");
                 }
-                Some(FromPanel::Cmd(wire::PanelCmd::ResendModels)) => {
+                Some(FromPanel::Cmd(wire::PanelCmd::ResendModels(which))) => {
                     // Only what it said it hasn't got: everything is megabytes, and the panel draws
-                    // slowly while it all comes in again. (Nothing said: everything, as before.)
-                    let m = missing.take().unwrap_or_else(Missing::all);
+                    // slowly while it all comes in again. Where it didn't say, the line that did was
+                    // probably lost on the way (a serial chip with no flow control): it asks again
+                    // in a moment. Only twice running is it a panel too old to say: everything.
+                    let said = Missing::bits(which).or(missing.take());
+                    unsaid = if said.is_some() { 0 } else { unsaid + 1 };
+                    if unsaid == 1 {
+                        tracing::debug!(port, panel = panel_name, "panel didn't say which models it missed");
+                        continue;
+                    }
+                    unsaid = 0;
+                    let m = said.unwrap_or_else(Missing::all);
                     tracing::info!(port, panel = panel_name, "panel missed part of a model: sending {} again", m.words());
                     if m.ship {
                         shape_sent = 0;
@@ -720,6 +730,12 @@ impl Missing {
         Self { ship: true, target: true, pics: [true; PICS] }
     }
 
+    /// As the request itself says it (wire::PanelCmd::ResendModels).
+    fn bits(b: u32) -> Option<Self> {
+        let on = |k: usize| b >> k & 1 == 1;
+        (b != 0).then(|| Self { ship: on(17), target: on(18), pics: std::array::from_fn(|k| k < 17 && on(k)) })
+    }
+
     fn said(line: &str) -> Option<Self> {
         let list = line.trim().strip_prefix("missing:")?.split(';').next()?;
         let mut m = Self { ship: false, target: false, pics: [false; PICS] };
@@ -910,6 +926,9 @@ mod tests {
         let m = Missing::said("missing: outline 3/4 model1 0/2; frames ok 1, bad crc 0, too long 0").expect("some");
         assert!(m.ship && m.target && !m.pics.contains(&true));
         // Nothing named, or another line: everything is sent, as before.
+        let m = Missing::bits(1 << 17 | 1 << 6 | 1 << 16).expect("some");
+        assert_eq!(m.words(), "the ship, pictures 6, 16");
+        assert!(Missing::bits(0).is_none());
         assert!(Missing::said("missing:; frames ok 1, bad crc 0, too long 0").is_none());
         assert!(Missing::said("heap low after msg 03/1").is_none());
         assert!(Missing::said("missing: pic99 1/2").is_none());

@@ -626,7 +626,15 @@ void setup() {
     // holds 128 bytes and the core empties it once 112 have come, which leaves 16 bytes, under
     // 0.2 ms at this speed, before bytes are lost. The 7" CrowPanel, busy feeding its screen, was
     // late often enough to fail a check every few hundred messages. Empty it at 32: about 1 ms.
-    Serial.begin(921600, SERIAL_8N1, -1, -1, false, 20000UL, 32);
+    // And from the other core: an interrupt runs on the core that asked for it, and this one's has
+    // the screen's, which on the big panels copies lines from slow memory all day (the 7" CrowPanel
+    // still lost one message in 120).
+    xTaskCreatePinnedToCore([](void *who) {
+        Serial.begin(921600, SERIAL_8N1, -1, -1, false, 20000UL, 32);
+        xTaskNotifyGive((TaskHandle_t)who);
+        vTaskDelete(NULL);
+    }, "serial up", 4096, xTaskGetCurrentTaskHandle(), 5, NULL, 0);
+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(2000));
 #endif
 #if ARDUINO_USB_CDC_ON_BOOT
     Serial.setTxTimeoutMs(0);  // never block the UI when no PC is listening

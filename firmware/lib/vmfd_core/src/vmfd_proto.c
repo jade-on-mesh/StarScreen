@@ -871,18 +871,23 @@ void vmfd_models_check(void) {
     if (now - s_behind_since < 3000 || (s_asked && now - s_asked < gap)) return;
     s_asked = now | 1;
     s_tries++;
+    uint32_t which = 0;   // the same in bits, in the request itself: the line for the log can get lost
     {
         // What's missing and how the line is doing, for the bridge's log.
         char t[200];
         #define ROOM(o) ((o) < (int)sizeof t ? sizeof t - (size_t)(o) : 0)   // many missing at once: the rest are named next time
         int o = snprintf(t, sizeof t, "missing:");
         int32_t w = 0;
+        if (vmfd_get_i(VF_SHAPE_REV, &w) && w && w != s_shape_ready_rev) which |= 1u << 17;
+        if (s_kind == 1 && vmfd_get_i(VF_TGT_REV, &w) && w && w != s_models[1].ready_rev) which |= 1u << 18;
         if (vmfd_get_i(VF_SHAPE_REV, &w) && w && w != s_shape_ready_rev) o += snprintf(t + o, ROOM(o), " outline %ld/%ld", (long)s_shape_ready_rev, (long)w);
         if (s_kind == 1 && vmfd_get_i(VF_TGT_REV, &w) && w && w != s_models[1].ready_rev) o += snprintf(t + o, ROOM(o), " model1 %ld/%ld", (long)s_models[1].ready_rev, (long)w);
 #ifndef VMFD_LV_BUILTIN_MEM
         for (int k = 0; k < 17 && s_kind == 1; k++)
-            if (planet_has_rev(k) && vmfd_get_i(planet_rev_field(k), &w) && w && w != s_planet[k].ready.rev && w != s_planet[k].refused)
+            if (planet_has_rev(k) && vmfd_get_i(planet_rev_field(k), &w) && w && w != s_planet[k].ready.rev && w != s_planet[k].refused) {
+                which |= 1u << k;
                 o += snprintf(t + o, ROOM(o), " pic%d %ld/%ld", k, (long)s_planet[k].ready.rev, (long)w);
+            }
 #endif
         if (o > (int)sizeof t - 1) o = (int)sizeof t - 1;
         snprintf(t + o, ROOM(o), "; frames ok %lu, bad crc %lu, too long %lu",
@@ -890,8 +895,8 @@ void vmfd_models_check(void) {
         #undef ROOM
         vmfd_send_log(t);
     }
-    uint8_t p[2] = {0x0B, 6};
-    send_payload(p, 2);
+    uint8_t p[6] = {0x0B, 6, (uint8_t)which, (uint8_t)(which >> 8), (uint8_t)(which >> 16), (uint8_t)(which >> 24)};
+    send_payload(p, 6);
 }
 
 int vmfd_shape(const int8_t (**segs)[6], int32_t *rev) {

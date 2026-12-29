@@ -6895,6 +6895,36 @@ static void build_mfd_std(lv_obj_t *scr) {
         tight = true;
         lv_obj_set_style_pad_row(s_caps, g_compact ? 2 : 3, 0);
         lv_obj_set_style_pad_ver(s_caps, g_compact ? 3 : 8, 0);
+        // Too short for the switches one under another (a 2.8" screen on its side): two to a line.
+        lv_obj_update_layout(s_caps);
+        int left = lv_obj_get_content_height(s_caps) - lv_obj_get_height(lp) - (g_compact ? 3 : 8) - 2 * (g_compact ? 2 : 3);
+        if (left < 8 * (th + 2) + 10) {
+            // (In the strip itself, which is where they're kept up to date.)
+            lv_obj_set_flex_flow(s_caps, LV_FLEX_FLOW_ROW_WRAP);
+            lv_obj_set_flex_align(s_caps, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+            lv_obj_set_width(g0, LV_PCT(100));
+            lv_obj_set_style_pad_column(s_caps, 0, 0);
+            int kw = lv_obj_get_content_width(s_caps) / 2;
+            int kh = (left - 6) / 4;
+            if (kh > th * 3 / 2) kh = th * 3 / 2;
+            static const struct { const char *t, *a; ui_state_fn st; } K[8] = {
+                {"VTOL", "v_vtol_toggle", st_vtol}, {"CPLD", "v_ifcs_vector_decoupling_toggle", st_coupled},
+                {"GEAR", "v_toggle_landing_system", st_gear}, {"ESP", "v_ifcs_toggle_esp", st_esp},
+                {"GSAF", "v_ifcs_toggle_gforce_safety", st_gsafe}, {"LOCK", "v_weapon_gimbals_state_toggle", st_gimbal},
+                {"LGHT", "v_lights", st_lights}, {"MODE", "v_master_mode_cycle", st_scm}};
+            for (int i = 0; i < 8; i++) {
+                lv_obj_t *b = std_toggle(s_caps, K[i].t, K[i].a, K[i].st, kw, kh), *l = lv_obj_get_child(b, 0), *bar = lv_obj_get_child(b, -1);
+                lv_obj_set_style_pad_hor(b, 0, 0);
+                lv_obj_add_flag(bar, LV_OBJ_FLAG_HIDDEN);   // no room: the name is lit when it's on
+                lv_obj_set_style_text_font(l, F.small, 0);
+                lv_label_set_long_mode(l, LV_LABEL_LONG_CLIP);
+                lv_obj_set_width(l, kw);
+                lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+                lv_obj_align(l, LV_ALIGN_CENTER, 0, 0);
+            }
+            build_page();
+            return;
+        }
     }
     if (argo) {
         // Red corner brackets around the toggle pod, as on the M.O.L.E.

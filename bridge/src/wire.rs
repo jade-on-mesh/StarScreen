@@ -449,8 +449,9 @@ pub enum PanelCmd {
     /// Updates: 1 check now, 2 update the bridge, 3 update this panel's firmware, 4 check unless
     /// checked lately (a panel sends this when it starts).
     Update(u8),
-    /// A model or picture arrived incomplete on the panel: send them all again.
-    ResendModels,
+    /// Models or pictures arrived incomplete on the panel: send them again. Which: bits 0-16 the
+    /// pictures, 17 the ship, 18 the target; 0 from a panel that doesn't say here (before 2.0.22).
+    ResendModels(u32),
     /// Navigation: 1 locate (type /showlocation), 2 pick row `arg` of the picker, 3 picker
     /// category `arg`, 4 picker page by `arg`, 5 clear the destination, 6 favourite it, 7 the
     /// picker opened, 8 next globe layer, 9 locations on the globe on/off.
@@ -595,7 +596,7 @@ pub fn parse_from_panel(payload: &[u8]) -> Option<FromPanel> {
                 cmd::SONG_FIND => PanelCmd::SongFind(r.str()?),
                 cmd::SONG_ASK => PanelCmd::SongAsk { row: r.u8()?, seq: r.u32()? as i32 },
                 cmd::UPDATE => PanelCmd::Update(r.u8()?),
-                cmd::RESEND_MODELS => PanelCmd::ResendModels,
+                cmd::RESEND_MODELS => PanelCmd::ResendModels(r.u32().unwrap_or(0)),
                 cmd::REFINERY => PanelCmd::Refinery(r.u8()?),
                 cmd::MINE => PanelCmd::Mine(r.u32()? as i32),
                 cmd::NAV => {
@@ -615,7 +616,8 @@ pub fn parse_from_panel(payload: &[u8]) -> Option<FromPanel> {
 mod tests {
     #[test]
     fn panel_asks_for_the_models_again() {
-        assert_eq!(super::parse_from_panel(&[0x0B, 6]), Some(super::FromPanel::Cmd(super::PanelCmd::ResendModels)));
+        assert_eq!(super::parse_from_panel(&[0x0B, 6]), Some(super::FromPanel::Cmd(super::PanelCmd::ResendModels(0))));
+        assert_eq!(super::parse_from_panel(&[0x0B, 6, 0x40, 0, 2, 0]), Some(super::FromPanel::Cmd(super::PanelCmd::ResendModels(1 << 17 | 1 << 6))));
     }
 
     use super::*;
