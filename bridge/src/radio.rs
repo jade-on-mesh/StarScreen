@@ -1585,6 +1585,66 @@ impl Down {
     }
 }
 
+/// Music for a panel's thumb-sized speaker: the deep bass it can't play is taken out (it would only use up the
+/// room there is), quiet passages are brought up, and the peaks are held just under the top. The volume comes after.
+pub struct Loud {
+    b: [f32; 5],
+    z: [f32; 2],
+    power: f32,
+    gain: f32,
+    ahead: std::collections::VecDeque<f32>,
+    holds: std::collections::VecDeque<f32>,
+}
+
+impl Loud {
+    /// What the limiter sees coming: 2 ms.
+    const AHEAD: usize = 32;
+    const TOP: f32 = 24000.0;
+    const LEVEL: f32 = 11000.0;
+
+    pub fn new() -> Loud {
+        // Second-order Butterworth, nothing much below 180 Hz.
+        let w = 2.0 * std::f32::consts::PI * 180.0 / PANEL_RATE as f32;
+        let (c, al) = (w.cos(), w.sin() / std::f32::consts::SQRT_2);
+        let a0 = 1.0 + al;
+        Loud {
+            b: [(1.0 + c) / 2.0 / a0, -(1.0 + c) / a0, (1.0 + c) / 2.0 / a0, -2.0 * c / a0, (1.0 - al) / a0],
+            z: [0.0; 2],
+            power: 0.0,
+            gain: 1.0,
+            ahead: std::iter::repeat_n(0.0, Self::AHEAD).collect(),
+            holds: std::iter::repeat_n(1.0, 2 * Self::AHEAD).collect(),
+        }
+    }
+
+    pub fn run(&mut self, pcm: &mut [i16]) {
+        let rate = PANEL_RATE as f32;
+        for s in pcm.iter_mut() {
+            let x = *s as f32;
+            let y = self.b[0] * x + self.z[0];
+            self.z[0] = self.b[1] * x - self.b[3] * y + self.z[1];
+            self.z[1] = self.b[2] * x - self.b[4] * y;
+            // The level over the last 100 ms or so; near silence keeps the gain it had (no hiss coming up).
+            self.power += (y * y - self.power) / (0.1 * rate);
+            let rms = self.power.max(0.0).sqrt();
+            if rms > 200.0 {
+                let want = (Self::LEVEL / rms).clamp(0.5, 5.0);
+                let secs = if want < self.gain { 0.03 } else { 0.6 };
+                self.gain += (want - self.gain) / (secs * rate);
+            }
+            let y = y * self.gain;
+            // The limiter: the lowest gain any sample in sight needs, eased into over the 2 ms.
+            self.ahead.push_back(y);
+            self.holds.push_back((Self::TOP / y.abs().max(1.0)).min(1.0));
+            self.holds.pop_front();
+            let n = Self::AHEAD;
+            let hold: f32 = (0..n).map(|k| self.holds.range(k + 1..=k + n).fold(1.0f32, |a, v| a.min(*v))).sum::<f32>() / n as f32;
+            let out = self.ahead.pop_front().unwrap_or(0.0) * hold;
+            *s = out.clamp(-32767.0, 32767.0) as i16;
+        }
+    }
+}
+
 /// The stream's decoder: MP3, or AAC in ADTS frames (plain AAC and AAC+, which HCN sends).
 enum Kind {
     Mp3(Box<nanomp3_core::Decoder>, Vec<i16>),
@@ -1679,6 +1739,7 @@ fn stream(s: &Settings, run: u64) -> Result<()> {
     let mut buf = vec![0u8; 16384];
     let mut out: Option<crate::voiceaudio::Stream> = None;
     let mut down = Down::new();
+    let (mut loud, mut fresh) = (Loud::new(), Vec::new());
     let mut mono: Vec<i16> = Vec::new();
     let (t0, mut sent) = (Instant::now(), 0u64);
     while RUN.load(Ordering::Relaxed) == run {
@@ -1726,7 +1787,10 @@ fn stream(s: &Settings, run: u64) -> Result<()> {
                 // Heard on the panel once its quarter-second buffer and what's on the way have played.
                 let ahead = Duration::from_micros(sent * 1_000_000 / PANEL_RATE as u64).saturating_sub(t0.elapsed());
                 note_levels(&shown, ch, rate, ahead + Duration::from_millis(280), &mut bars, &mut acc);
-                down.run(samples, ch, rate, &mut mono);
+                fresh.clear();
+                down.run(&shown, ch, rate, &mut fresh);
+                loud.run(&mut fresh);
+                mono.extend(fresh.iter().map(|v| (*v as f32 * g) as i16));
                 while mono.len() >= PANEL_FRAME {
                     let frame: Vec<u8> = mono.drain(..PANEL_FRAME).map(mulaw).collect();
                     let mut q = PANEL_AUDIO.lock().expect("radio");
@@ -2133,6 +2197,26 @@ mod tests {
         assert!(fits("Daft Punk", "Daft Punk"));
         assert!(fits("Around the World", "Around the World (Radio Edit)"));
         assert!(!fits("The People's Radio News", "Radio Ga Ga"));
+    }
+
+    #[test]
+    fn music_for_a_small_speaker() {
+        let tone = |hz: f32, amp: f32| (0..32000).map(|i| ((i as f32 * 2.0 * std::f32::consts::PI * hz / 16000.0).sin() * amp) as i16).collect::<Vec<_>>();
+        let rms = |v: &[i16]| (v.iter().map(|x| (*x as f64).powi(2)).sum::<f64>() / v.len() as f64).sqrt();
+        let run = |mut v: Vec<i16>| { super::Loud::new().run(&mut v); v };
+        // Quiet music comes up to the level; loud music stays under the top, from its first beat.
+        assert!((10000.0..12000.0).contains(&rms(&run(tone(1000.0, 4000.0))[24000..])));
+        let loud = run(tone(1000.0, 32000.0));
+        assert!(loud.iter().all(|v| v.abs() <= 24100), "{:?}", loud.iter().max());
+        // Deep bass under it doesn't push it down, and silence stays silent.
+        let both: Vec<i16> = tone(45.0, 20000.0).iter().zip(tone(1000.0, 5000.0)).map(|(a, b)| a + b).collect();
+        assert!(rms(&run(both)[24000..]) > 9000.0);
+        assert!(run(vec![0; 4000]).iter().all(|v| *v == 0));
+        // What a dump of a station does (LOUD_IN: raw 16-bit mono at 16 kHz).
+        if let (Ok(i), Ok(o)) = (std::env::var("LOUD_IN"), std::env::var("LOUD_OUT")) {
+            let v = std::fs::read(i).unwrap().chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+            std::fs::write(o, run(v).iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<_>>()).unwrap();
+        }
     }
 
     #[test]
