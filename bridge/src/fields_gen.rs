@@ -1695,6 +1695,16 @@ pub mod id {
     pub const PLAN_WHAT_6: u16 = 0x1BBB;
     /// See plan_what_0
     pub const PLAN_WHAT_7: u16 = 0x1BBC;
+    /// The gathering list: "things in|things in all|places to go"
+    pub const GATH_SUM: u16 = 0x1BBD;
+    /// What's on it that's found on the planet or moon you're at
+    pub const GATH_HERE: u16 = 0x1BBE;
+    /// The next place for it: "place, how far|what to get there"
+    pub const GATH_0: u16 = 0x1BBF;
+    /// See gath_0
+    pub const GATH_1: u16 = 0x1BC0;
+    /// See gath_0
+    pub const GATH_2: u16 = 0x1BC1;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -2543,4 +2553,9 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1BBA, "plan_what_5", Ty::Str),
     (0x1BBB, "plan_what_6", Ty::Str),
     (0x1BBC, "plan_what_7", Ty::Str),
+    (0x1BBD, "gath_sum", Ty::Str),
+    (0x1BBE, "gath_here", Ty::Str),
+    (0x1BBF, "gath_0", Ty::Str),
+    (0x1BC0, "gath_1", Ty::Str),
+    (0x1BC1, "gath_2", Ty::Str),
 ];

@@ -847,4 +847,9 @@ const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT] = {
     {0x1BBA, "plan_what_5", 6},
     {0x1BBB, "plan_what_6", 6},
     {0x1BBC, "plan_what_7", 6},
+    {0x1BBD, "gath_sum", 6},
+    {0x1BBE, "gath_here", 6},
+    {0x1BBF, "gath_0", 6},
+    {0x1BC0, "gath_1", 6},
+    {0x1BC1, "gath_2", 6},
 };

@@ -455,6 +455,33 @@ You can also add, name and delete them in the app, under **Resources › Your fi
 
 The Resources page lists what you can mine or pick where you are, with its chance. Touch **mobiGlas** or **Star map** to open them. Say *show resources* or *show mining page*.
 
+### The gathering list
+
+![The gathering list](manual/gathering.webp)
+
+Everything your blueprints and Wikelo's trades still take, added up and sorted by where to get it, so one flight gets as much as it can. Open a blueprint or a trade and touch **On the gathering list** to put it on. A Wikelo trade you're tracking is on it by itself.
+
+The Resources page shows how far you are, what's on the list where you stand, and the next places to go. Touch **Gathering** for all of it. (The smallest screens only have the short version.)
+
+| Touch | What happens |
+|---|---|
+| **A thing** | Ticks it off, or unticks it. |
+| **Go there, or find it elsewhere** | Sets a course, adds the place to tonight's plan, or shows where else to get each thing. |
+| **Add all places to tonight's plan** | One stop for each, with what to get there. |
+| **A thing from a shop, or a reward** | Looks up who sells it. Touch a shop to add it to tonight's plan. |
+| **What it's for**, at the end | One more or one less of it, or take it off the list. |
+
+| Say | What happens |
+|---|---|
+| *show the gathering list* | Opens it. |
+| *what do I still need to gather* | What's left, and where. |
+| *what can I gather here* | What's on your list where you are. |
+| *add Fun Kopion Skull Gun to the gathering list* | Any blueprint or trade by name. |
+| *take Fun Kopion Skull Gun off the gathering list* | Takes it off. |
+| *add the gathering list to the plan* | Its places become stops on tonight's plan. |
+
+Places come from the game's own data, StarMap's explorers, your logged finds and UEX's shops. Loot is listed by the kind of place that has it. In the app it's under **Resources**.
+
 ### Crafting
 
 ![Your blueprints](manual/crafting.webp)

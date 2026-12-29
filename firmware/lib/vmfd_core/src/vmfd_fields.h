@@ -851,6 +851,11 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_PLAN_WHAT_5            0x1BBA  /* str: See plan_what_0 */
 #define VF_PLAN_WHAT_6            0x1BBB  /* str: See plan_what_0 */
 #define VF_PLAN_WHAT_7            0x1BBC  /* str: See plan_what_0 */
+#define VF_GATH_SUM               0x1BBD  /* str: The gathering list: "things in|things in all|places to go" */
+#define VF_GATH_HERE              0x1BBE  /* str: What's on it that's found on the planet or moon you're at */
+#define VF_GATH_0                 0x1BBF  /* str: The next place for it: "place, how far|what to get there" */
+#define VF_GATH_1                 0x1BC0  /* str: See gath_0 */
+#define VF_GATH_2                 0x1BC1  /* str: See gath_0 */
 
-#define VMFD_FIELD_COUNT 845
+#define VMFD_FIELD_COUNT 850
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

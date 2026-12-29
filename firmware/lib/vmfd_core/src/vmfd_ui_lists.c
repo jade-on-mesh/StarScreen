@@ -1,7 +1,7 @@
 // Lists over a page: the shopping list (TRADE), each ship's service record (SHIP); and a page of
 // their own for your things. The bridge sends them as lines (its sheets.rs; picture kind 14) when asked:
 //   S list arg | T title | H heading right | I id state text right | N note | W note, ask again
-// state: 0 plain, 1 ticked, 2 to tick, 3 opens another list.
+// state: 0 plain, 1 ticked, 2 to tick, 3 opens another list, 4 does something.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -90,16 +90,18 @@ static void rows(lv_obj_t *body, char *next, char *title, size_t nt) {
             lv_obj_t *w = lv_button_create(body);
             lv_obj_remove_style_all(w);
             lv_obj_set_size(w, LV_PCT(98), LV_SIZE_CONTENT);
-            lv_obj_set_style_min_height(w, g_compact ? 30 : 40, 0);
             lv_obj_set_style_bg_color(w, C(s_list == LIST_LOOT && id == s_sel ? T->accent : T->panel2), 0);
             lv_obj_set_style_bg_opa(w, LV_OPA_COVER, 0);
+            if (st == 4) { lv_obj_set_style_border_width(w, 1, 0); lv_obj_set_style_border_color(w, C(T->accent), 0); }
             lv_obj_set_style_radius(w, T->radius > 8 ? 8 : T->radius, 0);
             lv_obj_set_style_pad_hor(w, 8, 0);
-            lv_obj_set_style_pad_ver(w, g_compact ? 5 : 8, 0);
+            // As tall as a finger, with the words in its middle.
+            int in = lv_font_get_line_height(F.small), q0 = st < 3 ? (g_compact ? 16 : 20) : 0, pv = ((g_compact ? 30 : 40) - (in > q0 ? in : q0)) / 2;
+            lv_obj_set_style_pad_ver(w, pv < 4 ? 4 : pv, 0);
             lv_obj_set_flex_flow(w, LV_FLEX_FLOW_ROW);
             lv_obj_set_flex_align(w, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
             lv_obj_set_style_pad_column(w, 8, 0);
-            if (st != 3) {
+            if (st < 3) {
                 int q = g_compact ? 16 : 20;
                 lv_obj_t *box = ui_box(w);
                 lv_obj_set_size(box, q, q);
@@ -112,6 +114,7 @@ static void rows(lv_obj_t *body, char *next, char *title, size_t nt) {
             lv_obj_t *r = line(w, F.small, ink, a, b);
             lv_obj_set_flex_grow(r, 1);
             lv_obj_set_width(r, 1);
+            lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
             if (st == 1 && s_list == LIST_SHOPPING) lv_obj_set_style_text_decor(lv_obj_get_child(r, 0), LV_TEXT_DECOR_STRIKETHROUGH, 0);
             if (st == 3) ui_label(w, &lv_font_montserrat_14, ink, LV_SYMBOL_RIGHT);
             lv_obj_add_event_cb(w, st == 3 ? open_cb : tick_cb, LV_EVENT_CLICKED, (void *)(intptr_t)id);
@@ -165,7 +168,7 @@ static void gone_cb(lv_event_t *e) {
 
 void ui_list_open(int list) { ui_list_open_at(list, -1); }
 void ui_list_open_at(int list, int arg) {
-    static const char *const TITLES[] = {"", "Shopping list", "Your things", "Service record", "Mining laser", "Plan a route", "Loadout", "Crafting", "Wikelo's trades"};
+    static const char *const TITLES[] = {"", "Shopping list", "Your things", "Service record", "Mining laser", "Plan a route", "Loadout", "Crafting", "Wikelo's trades", "Gathering"};
     s_opened = false;
     s_again = 0;
     s_arg = arg;

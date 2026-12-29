@@ -103,6 +103,9 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
   next. Add stops from the list of places or by voice (*"add Area 18 to the plan"*), let **Best order** find the
   shortest way round, and undo what you didn't mean. It now counts from where you are, warns when the quantum fuel
   won't last, and knows when a refuel fixes that.
+- **A gathering list.** Put blueprints and Wikelo's trades on it, and the Resources page adds up what they still
+  take and sorts it by place: what to mine on Daymar, what to pick on Hurston, what's loot. One touch puts the
+  places on tonight's plan, or ask *"what do I still need to gather"*.
 
 ## New in 2.0.20
 

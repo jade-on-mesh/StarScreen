@@ -121,6 +121,7 @@ mod hololines;
 mod objectives;
 mod takeoff;
 mod gather;
+mod gathering;
 mod manual;
 mod makes;
 mod mining;
@@ -2311,6 +2312,11 @@ async fn main() -> Result<()> {
                         });
                     }
                     voice::Cmd::Tonight(a) => answer_with(&companion, tonight::answer(&data_dir, a, nav.dest().map(|t| t.key())), |t| v.say(t)),
+                    voice::Cmd::Gather(a) => {
+                        let t = |i| match live.get(i) { wire::Value::Str(s) => s.clone(), _ => String::new() };
+                        let contract = if matches!(published.snap.get(fields_gen::id::HAS_CONTRACT), wire::Value::Bool(true)) { t(fields_gen::id::CONTRACT_TITLE) } else { String::new() };
+                        answer_with(&companion, gathering::answer(&data_dir, a, &contract, &t(fields_gen::id::LOC_BODY)), |t| v.say(t));
+                    }
                     voice::Cmd::Events(a) => answer_with(&companion, events::answer(a), |t| v.say(t)),
                     voice::Cmd::Finds(a) => {
                         let fix = nav.fix();
@@ -2748,6 +2754,7 @@ async fn main() -> Result<()> {
             }
         }
         events::publish(&mut snap);
+        gathering::publish(&data_dir, &mut snap);
         if let wire::Value::Str(p) = snap.get(fields_gen::id::PLAYER) {
             let mut me = racing::ME.lock().expect("me");
             if !p.is_empty() && *me != *p {

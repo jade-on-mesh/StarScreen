@@ -3,7 +3,7 @@
 //! shows them as a list over its page (vmfd_ui_lists.c).
 //!
 //! The lines, tab-separated: `S list arg`, `T title`, `H heading right`, `I id state text right`
-//! (state 0 plain, 1 ticked, 2 to tick, 3 opens), `N note`, `W note` (a note to ask again after).
+//! (state 0 plain, 1 ticked, 2 to tick, 3 opens, 4 does something), `N note`, `W note` (a note to ask again after).
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value as J;
@@ -20,6 +20,8 @@ pub const ROUTE: u8 = 5;
 pub const LOADOUT: u8 = 6;
 pub const CRAFT: u8 = 7;
 pub const WIKELO: u8 = 8;
+/// What all of those still take, by where to get it (gathering.rs).
+pub const GATHER: u8 = 9;
 
 /// The shopping list as last planned in the app, and what you've ticked off.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -404,7 +406,8 @@ pub fn for_panel(dir: &Path, list: u8, op: u8, arg: i16, at: &crate::makes::Now)
         }
         LOADOUT => crate::makes::loadout(dir, op, arg, at),
         CRAFT => crate::makes::craft(dir, op, arg, at),
-        WIKELO => crate::makes::wikelo(op, arg, at),
+        WIKELO => crate::makes::wikelo(dir, op, arg, at),
+        GATHER => crate::gathering::lines(dir, op, arg, at),
         ROUTE => crate::roomplan::for_panel(dir, op, arg),
         _ => "T\tNot here\nN\tUpdate the StarScreen app: it doesn't know this list.\n".into(),
     };

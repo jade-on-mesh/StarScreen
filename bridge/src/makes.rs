@@ -45,9 +45,9 @@ const GO: i16 = 10_000;
 /// Things in one recipe or trade; places listed for each.
 const PER: i16 = 32;
 const SPOTS: i16 = 3;
-const NO_DATA: &str = "N\tThis comes from the game's own files, which StarScreen hasn't read yet. Start the game once with StarScreen running.\n";
+pub const NO_DATA: &str = "N\tThis comes from the game's own files, which StarScreen hasn't read yet. Start the game once with StarScreen running.\n";
 
-fn back(to: &str) -> String {
+pub fn back(to: &str) -> String {
     format!("I\t-1\t3\t{to}\t\n")
 }
 
@@ -146,14 +146,14 @@ fn pick_lines(p: &Pick, n: i16, listed: bool) -> String {
 // ---- Things to gather: shared by blueprints and Wikelo ------------------------------------------------
 
 /// One thing a recipe or a trade takes.
-struct Need {
-    item: String,
+pub struct Need {
+    pub item: String,
     /// "Frame", for a recipe's slot.
-    slot: String,
+    pub slot: String,
     /// Pieces, or SCU.
-    n: f32,
-    scu: bool,
-    quality: u32,
+    pub n: f32,
+    pub scu: bool,
+    pub quality: u32,
 }
 
 /// How much of it you have, and whether you said so yourself.
@@ -167,8 +167,24 @@ fn have(key: &str, w: &Need, seen: &Seen) -> (f32, bool) {
 fn met(key: &str, w: &Need, seen: &Seen) -> bool {
     have(key, w, seen).0 + 1e-4 >= w.n
 }
-fn amount(n: f32, scu: bool) -> String {
+pub fn amount(n: f32, scu: bool) -> String {
     if scu { format!("{} SCU", format!("{n:.3}").trim_end_matches('0').trim_end_matches('.')) } else { thousands(n.max(0.0) as u64) }
+}
+
+/// What a list's key ("make:LifeGuard Refill", or a Wikelo trade's) takes.
+pub fn needs_of(gd: &GameData, key: &str) -> Vec<Need> {
+    match key.strip_prefix("make:") {
+        Some(n) => gd.recipes.iter().find(|r| r.name == n).map(recipe_needs).unwrap_or_default(),
+        None => gd.wikelo.iter().find(|t| t.key == key).map(trade_needs).unwrap_or_default(),
+    }
+}
+
+/// The row that puts it on the gathering list, or takes it off (the last number a recipe has).
+fn on_list(dir: &Path, key: &str, at: usize) -> String {
+    format!("I\t{}\t{}\tOn the gathering list\t\n", TICK + at as i16 * PER + PER - 1, if crate::gathering::listed(dir, key) { 1 } else { 2 })
+}
+fn swap_list(dir: &Path, key: &str) {
+    crate::gathering::set(dir, key, u32::from(!crate::gathering::listed(dir, key)));
 }
 
 /// A tick on row `k`: you have it, or you don't after all.
@@ -179,7 +195,7 @@ fn tick(key: &str, w: &Need, seen: &Seen) {
 
 fn need_lines(key: &str, needs: &[Need], at: i16, seen: &Seen, find: &dyn Fn(&str) -> Where) -> String {
     let mut o = String::new();
-    for (k, w) in needs.iter().enumerate().take(PER as usize) {
+    for (k, w) in needs.iter().enumerate().take(PER as usize - 1) {
         let (h, said) = have(key, w, seen);
         let ok = h + 1e-4 >= w.n;
         let slot = if w.slot.is_empty() { String::new() } else { format!(" ({})", plain(&w.slot)) };
@@ -189,7 +205,7 @@ fn need_lines(key: &str, needs: &[Need], at: i16, seen: &Seen, find: &dyn Fn(&st
     }
     // Where the rest is.
     let mut some = false;
-    for (k, w) in needs.iter().enumerate().take(PER as usize).filter(|(_, w)| !met(key, w, seen)) {
+    for (k, w) in needs.iter().enumerate().take(PER as usize - 1).filter(|(_, w)| !met(key, w, seen)) {
         let f = find(&w.item);
         if f.spots.is_empty() && f.loot.is_empty() {
             continue;
@@ -266,7 +282,7 @@ fn listed<'a>(gd: &'a GameData, owned: &[String], contract: &str) -> (Vec<&'a Re
 fn recipe_needs(r: &Recipe) -> Vec<Need> {
     r.slots.iter().filter(|s| !s.material.is_empty()).map(|s| Need { item: s.material.clone(), slot: s.slot.clone(), n: if s.count > 0 { s.count as f32 } else { s.scu }, scu: s.count == 0, quality: s.min_quality }).collect()
 }
-fn recipe_key(r: &Recipe) -> String {
+pub fn recipe_key(r: &Recipe) -> String {
     format!("make:{}", r.name)
 }
 
@@ -280,6 +296,12 @@ pub fn craft(dir: &Path, op: u8, arg: i16, now: &Now) -> String {
     let at = match row(arg) {
         Row::Top => return craft_lines(&list, mine, gd.recipes.len(), &seen),
         Row::Open(a) => a,
+        Row::Tick(a, k) if k == PER as usize - 1 => {
+            if let Some(r) = list.get(a).filter(|_| op == 1) {
+                swap_list(dir, &recipe_key(r));
+            }
+            a
+        }
         Row::Tick(a, k) => {
             if let Some((r, w)) = list.get(a).filter(|_| op == 1).and_then(|r| recipe_needs(r).into_iter().nth(k).map(|w| (r, w))) {
                 tick(&recipe_key(r), &w, &seen);
@@ -294,7 +316,7 @@ pub fn craft(dir: &Path, op: u8, arg: i16, now: &Now) -> String {
         }
     };
     let Some(r) = list.get(at) else { return craft_lines(&list, mine, gd.recipes.len(), &seen) };
-    recipe_lines(r, at, at < mine, &seen, &find, &said)
+    recipe_lines(r, at, at < mine, &seen, &find, &(said + &on_list(dir, &recipe_key(r), at)))
 }
 
 fn craft_lines(list: &[&Recipe], mine: usize, all: usize, seen: &Seen) -> String {
@@ -332,13 +354,19 @@ fn trade_needs(t: &WikeloTrade) -> Vec<Need> {
     t.wants.iter().map(|(i, n)| Need { item: i.clone(), slot: String::new(), n: *n as f32, scu: false, quality: 0 }).collect()
 }
 
-pub fn wikelo(op: u8, arg: i16, now: &Now) -> String {
+pub fn wikelo(dir: &Path, op: u8, arg: i16, now: &Now) -> String {
     let Some(gd) = crate::gamedata::current() else { return format!("T\tWikelo's trades\n{NO_DATA}") };
     let seen = crate::gather::seen();
     let mut said = String::new();
     let at = match row(arg) {
         Row::Top => return wikelo_lines(&gd.wikelo, &seen, &now.contract),
         Row::Open(a) => a,
+        Row::Tick(a, k) if k == PER as usize - 1 => {
+            if let Some(t) = gd.wikelo.get(a).filter(|_| op == 1) {
+                swap_list(dir, &t.key);
+            }
+            a
+        }
         Row::Tick(a, k) => {
             if let Some((t, w)) = gd.wikelo.get(a).filter(|_| op == 1).and_then(|t| trade_needs(t).into_iter().nth(k).map(|w| (t, w))) {
                 tick(&t.key, &w, &seen);
@@ -353,7 +381,7 @@ pub fn wikelo(op: u8, arg: i16, now: &Now) -> String {
         }
     };
     let Some(t) = gd.wikelo.get(at) else { return wikelo_lines(&gd.wikelo, &seen, &now.contract) };
-    trade_lines(t, at, &seen, &|i| crate::gather::where_to(&gd, i), &said)
+    trade_lines(t, at, &seen, &|i| crate::gather::where_to(&gd, i), &(said + &on_list(dir, &t.key, at)))
 }
 
 /// The one you track first, then those you have something for, nearest done first, then the rest.
@@ -468,7 +496,7 @@ mod tests {
         out(loadout(&dir, 0, 0, &now));
         out(craft(&dir, 0, -1, &now));
         out(craft(&dir, 0, 0, &now));
-        out(wikelo(0, -1, &now));
-        out(wikelo(0, 2, &now));
+        out(wikelo(&dir, 0, -1, &now));
+        out(wikelo(&dir, 0, 2, &now));
     }
 }

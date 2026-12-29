@@ -515,6 +515,32 @@ pub fn here_said(kinds: &[Kind], place_type: &str, place_name: &str) -> String {
     format!("At {place_name} you can find {}.", summary(&ks).to_lowercase())
 }
 
+/// The kinds of place that have an item as loot, by its whole name: (label, how rare, StarMap's
+/// kinds). Kept once found: the names are many and the game's files don't change under way.
+pub fn kinds_with(kinds: &[Kind], names: &HashMap<String, String>, item: &str) -> Vec<(String, String, Vec<String>)> {
+    type Kept = HashMap<String, Vec<(String, String, Vec<String>)>>;
+    static KEPT: std::sync::LazyLock<std::sync::Mutex<Kept>> = std::sync::LazyLock::new(Default::default);
+    if let Some(v) = KEPT.lock().expect("loot kinds").get(item) {
+        return v.clone();
+    }
+    let mut by: Vec<(String, u8, Vec<String>)> = Vec::new();
+    for (c, _) in names.iter().filter(|(_, n)| n.eq_ignore_ascii_case(item)) {
+        for (k, r) in where_found(kinds, c) {
+            let base = k.label.split(" (").next().unwrap_or(&k.label).to_owned();
+            match by.iter_mut().find(|(l, _, _)| *l == base) {
+                Some(e) => e.1 = e.1.min(r),
+                None => by.push((base, r, k.places.clone())),
+            }
+        }
+    }
+    by.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
+    let v: Vec<_> = by.into_iter().map(|(l, r, p)| (l, RARITY[usize::from(r).min(4)].to_owned(), p)).collect();
+    if !cfg!(test) && !names.is_empty() {
+        KEPT.lock().expect("loot kinds").insert(item.to_owned(), v.clone());
+    }
+    v
+}
+
 /// For the panels' card: the item's name and a row per kind of place, "label|best rarity",
 /// with the nearest such place first when known.
 pub fn card_rows(kinds: &[Kind], names: &HashMap<String, String>, what: &str, nearest: &dyn Fn(&[String]) -> Vec<(String, String, Option<String>)>) -> Option<(String, Vec<String>)> {

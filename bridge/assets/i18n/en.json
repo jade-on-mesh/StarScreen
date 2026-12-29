@@ -1180,5 +1180,16 @@
   "pl.untick": "Not done yet",
   "pl.at": "there at {time}",
   "pl.to": "Set course",
-  "pl.end": "LEFT, DONE BY {time}"
+  "pl.end": "LEFT, DONE BY {time}",
+  "gl.title": "Gathering list",
+  "gl.note": "What the blueprints and Wikelo trades you pick still take, added up and sorted by place, so one flight gets as much as it can. Put one on it with <b>On the gathering list</b> below; a Wikelo trade you track is on it by itself. What the game's log shows you store, buy and carry ticks itself off. It's on the panels' Resources page too, and by voice: <i>what do I still need to gather</i>.",
+  "gl.on": "On the gathering list",
+  "gl.sum": "{got} of {of}",
+  "gl.tracked": "tracked now",
+  "gl.none": "Nothing on the list yet. Open a blueprint or one of Wikelo's trades below and press On the gathering list.",
+  "gl.seen": "seen {n}",
+  "gl.loot": "Loot: {where}",
+  "gl.rest": "From a shop, or a reward",
+  "gl.have": "You have",
+  "gl.plan_all": "Add these places to tonight's plan"
 }

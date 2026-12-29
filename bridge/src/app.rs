@@ -697,6 +697,11 @@ fn read_req(stream: &TcpStream) -> Result<Req> {
     Ok(Req { method, path, query, headers, body })
 }
 
+/// The title of the contract you track.
+fn contract_now() -> String {
+    crate::plan::LIVE.lock().expect("plan live").as_ref().map(|l| l.contract_title.clone()).unwrap_or_default()
+}
+
 fn respond(mut stream: &TcpStream, status: &str, ctype: &str, body: &[u8]) -> Result<()> {
     write!(
         stream,
@@ -1980,6 +1985,22 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 crate::wikelo::set(k, i, body["have"].as_u64().unwrap_or(0).min(9999) as u32);
             }
             json_ok(&stream, &json!({"ok": true}))
+        }
+        ("GET", "/api/gathering") => json_ok(&stream, &crate::gathering::report(&data_dir(), &contract_now())),
+        ("POST", "/api/gathering") => {
+            // {key, n}: on the list so many times over (0 takes it off). {tick: item}. {plan: a
+            // place's key, or true for all of them}.
+            let (dir, contract) = (data_dir(), contract_now());
+            if let Some(k) = body["key"].as_str() {
+                crate::gathering::set(&dir, k, body["n"].as_u64().unwrap_or(1).min(99) as u32);
+            }
+            if let Some(i) = body["tick"].as_str() {
+                crate::gathering::app_tick(&dir, &contract, i);
+            }
+            let said = if body["plan"].is_null() { String::new() } else { crate::gathering::to_plan(&dir, &contract, body["plan"].as_str()) };
+            let mut r = crate::gathering::report(&dir, &contract);
+            r["said"] = said.into();
+            json_ok(&stream, &r)
         }
         ("GET", "/api/gather") => {
             // A Wikelo trade's shopping list: for each thing wanted, how you get it and where.

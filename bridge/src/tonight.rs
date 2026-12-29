@@ -74,6 +74,35 @@ fn add(dir: &Path, s: Stop) -> bool {
     })
 }
 
+/// Several stops from another list (the gathering list): what was done, to say or show. One for the
+/// same thing at the same place takes the old one's.
+pub fn add_stops(dir: &Path, stops: Vec<Stop>) -> String {
+    if trade_run(dir) {
+        return "A trade run is on: its stops are the plan".into();
+    }
+    let (n, first) = (stops.len(), stops.first().map(|s| s.name.clone()).unwrap_or_default());
+    let mut left = 0;
+    change(dir, |p| {
+        for s in stops {
+            let verb = s.what.split(' ').next().unwrap_or("").to_owned();
+            if let Some(old) = p.stops.iter_mut().find(|x| !x.done && x.key == s.key && x.name == s.name && x.what.starts_with(&verb)) {
+                *old = s;
+            } else if p.stops.len() < plan::MOST {
+                p.stops.push(s);
+            } else {
+                left += 1;
+            }
+        }
+        true
+    });
+    match (n - left, left) {
+        (0, _) => full(),
+        (1, 0) => format!("{first} is on tonight's plan"),
+        (k, 0) => format!("{k} places are on tonight's plan"),
+        (k, _) => format!("{k} places are on tonight's plan; it's full now"),
+    }
+}
+
 /// A place added, and what to say about it.
 fn add_place(dir: &Path, key: String, name: &str) -> String {
     if plan::now(dir).0.stops.last().is_some_and(|s| s.key == key && s.name == name && !s.done) {

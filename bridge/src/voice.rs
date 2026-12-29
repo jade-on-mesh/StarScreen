@@ -106,6 +106,8 @@ pub enum Cmd {
     Events(crate::events::Ask),
     /// The Murray Cup's leaders, from RSI's leaderboards.
     Racing(crate::racing::Ask),
+    /// The gathering list (gathering.rs): what is still to get and where.
+    Gather(crate::gathering::Ask),
     /// Tonight's plan (tonight.rs): what's next on it, a stop added, the route started.
     Tonight(crate::tonight::Ask),
 }
@@ -113,7 +115,7 @@ pub enum Cmd {
 impl Cmd {
     /// Whether it's a question, whose answer is said out loud.
     pub fn answers(&self) -> bool {
-        matches!(self, Cmd::Status | Cmd::WhereAmI | Cmd::Ask(_) | Cmd::Parked(_) | Cmd::Load(_) | Cmd::Finds(_) | Cmd::Events(_) | Cmd::Racing(_) | Cmd::Tonight(_) | Cmd::TradeFrom(_) | Cmd::ListWatches | Cmd::Timers(_))
+        matches!(self, Cmd::Status | Cmd::WhereAmI | Cmd::Ask(_) | Cmd::Parked(_) | Cmd::Load(_) | Cmd::Finds(_) | Cmd::Events(_) | Cmd::Racing(_) | Cmd::Tonight(_) | Cmd::Gather(_) | Cmd::TradeFrom(_) | Cmd::ListWatches | Cmd::Timers(_))
     }
 }
 
@@ -424,6 +426,12 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         ("what are the racing standings", Racing(RACES)),
         ("murray cup standings", Racing(RACES)),
         ("who's leading the murray cup", Racing(RACES)),
+        ("show the gathering list", Page("GATHER")),
+        ("show my gathering list", Page("GATHER")),
+        ("what do i still need to gather", Gather(crate::gathering::Ask::What)),
+        ("what's on the gathering list", Gather(crate::gathering::Ask::What)),
+        ("what can i gather here", Gather(crate::gathering::Ask::Here)),
+        ("add the gathering list to the plan", Gather(crate::gathering::Ask::Plan)),
         ("show tonight's plan", Page("TONIGHT")),
         ("open tonight's plan", Page("TONIGHT")),
         ("show the evening plan", Page("TONIGHT")),
@@ -733,6 +741,9 @@ pub fn command_by_text(text: &str, wake: &str) -> Option<(&'static str, Cmd)> {
     if let Some(a) = crate::racing::ask(&t) {
         return Some(("the racing standings", Cmd::Racing(a)));
     }
+    if let Some(a) = crate::gathering::ask(&t) {
+        return Some(("the gathering list", if a == crate::gathering::Ask::Show { Cmd::Page("GATHER") } else { Cmd::Gather(a) }));
+    }
     if let Some(a) = crate::tonight::ask(&t) {
         return Some(("tonight's plan", if a == crate::tonight::Ask::Show { Cmd::Page("TONIGHT") } else { Cmd::Tonight(a) }));
     }
@@ -848,7 +859,7 @@ pub fn companion_commands() -> Vec<&'static str> {
     let mut seen: Vec<Cmd> = Vec::new();
     let mut out = Vec::new();
     for (p, c) in phrases() {
-        let ok = matches!(c, Cmd::Radio(_) | Cmd::Station(_) | Cmd::RadioRequest(_) | Cmd::Action { .. } | Cmd::Page(_) | Cmd::BattleStations | Cmd::Locate | Cmd::LaunchMissile | Cmd::StayAlive(_) | Cmd::Panic | Cmd::Hold { .. } | Cmd::AbortJump | Cmd::Jump | Cmd::Takeoff | Cmd::TradeRun(_) | Cmd::BeltCall | Cmd::BeltArm) || matches!(c, Cmd::Tonight(a) if a != crate::tonight::Ask::Clear);
+        let ok = matches!(c, Cmd::Radio(_) | Cmd::Station(_) | Cmd::RadioRequest(_) | Cmd::Action { .. } | Cmd::Page(_) | Cmd::BattleStations | Cmd::Locate | Cmd::LaunchMissile | Cmd::StayAlive(_) | Cmd::Panic | Cmd::Hold { .. } | Cmd::AbortJump | Cmd::Jump | Cmd::Takeoff | Cmd::TradeRun(_) | Cmd::BeltCall | Cmd::BeltArm) || matches!(c, Cmd::Tonight(a) if a != crate::tonight::Ask::Clear) || matches!(c, Cmd::Gather(_));
         if ok && crate::sure::about(&c).is_none() && !seen.contains(&c) {
             seen.push(c);
             out.push(p);

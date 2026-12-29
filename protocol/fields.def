@@ -917,3 +917,10 @@
 0x1BBA  plan_what_5          str     See plan_what_0
 0x1BBB  plan_what_6          str     See plan_what_0
 0x1BBC  plan_what_7          str     See plan_what_0
+
+# The gathering list, on the RES page.
+0x1BBD  gath_sum             str     The gathering list: "things in|things in all|places to go"
+0x1BBE  gath_here            str     What's on it that's found on the planet or moon you're at
+0x1BBF  gath_0               str     The next place for it: "place, how far|what to get there"
+0x1BC0  gath_1               str     See gath_0
+0x1BC1  gath_2               str     See gath_0

@@ -34,7 +34,7 @@ pub struct Where {
 }
 
 /// "Saldynium (Ore)" -> "saldynium".
-fn base(item: &str) -> String {
+pub fn base(item: &str) -> String {
     item.to_lowercase().replace(" (ore)", "").replace(" (raw)", "").trim().to_owned()
 }
 
@@ -89,7 +89,7 @@ impl Seen {
     pub fn scu(&self, item: &str) -> f32 {
         self.scu.get(&base(item)).copied().unwrap_or(0.0)
     }
-    fn gather(things: Vec<(String, u32)>, lots: Vec<(String, f32)>, hold: Vec<(String, f32)>) -> Seen {
+    pub fn gather(things: Vec<(String, u32)>, lots: Vec<(String, f32)>, hold: Vec<(String, f32)>) -> Seen {
         let mut s = Seen::default();
         for (n, c) in things {
             *s.pieces.entry(n.to_lowercase()).or_default() += c;

@@ -306,7 +306,7 @@ static struct {
     lv_obj_t *pl_head, *pl_t[4], *pl_s[4];
     lv_obj_t *m_it[8], *m_done_h, *m_diff, *m_mins, *m_rep, *m_buy, *m_paid, *m_law, *m_haul, *m_bp, *w_crew, *w_op, *w_op_title, *w_op_when, *w_op_todo, *w_ready, *w_done, *w_more[6];
     lv_obj_t *m_needs, *m_brief_h, *m_brief, *m_en_h, *m_en[3], *m_opens;
-    lv_obj_t *op, *cpw, *r_box, *r_where, *r_head[4], *r_list[4], *r_none, *r_lhead, *r_loot;   // the resources, big
+    lv_obj_t *op, *cpw, *r_box, *r_where, *r_ghead, *r_gath, *r_head[4], *r_list[4], *r_none, *r_lhead, *r_loot;   // the resources, big
     // trade
     lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[TRADE_SEEN][5], *tr_list, *tr_here, *tr_hb, *tr_tabs, *tr_tab[4], *tr_holdl, *tr_moneyl, *mo_bal, *mo_day, *mo_bars, *mo_fort, *mo_row[6][3], *hd_row[8][3], *hd_sum, *hd_sell, *hd_go, *tr_sysl, *tr_sys[8][3], *tr_sysn, *tr_routes[6][3], *tr_body, *tr_rh, *tr_hh, *tr_chain, *tr_run, *tr_run_t, *tr_run_do;
     bool tr_one;         // no room for the tabs side by side: one, that goes round
@@ -776,6 +776,9 @@ static void res_block(lv_obj_t *parent) {
     lv_obj_set_flex_flow(M.r_box, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(M.r_box, g_compact ? 2 : 4, 0);
     M.r_where = wrap_label(M.r_box, g_compact ? F.body : F.value, T->text, "");
+    // What's on your gathering list here, and where to go for the rest of it.
+    M.r_ghead = line_label(M.r_box, F.label, T->accent, "");
+    M.r_gath = wrap_label(M.r_box, F.body, T->text, "");
     for (int i = 0; i < 4; i++) {
         M.r_head[i] = line_label(M.r_box, F.label, T->accent, ui_up(RES_HEADS[i]));
         M.r_list[i] = wrap_label(M.r_box, F.body, T->text, "");
@@ -793,6 +796,24 @@ static bool res_block_update(void) {
     snprintf(b, sizeof b, "%s", body && *body ? body : place && *place ? place : "");
     ui_set_text(M.r_where, b);
     show(M.r_where, b[0] != 0);
+    {
+        char g[340], h[48];
+        size_t o = 0;
+        int in = 0, all = 0;
+        const char *sum = vmfd_get_s(VF_GATH_SUM), *here = vmfd_get_s(VF_GATH_HERE);
+        g[0] = 0;
+        bool on = sum && sscanf(sum, "%d|%d", &in, &all) == 2 && all > 0;
+        if (on && here && *here) o += (size_t)snprintf(g, sizeof g, "Here: %s", here);
+        for (int i = 0; on && i < (g_compact ? 2 : 3) && o < sizeof g; i++) {
+            const char *p = vmfd_get_s((uint16_t)(VF_GATH_0 + i)), *bar = p ? strchr(p, '|') : NULL;
+            if (bar) o += (size_t)snprintf(g + o, sizeof g - o, "%s%.*s: %s", o ? "\n" : "", (int)(bar - p), p, bar + 1);
+        }
+        if (on && in == all) snprintf(h, sizeof h, "Gathering list: all in");
+        else snprintf(h, sizeof h, "Gathering list: %d of %d in", in, all);
+        show(M.r_ghead, on);
+        show(M.r_gath, on && g[0]);
+        if (on) { ui_set_text(M.r_ghead, ui_up(h)); ui_set_text(M.r_gath, g); }
+    }
     bool any = false;
     for (int i = 0; i < 4; i++) {
         bool salvage = false;
@@ -832,6 +853,7 @@ static void build_res(void) {
     ui_action_btn(s_rail, "mobiGlas", "mobiglas", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Star map", "v_starmap", NULL, BTN_TAP);
 #ifndef VMFD_LV_BUILTIN_MEM
+    ui_nav_btn(s_rail, "Gathering", ui_list_cb, (void *)(intptr_t)LIST_GATHER, false);
     ui_nav_btn(s_rail, "Crafting", ui_list_cb, (void *)(intptr_t)LIST_CRAFT, false);
     ui_nav_btn(s_rail, "Wikelo", ui_list_cb, (void *)(intptr_t)LIST_WIKELO, false);
 #endif

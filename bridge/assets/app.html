@@ -493,6 +493,11 @@ main:has(#loadout:not(.hide)){overflow:visible}
       <datalist id="st-mats"></datalist>
       <div id="st-list"></div>
     </div>
+    <div class="card" id="gl-card"><div class="row"><h2 class="grow" data-i18n="gl.title">Gathering list</h2><span id="gl-sum" class="dim"></span></div>
+      <p class="dim" data-i18n-html="gl.note">What the blueprints and Wikelo trades you pick still take, added up and sorted by place, so one flight gets as much as it can. Put one on it with <b>On the gathering list</b> below; a Wikelo trade you track is on it by itself. What the game's log shows you store, buy and carry ticks itself off. It's on the panels' Resources page too, and by voice: <i>what do I still need to gather</i>.</p>
+      <div id="gl-for"></div><div id="gl-places"></div>
+      <div class="row" style="gap:8px;margin-top:12px"><button type="button" class="btn hide" id="gl-plan" data-i18n="gl.plan_all">Add these places to tonight's plan</button><span id="gl-msg" class="dim" role="status"></span></div>
+    </div>
     <div class="card"><h2 data-i18n="ref.crafting_title">Crafting</h2>
       <p class="dim" data-i18n="ref.crafting_note">Look up a blueprint: what each slot takes, and what your materials' quality does to the result, from the game's data on this PC. Blueprints you have come first. A quality counts as its band's value first (Iron 758 counts as 710), and slots that change the same stat add their effects, as the game does.</p>
       <div class="row"><input type="text" id="cr-q" placeholder="What to make, e.g. A03, ADP Core" data-i18n-placeholder="ref.cr.ph" style="max-width:320px"></div>
@@ -3752,7 +3757,7 @@ function crShow() {
   }).join("");
   const tot = Object.entries(totals).map(([k, v]) => `${esc(k)} <b>${effText(v.show, v.f)}</b>`).join(", ");
   $("cr-one").innerHTML = `<h3 style="margin-top:12px">${esc(r.name)}${r.owned ? ` <span class="ok">${esc(t("cr.yours"))}</span>` : ` <span class="dim">${esc(t("cr.not_yours"))}</span>`}</h3>
-    <div class="row"><span class="dim">${esc(t("cr.how_many"))}</span> <input type="number" id="cr-n" min="1" max="999" value="${n}" style="width:80px"> <span class="dim">${esc(t("cr.min", { n: Math.ceil(r.minutes * n) }))}</span> <span class="grow"></span><button class="btn" id="cr-take">${esc(t("cr.take"))}</button></div>
+    <div class="row"><span class="dim">${esc(t("cr.how_many"))}</span> <input type="number" id="cr-n" min="1" max="999" value="${n}" style="width:80px"> <span class="dim">${esc(t("cr.min", { n: Math.ceil(r.minutes * n) }))}</span> <span class="grow"></span>${glBtn("make:" + r.name)}<button class="btn" id="cr-take">${esc(t("cr.take"))}</button></div>
     ${rows}${tot ? `<p style="margin-top:8px">${t("cr.result", { tot })}</p>` : ""}`;
   $("cr-n").onchange = crShow;
   $("cr-one").querySelectorAll("[data-cr-i]").forEach((el) => el.onchange = () => { const i = +el.dataset.crI, sl = r.slots[i]; const v = $("cr-qv" + i); if (v) { crQual[sl.material.toLowerCase()] = +v.value || 0; crSaveQual(); } crShow(); });
@@ -3764,6 +3769,37 @@ function crShow() {
   };
 }
 document.querySelector('nav button[data-tab="refinery"]').addEventListener("click", () => stLoad());
+// ---- The gathering list.
+let GL = null;
+const glOn = (key) => !!GL && (GL.entries || []).some((e) => e.key === key && !e.tracked);
+function glBtn(key) { const on = glOn(key); return `<button type="button" class="btn ghost" data-gl="${esc(key)}" aria-pressed="${on}">${on ? "✓ " : "+ "}${esc(t("gl.on"))}</button>`; }
+async function glLoad(body) {
+  let r; try { r = await api("/api/gathering", body); } catch (e) { return; }
+  if (!body && GL && JSON.stringify(r) === JSON.stringify(GL)) return;
+  GL = r; glShow();
+  if (r.said) { $("gl-msg").textContent = r.said; setTimeout(() => { $("gl-msg").textContent = ""; }, 6000); }
+}
+function glShow() {
+  const r = GL, any = r.loaded && r.entries.length;
+  $("gl-sum").textContent = any ? t("gl.sum", { got: r.got, of: r.of }) : "";
+  $("gl-for").innerHTML = any ? r.entries.map((e) => `<div class="row" style="border-top:1px solid var(--line);padding:6px 0;gap:8px;align-items:center"><span class="grow"><b>${esc(e.name)}</b> <span class="${e.got >= e.of ? "ok" : "dim"}">${esc(t("gl.sum", { got: e.got, of: e.of }))}${e.tracked ? " · " + esc(t("gl.tracked")) : ""}</span></span>${e.tracked ? "" : `<label class="dim">${esc(t("cr.how_many"))} <input type="number" min="1" max="99" value="${e.n}" data-gl-n="${esc(e.key)}" style="width:70px"></label><button type="button" class="btn ghost" data-gl-off="${esc(e.key)}">${esc(t("common.remove"))}</button>`}</div>`).join("") : `<p class="dim">${esc(t(r.loaded ? "gl.none" : "wk.none_loaded"))}</p>`;
+  const thing = (i, done) => `<label class="row" style="gap:10px;padding:5px 0;align-items:center"><input type="checkbox" data-gl-tick="${esc(i.item)}"${done ? " checked" : ""}><span class="grow">${esc(done ? i.of : i.n)} ${esc(i.item)}${i.quality ? ` <span class="dim">${esc(t("cr.qual_min", { min: i.quality }))}</span>` : ""}</span><span class="dim" style="font-size:13px">${esc([i.how, !done && i.seen ? t("gl.seen", { n: i.seen }) : ""].filter(Boolean).join(" · "))}</span></label>`;
+  const part = (head, right, items, done) => `<div style="border-top:1px solid var(--line);padding:8px 0;margin-top:6px"><div class="row" style="gap:8px;align-items:center"><b class="grow">${head}</b>${right}</div>${items.map((i) => thing(i, done)).join("")}</div>`;
+  $("gl-places").innerHTML = !any ? "" : r.places.map((p) => part(`${esc(p.name)} <span class="dim">${esc([p.on, p.system, p.dist].filter(Boolean).join(" · "))}</span>`, `<button type="button" class="btn ghost" data-gl-go="${esc(p.key)}">${esc(t("pl.to"))}</button><button type="button" class="btn ghost" data-gl-plan="${esc(p.key)}">+ Plan</button>`, p.items)).join("")
+    + r.loot.map((l) => part(`${esc(t("gl.loot", { where: l.label }))} <span class="dim">${esc(l.near)}</span>`, "", l.items)).join("")
+    + (r.rest.length ? part(esc(t("gl.rest")), "", r.rest) : "") + (r.have.length ? part(esc(t("gl.have")), "", r.have, true) : "");
+  $("gl-plan").classList.toggle("hide", !(any && r.places.length));
+  document.querySelectorAll("[data-gl]").forEach((b) => { b.outerHTML = glBtn(b.dataset.gl); });
+  $("gl-for").querySelectorAll("[data-gl-n]").forEach((i) => i.onchange = () => { i.blur(); glLoad({ key: i.dataset.glN, n: Math.max(1, Math.min(99, +i.value || 1)) }); });
+  $("gl-for").querySelectorAll("[data-gl-off]").forEach((b) => b.onclick = () => glLoad({ key: b.dataset.glOff, n: 0 }));
+  $("gl-places").querySelectorAll("[data-gl-tick]").forEach((i) => i.onchange = () => glLoad({ tick: i.dataset.glTick }));
+  $("gl-places").querySelectorAll("[data-gl-plan]").forEach((b) => b.onclick = () => glLoad({ plan: b.dataset.glPlan }));
+  $("gl-places").querySelectorAll("[data-gl-go]").forEach((b) => b.onclick = async () => { await api("/api/nav", { op: "set", target: b.dataset.glGo }); b.textContent = t("pk.going"); });
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-gl]"); if (b) { e.preventDefault(); glLoad({ key: b.dataset.gl, n: glOn(b.dataset.gl) ? 0 : 1 }); } });
+$("gl-plan").onclick = () => glLoad({ plan: true });
+document.querySelector('nav button[data-tab="refinery"]').addEventListener("click", () => glLoad());
+setInterval(() => { if (!$("refinery").classList.contains("hide") && !document.hidden && !$("gl-card").contains(document.activeElement.closest('input[type="number"]'))) glLoad(); }, 10000);
 let wkData = [];
 async function wkLoad() { try { const r = await api("/api/wikelo"); wkData = r.trades; wkShow(r.loaded); } catch (e) {} }
 function wkShow(loaded = true) {
@@ -3772,7 +3808,7 @@ function wkShow(loaded = true) {
   $("wk-list").innerHTML = list.length ? list.map((tr) => {
     const done = tr.wants.every((w) => w.have >= w.need);
     return `<details style="border-top:1px solid var(--line);padding:8px 0"><summary><b>${esc(tr.title)}</b> <span class="dim">${esc(tr.group)}</span>${done ? ` <span class="ok">${esc(t("wk.all_gathered"))}</span>` : ""}${tr.gives.length ? `<div class="dim" style="font-size:13px">${esc(t("wk.gives", { items: tr.gives.join(", ") }))}</div>` : ""}</summary>
-      <div class="row" style="gap:8px;margin:6px 0"><button class="btn ghost" data-gp="${esc(tr.key)}">Plan the gathering</button></div><div class="gp-box" data-gp-box="${esc(tr.key)}"></div>
+      <div class="row" style="gap:8px;margin:6px 0">${glBtn(tr.key)}<button class="btn ghost" data-gp="${esc(tr.key)}">Plan the gathering</button></div><div class="gp-box" data-gp-box="${esc(tr.key)}"></div>
       ${tr.wants.map((w) => `<div class="row" style="padding:4px 0"><span class="grow ${w.have >= w.need ? "ok" : ""}">${esc(w.item)}</span>
         <input type="number" min="0" max="9999" value="${w.have}" data-wk-key="${esc(tr.key)}" data-wk-item="${esc(w.item)}" style="width:80px" aria-label="${esc(t("wk.aria", { item: w.item }))}"> <span class="dim" style="min-width:50px">${esc(t("wk.of", { need: w.need }))}</span></div>`).join("")}</details>`;
   }).join("") : `<p class="dim">${esc(loaded ? t("wk.none") : t("wk.none_loaded"))}</p>`;
