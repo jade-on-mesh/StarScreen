@@ -93,6 +93,11 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## Coming next (not in a release yet)
+
+- **Fixed: text cut off on the RADIO page.** A long title pushed the station's name off the top and the next
+  show off the bottom. Long titles now shrink to fit.
+
 ## New in 2.0.18
 
 - **Your loadout on the SHIP page.** **Loadout** lists what's fitted, with your own changes, and on top the

@@ -322,7 +322,8 @@ static struct {
     int r_selected;
     uint32_t r_last_seek;
     // radio
-    lv_obj_t *rd_box, *rd_art, *rd_disc, *rd_station, *rd_title, *rd_status, *rd_wave, *rd_show, *rd_ask;
+    lv_obj_t *rd_box, *rd_art, *rd_disc, *rd_station, *rd_title, *rd_status, *rd_wave, *rd_show, *rd_ask, *rd_txt;
+    uint32_t rd_fit;
     int32_t rd_art_gen;
     // The row of stations under the waveform.
     lv_obj_t *rd_strip, *rd_tile[RD_STATIONS], *rd_logo[RD_STATIONS], *rd_name[RD_STATIONS];
@@ -2765,6 +2766,7 @@ static void build_radio(void) {
     else { lv_obj_set_width(txt, 1); lv_obj_set_flex_grow(txt, 1); }
     lv_obj_set_flex_flow(txt, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(txt, g_compact ? 2 : 6, 0);
+    M.rd_txt = txt;
     M.rd_station = wrap_label(txt, F.label, T->accent, "");
     M.rd_title = wrap_label(txt, g_compact ? F.body : F.value, T->text, "");
     M.rd_status = line_label(txt, F.small, T->dim, "");
@@ -2803,6 +2805,45 @@ static void rd_wave_tap_cb(lv_event_t *e) {
     vmfd_send_action("starscreen_radio_wave", 0);
 }
 
+// A long title gives way until everything beside the cover fits: smaller type first, then two lines
+// that end in dots, then one; then the station's name goes (its logo is lit below). Before, a three-line title pushed the station's name off the top and
+// the next show off the bottom.
+static void rd_fit(void) {
+    lv_obj_t *top = lv_obj_get_parent(M.rd_txt);
+    if (lv_obj_get_height(top) <= 0) lv_obj_update_layout(top);
+    int room = lv_obj_get_content_height(top);
+    if (ui_portrait()) room -= lv_obj_get_height(M.rd_box) + UI_PAD;
+    uint32_t h = (uint32_t)room * 31u + (lv_obj_has_flag(M.rd_show, LV_OBJ_FLAG_HIDDEN) ? 1u : 2u);
+    lv_obj_t *all[] = {M.rd_station, M.rd_title, M.rd_show};
+    for (int i = 0; i < 3; i++) {
+        // (A title already cut short holds its dots, so it's the bridge's own text that's compared.)
+        const char *a = i == 1 ? vmfd_get_s(VF_RADIO_TITLE) : lv_label_get_text(all[i]), *b = i == 1 ? vmfd_get_s(VF_RADIO_TITLE2) : NULL;
+        for (const char *p = a ? a : ""; *p; p++) h = h * 33u ^ (uint8_t)*p;
+        for (const char *p = b ? b : ""; *p; p++) h = h * 33u ^ (uint8_t)*p;
+        h = h * 33u + 7u;
+    }
+    if (room <= 0 || h == M.rd_fit) return;
+    M.rd_fit = h;
+    const lv_font_t *small = F.value == F.body || g_compact ? F.label : F.body;
+    bool tiny = lv_obj_get_width(M.rd_box) < 70;   // a one-line title from the start
+    lv_obj_remove_flag(M.rd_station, LV_OBJ_FLAG_HIDDEN);
+    for (int step = tiny ? 3 : 0; step < 4; step++) {
+        const lv_font_t *f = tiny ? F.body : step ? small : g_compact ? F.body : F.value;
+        lv_obj_set_style_text_font(M.rd_title, f, 0);
+        if (step < 2) {
+            lv_label_set_long_mode(M.rd_title, LV_LABEL_LONG_WRAP);
+            lv_obj_set_height(M.rd_title, LV_SIZE_CONTENT);
+        } else {
+            int n = 4 - step;
+            lv_obj_set_height(M.rd_title, n * lv_font_get_line_height(f) + (n - 1) * lv_obj_get_style_text_line_space(M.rd_title, 0));
+            lv_label_set_long_mode(M.rd_title, LV_LABEL_LONG_DOT);
+        }
+        lv_obj_update_layout(M.rd_txt);
+        if (lv_obj_get_height(M.rd_txt) <= room) return;
+    }
+    lv_obj_add_flag(M.rd_station, LV_OBJ_FLAG_HIDDEN);
+}
+
 static void update_radio(void) {
     if (!M.rd_wave) return;
     const char *st = vmfd_get_s(VF_RADIO_STATION), *tt = vmfd_get_s(VF_RADIO_TITLE);
@@ -2832,6 +2873,7 @@ static void update_radio(void) {
         show(M.rd_show, s[0] != 0 && !g_compact);
         if (g_compact && on && now) { snprintf(s, sizeof s, "%s %s", a[0], a[1]); ui_set_text(M.rd_status, s); }
     }
+    rd_fit();
     // The cover, scaled to the box, when the bridge has one for this track.
     static lv_image_dsc_t pic;
     vmfd_planet_t pp;
