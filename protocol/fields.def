@@ -657,6 +657,8 @@
 0x1842  qt_spare_s           f32     Contract deadline minus quantum arrival, seconds (negative: late)
 0x1843  qt_soon_seq          i32     Changes a minute before a quantum jump ends (the panels buzz)
 0x1844  qt_jump              bool    Inside a jump point's wormhole (told from the flight itself: qt_state reads idle in there)
+0x1845  qt_stage             u8      Part of a quantum jump: 1 spooling, 2 spooled, 3 calibrating, 4 ready, 5 engaging, 6 speeding up, 7 cruising, 8 slowing down, 9 travelling, 10 arrived, 11 dropped out early, 12 cooling down
+0x1846  qt_speed             f32     Real speed in quantum, m/s, from how fast the distance left shrinks (the game's own reading stands still)
 0x1848  gnd_warn             u8      The bridge's own ground warning: 0 none, 1 too low, 2 sink rate, 3 pull up
 0x1849  gnd_tti_s            f32     Seconds to the ground at this descent rate
 0x184A  gnd_brake_g          f32     How hard this ship can brake a descent, G (learned from your flying)

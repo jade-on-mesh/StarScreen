@@ -93,10 +93,14 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
-## Coming next (not in a release yet)
+## New in 2.0.19
 
 - **A new look for The People's Radio's logo**, drawn to sit beside the other stations' covers and stay
   readable on small panels.
+- **Every stage of a quantum jump, called by name.** The QUANTUM page and the tunnel now say which part you're
+  in: spooling, calibrating, ready, engaging, speeding up, cruising, slowing down, arrived, cooling down.
+  Six small bars show how far along it is. The speed shown during a jump is now your real one ("0.84 c");
+  the game's own reading stays at what you did before the jump.
 - **Fixed: text cut off on the RADIO page.** A long title pushed the station's name off the top and the next
   show off the bottom. Long titles now shrink to fit.
 - **Fixed: "Where can I buy rail gun ammunition?"** The shops call it a magazine, a battery or a rocket, so your

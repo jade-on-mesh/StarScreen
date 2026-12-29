@@ -51,6 +51,7 @@ void ui_set_text(lv_obj_t *label, const char *text);   // only redraws on change
 void ui_set_color(lv_obj_t *obj, uint32_t color);
 void ui_fmt_thousands(char *out, size_t n, long long v);
 void ui_fmt_distance(char *out, size_t n, double metres);
+const char *ui_qt_stage(void);   // the part of the quantum jump you're in, NULL when not known
 void ui_fmt_duration(char *out, size_t n, float seconds);
 void ui_fmt_speed(char *out, size_t n, float mps, const char **unit);
 

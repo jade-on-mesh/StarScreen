@@ -886,6 +886,22 @@ static void draw_tunnel(lv_layer_t *layer) {
         fill(layer, bx, by, bx + bw, by + 3, 0xFFFFFF, LV_OPA_20);
         fill(layer, bx, by, bx + (int)(bw * pr), by + 3, 0xE9D9A8, LV_OPA_COVER);
     }
+    // The part of the jump: speeding up, cruising, slowing down, and how fast that is.
+    const char *stage = ui_qt_stage();
+    if (stage) {
+        float qs = vmfd_f(VF_QT_SPEED, NAN);
+        int g = vmfd_i(VF_QT_STAGE, 0), sh = lv_font_get_line_height(F.value);
+        char n[24], line[64];
+        const char *unit = "";
+        if (isfinite(qs) && qs > 0) { ui_fmt_speed(n, sizeof n, qs, &unit); snprintf(line, sizeof line, "%s   %s %s", ui_up(stage), n, unit); }
+        else snprintf(line, sizeof line, "%s", ui_up(stage));
+        int top = cy + 4 + lv_font_get_line_height(F.huge), room = by - top;
+        if (room >= sh) {
+            int y = top + (room - sh) / 2;
+            lv_area_t sa = {0, y, w - 1, y + sh};
+            text_centered(layer, &sa, line, g == 8 ? 0xFFC861 : 0xCFF5FF, LV_OPA_COVER, F.value);
+        }
+    }
     // Bottom line: distance left, fuel after the jump, the contract clock.
     char l[40] = "", mid[40] = "", r[40] = "";
     if (isfinite(rem)) {

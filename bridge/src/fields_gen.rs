@@ -1205,6 +1205,10 @@ pub mod id {
     pub const QT_SOON_SEQ: u16 = 0x1843;
     /// Inside a jump point's wormhole (told from the flight itself: qt_state reads idle in there)
     pub const QT_JUMP: u16 = 0x1844;
+    /// Part of a quantum jump: 1 spooling, 2 spooled, 3 calibrating, 4 ready, 5 engaging, 6 speeding up, 7 cruising, 8 slowing down, 9 travelling, 10 arrived, 11 dropped out early, 12 cooling down
+    pub const QT_STAGE: u16 = 0x1845;
+    /// Real speed in quantum, m/s, from how fast the distance left shrinks (the game's own reading stands still)
+    pub const QT_SPEED: u16 = 0x1846;
     /// The bridge's own ground warning: 0 none, 1 too low, 2 sink rate, 3 pull up
     pub const GND_WARN: u16 = 0x1848;
     /// Seconds to the ground at this descent rate
@@ -2178,6 +2182,8 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1842, "qt_spare_s", Ty::F32),
     (0x1843, "qt_soon_seq", Ty::I32),
     (0x1844, "qt_jump", Ty::Bool),
+    (0x1845, "qt_stage", Ty::U8),
+    (0x1846, "qt_speed", Ty::F32),
     (0x1848, "gnd_warn", Ty::U8),
     (0x1849, "gnd_tti_s", Ty::F32),
     (0x184A, "gnd_brake_g", Ty::F32),

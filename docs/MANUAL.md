@@ -205,6 +205,18 @@ Touch a cover to lift it, then touch again. It still asks "Are you sure?" If you
 | *when do we arrive* · *how far* | Time and distance left. |
 | *how many jumps* · *how is my fuel* | What your fuel is good for. |
 
+**The stages.** The page and the tunnel name the part of the jump you're in, and six small bars show how far along it is.
+
+| It says | What it means |
+|---|---|
+| **Spooling** | The drive is charging. |
+| **Line up** | It's charged. Point the ship at your destination. |
+| **Calibrating**, then **Ready** | It's locking on, then it's ready to jump. |
+| **Engaging** | The jump is starting. |
+| **Speeding up**, **Cruising**, **Slowing down** | The jump itself, with your real speed. Short jumps don't cruise. |
+| **Arrived** or **Dropped out** | You're there, or you came out early. |
+| **Cooling down** | The drive needs a moment before the next jump. |
+
 **Asteroid belts.** The game won't stop you inside a belt, so you have to drop out at the right moment.
 
 | Say | What happens |

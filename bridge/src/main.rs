@@ -94,6 +94,7 @@ mod localvoice;
 mod lore;
 mod lorebook;
 mod loot;
+mod qtstage;
 mod radio;
 mod hail;
 mod stations;
@@ -1036,6 +1037,7 @@ async fn main() -> Result<()> {
     let mut objectives = objectives::Tracker::default();
     let mut takeoff = takeoff::Takeoff::new(std::time::Instant::now());
     let mut flightcalc = flightcalc::FlightCalc::new(&paths::data_dir());
+    let mut qt_stages = qtstage::Stages::default();
     let mut threat = threat::Threat::default();
     let mut comms = comms::Comms::default();
     let mut room_lights = lights::Lights::start(&paths::data_dir());
@@ -1558,6 +1560,7 @@ async fn main() -> Result<()> {
                 extras.apply(&mut snap, now);
                 logbook.publish(&mut snap);
                 flightcalc.apply(&mut snap, now);
+                qt_stages.apply(&mut snap, now);
                 combat.apply(&mut snap, now);
                 threat.apply(&mut snap, now);
                 comms.apply(&mut snap, now);

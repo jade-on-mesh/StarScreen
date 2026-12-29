@@ -602,6 +602,8 @@ const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT] = {
     {0x1842, "qt_spare_s", 4},
     {0x1843, "qt_soon_seq", 3},
     {0x1844, "qt_jump", 1},
+    {0x1845, "qt_stage", 2},
+    {0x1846, "qt_speed", 4},
     {0x1848, "gnd_warn", 2},
     {0x1849, "gnd_tti_s", 4},
     {0x184A, "gnd_brake_g", 4},

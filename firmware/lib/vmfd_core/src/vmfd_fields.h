@@ -606,6 +606,8 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_QT_SPARE_S             0x1842  /* f32: Contract deadline minus quantum arrival, seconds (negative: late) */
 #define VF_QT_SOON_SEQ            0x1843  /* i32: Changes a minute before a quantum jump ends (the panels buzz) */
 #define VF_QT_JUMP                0x1844  /* bool: Inside a jump point's wormhole (told from the flight itself: qt_state reads idle in there) */
+#define VF_QT_STAGE               0x1845  /* u8: Part of a quantum jump: 1 spooling, 2 spooled, 3 calibrating, 4 ready, 5 engaging, 6 speeding up, 7 cruising, 8 slowing down, 9 travelling, 10 arrived, 11 dropped out early, 12 cooling down */
+#define VF_QT_SPEED               0x1846  /* f32: Real speed in quantum, m/s, from how fast the distance left shrinks (the game's own reading stands still) */
 #define VF_GND_WARN               0x1848  /* u8: The bridge's own ground warning: 0 none, 1 too low, 2 sink rate, 3 pull up */
 #define VF_GND_TTI_S              0x1849  /* f32: Seconds to the ground at this descent rate */
 #define VF_GND_BRAKE_G            0x184A  /* f32: How hard this ship can brake a descent, G (learned from your flying) */
@@ -792,5 +794,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_EVENT_NOW              0x1B81  /* str: The festival or show that's on: "name|how long still|its last day|1 when that's announced" */
 #define VF_EVENT_NEXT             0x1B82  /* str: The next one: "name|in how long|its first day|1 announced, 0 its usual time" */
 
-#define VMFD_FIELD_COUNT 785
+#define VMFD_FIELD_COUNT 787
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

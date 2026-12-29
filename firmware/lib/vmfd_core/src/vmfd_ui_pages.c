@@ -27,7 +27,7 @@ static struct {
     lv_obj_t *faces[4];
     int face_count;
     lv_obj_t *shield_pct, *hull, *pwr[9];
-    lv_obj_t *qt_warp, *qt_spool, *qt_calib, *qt_state, *qt_pct, *qt_dest, *qt_eta, *qt_dist, *qt_fuel, *qt_speed;
+    lv_obj_t *qt_warp, *qt_spool, *qt_calib, *qt_state, *qt_step[6], *qt_pct, *qt_dest, *qt_eta, *qt_dist, *qt_fuel, *qt_speed;
     lv_obj_t *w_preset, *w_ready, *w_rows[8], *w_decoy, *w_noise, *w_set[5];
     lv_obj_t *tiles[12], *i_chips[3];
     lv_obj_t *o_mode, *o_adv;
@@ -1128,6 +1128,13 @@ static lv_obj_t *ring(lv_obj_t *parent, int size, int width, uint32_t color) {
     return a;
 }
 
+// A step's width: six of them across the middle of the rings.
+static int dd_steps(int d, int w) {
+    int in = (d - 4 * w - 16) * 7 / 10;
+    int s = (in - 5 * (g_compact ? 2 : 4)) / 6;
+    return s < 4 ? 4 : s > 26 ? 26 : s;
+}
+
 static void build_qt(void) {
     int ch = content_h(), gap = UI_PAD;
     lv_obj_t *cols = columns(s_content, gap);
@@ -1162,6 +1169,17 @@ static void build_qt(void) {
     }
     W.qt_state = ui_label(col, g_compact ? F.body : F.value, T->text, "--");
     W.qt_pct = ui_label(col, F.small, T->dim, "");
+    // The steps under it: six short bars, the one you're on lit.
+    lv_obj_t *steps = ui_row(col, g_compact ? 2 : 4);
+    lv_obj_set_size(steps, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_style_margin_top(steps, g_compact ? 3 : 6, 0);
+    int sw = dd_steps(d, w);
+    for (int i = 0; i < 6; i++) {
+        W.qt_step[i] = lv_obj_create(steps);
+        lv_obj_remove_style_all(W.qt_step[i]);
+        lv_obj_set_size(W.qt_step[i], sw, g_compact ? 4 : 6);
+        lv_obj_set_style_radius(W.qt_step[i], T->radius > 0 ? 3 : 0, 0);
+    }
 
     lv_obj_t *info = grow_panel(cols, "travel", 4);
     lv_obj_set_flex_flow(info, LV_FLEX_FLOW_COLUMN);
@@ -1182,6 +1200,28 @@ static void build_qt(void) {
     ui_action_btn(s_rail, "SCM", "v_master_mode_set_scm", NULL, BTN_TAP);
 }
 
+// The part of the jump you're in, as the bridge works it out (NULL: not known). Also on the tunnel.
+const char *ui_qt_stage(void) {
+    static const char *const N[] = {NULL, "Spooling", "Line up", "Calibrating", "Ready", "Engaging", "Speeding up", "Cruising", "Slowing down", "Traveling", "Arrived", "Dropped out", "Cooling down"};
+    int32_t g = vmfd_i(VF_QT_STAGE, 0);
+    return g > 0 && g < (int32_t)(sizeof N / sizeof N[0]) ? N[g] : NULL;
+}
+
+// The way there as a row of steps: done, now, to come.
+#define QT_STEPS 6
+static void update_qt_steps(void) {
+    if (!W.qt_step[0]) return;
+    // (Which step each stage lights: spool, calibrate, engage, speed up, cruise, slow down.)
+    static const int8_t AT[13] = {-1, 0, 1, 1, 2, 2, 3, 4, 5, -1, 6, -1, -1};
+    int32_t g = vmfd_i(VF_QT_STAGE, 0);
+    int at = g >= 0 && g < 13 ? AT[g] : -1;
+    for (int i = 0; i < QT_STEPS; i++) {
+        bool now = i == at, done = i < at;
+        lv_obj_set_style_bg_color(W.qt_step[i], C(now ? (g == 8 ? T->caution : T->accent) : done ? T->accent2 : T->line), 0);
+        lv_obj_set_style_bg_opa(W.qt_step[i], now ? LV_OPA_COVER : done ? LV_OPA_70 : LV_OPA_50, 0);
+    }
+}
+
 static void update_qt(void) {
     char b[32];
     ui_warp_update(W.qt_warp);
@@ -1190,14 +1230,19 @@ static void update_qt(void) {
     float spool = vmfd_f(VF_QT_SPOOL, 0), calib = vmfd_f(VF_QT_CALIB, 0);
     // Idle with the drive fully spooled: READY, flashing, as the drive is set to jump.
     bool ready = s == 2 && spool >= 0.99f;
-    ui_set_text(W.qt_state, ui_up(ready ? "READY" : names[s >= 0 && s <= 5 ? s : 0]));
+    const char *stage = ui_qt_stage();
+    int32_t g = vmfd_i(VF_QT_STAGE, 0);
+    if (stage) ready = g == 4;
+    ui_set_text(W.qt_state, ui_up(stage ? stage : ready ? "READY" : names[s >= 0 && s <= 5 ? s : 0]));
+    update_qt_steps();
     if (ready) ui_set_color(W.qt_state, (vmfd_millis() / 500) & 1 ? T->dim : T->ok);
-    else ui_set_color(W.qt_state, s == 4 ? T->accent : s == 5 ? T->caution : T->text);
+    else ui_set_color(W.qt_state, g == 10 ? T->ok : g == 8 || g == 11 ? T->caution : s == 4 ? T->accent : s == 5 ? T->caution : T->text);
     if (s == 4) { spool = 1; calib = 1; }
     lv_arc_set_value(W.qt_spool, (int32_t)(spool * 1000));
     lv_arc_set_value(W.qt_calib, (int32_t)(calib * 1000));
     lv_obj_set_style_arc_color(W.qt_spool, C(s == 5 ? T->caution : T->accent), LV_PART_INDICATOR);
-    if (s == 3) snprintf(b, sizeof b, "SPOOL %.0f%%  CAL %.0f%%", spool * 100, calib * 100);
+    if (g_compact && (g == 1 || g == 3)) snprintf(b, sizeof b, "%.0f%%", (g == 1 ? spool : calib) * 100);   // both don't fit in there
+    else if (s == 3 || g == 1 || g == 3) snprintf(b, sizeof b, "SPOOL %.0f%%  CAL %.0f%%", spool * 100, calib * 100);
     else b[0] = 0;
     ui_set_text(W.qt_pct, b);
     const char *dest = vmfd_get_s(VF_QT_DEST);
@@ -1207,7 +1252,8 @@ static void update_qt(void) {
     else ui_readout_set(W.qt_eta, "--:--", SEV_NONE);
     if (vmfd_get_f(VF_QT_REMAINING, &v)) { ui_fmt_distance(b, sizeof b, v); ui_readout_set(W.qt_dist, b, SEV_OK); }
     else ui_readout_set(W.qt_dist, "--", SEV_NONE);
-    if (vmfd_get_f(VF_SPEED, &v)) {
+    // (In quantum the game's speed reading stands still: the bridge measures the real one.)
+    if (s == 4 ? vmfd_get_f(VF_QT_SPEED, &v) : vmfd_get_f(VF_SPEED, &v)) {
         const char *unit;
         char n[24];
         ui_fmt_speed(n, sizeof n, v, &unit);
