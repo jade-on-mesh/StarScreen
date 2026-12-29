@@ -95,6 +95,8 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 
 ## Coming next (not in a release yet)
 
+- **A new look for The People's Radio's logo**, drawn to sit beside the other stations' covers and stay
+  readable on small panels.
 - **Fixed: text cut off on the RADIO page.** A long title pushed the station's name off the top and the next
   show off the bottom. Long titles now shrink to fit.
 
