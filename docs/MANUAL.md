@@ -680,7 +680,7 @@ The TIME page has two views. **Waiting on** has everything you're waiting for, s
 | **Play**, **Stop** | The station you had last. |
 | **Request** | Search The People's Radio's library and ask for a song. |
 | **Vol +**, **Vol −** | Louder, quieter. |
-| **The waveform** | Changes how it looks: bars, fine lines, equaliser. |
+| **The waveform** | Changes how it looks: bars, fine lines, a 32-band equaliser, then two of 64 bands: **Rainbow**, each band its own colour, and **Cover**, in the colours of the cover or the station's logo. |
 
 | Say | What happens |
 |---|---|
@@ -710,7 +710,7 @@ On the panel, touch **Request**, type part of a song or an artist, then touch a 
 | *play Hotcaller* · *request Sub Focus* | Just name a song or an artist. |
 | *play Andromedik for my crew* · *play Andromedik for Team Exile* | The same, and a host can say who it's for. |
 
-**The station can say your name.** In the app, open **Options › Radio** and switch on **Let The People's Radio know when I land at Levski**. It's off until you do. Fly in to Levski, land and leave the pilot's seat, and a host may welcome you by name within about 20 minutes. Songs "for my crew" need the same switch: put your crew's name beside it, or your companion asks for it the first time. For a name without "team" or "crew" in it, say "for crew" first: "play Andromedik for crew Black Star".
+**The station can say your name.** In the app, open **Options › Radio** and switch on **Let The People's Radio know when I land at Levski**. It's off until you do. Fly in to Levski, land and leave the pilot's seat, and a host may welcome you by name within about 20 minutes. If someone else is flying, it counts from the first thing you buy or the first ship you call up there, as the game's log doesn't note a passenger getting out. Songs "for my crew" need the same switch: put your crew's name beside it, or your companion asks for it the first time. For a name without "team" or "crew" in it, say "for crew" first: "play Andromedik for crew Black Star".
 
 The station gets your pilot name, and either that you've landed or your crew's name. Nothing else is sent, and nothing at all while the switch is off.
 

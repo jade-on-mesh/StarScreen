@@ -428,9 +428,9 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_RADIO_WAVE_MS          0x130A  /* i32: Where the speakers are in the radio's bars, in ms (bar = ms / 25) */
 #define VF_RADIO_STATION          0x130B  /* str: The station's name */
 #define VF_RADIO_TITLE2           0x130C  /* str: The rest of a track title too long for radio_title */
-#define VF_RADIO_WAVE_STYLE       0x130D  /* u8: The radio page's waveform: 0 bars, 1 fine (like a DJ deck: the last 4 s, lows, mids and highs), 2 a 32-band graphic equaliser */
+#define VF_RADIO_WAVE_STYLE       0x130D  /* u8: The radio page's waveform: 0 bars, 1 fine (like a DJ deck: the last 4 s, lows, mids and highs), 2 a 32-band graphic equaliser, 3 one of 64 bands in rainbow colours, 4 the same in the cover\'s (radio_colors) */
 #define VF_RADIO_WAVE_BANDS       0x130E  /* str: For the fine waveform: "<first bar>,<low mid high>..." for the next 18 bars (each '0' to 'o') */
-#define VF_RADIO_EQ               0x130F  /* str: The radio's 32-band equaliser at the speakers now: 32 levels '0' to 'o', 40 Hz to 16 kHz (style 2) */
+#define VF_RADIO_EQ               0x130F  /* str: The radio's 32-band equaliser at the speakers now: 32 levels '0' to 'o', 40 Hz to 16 kHz (style 2); with styles 3 and 4 the lower 32 of 64 */
 #define VF_RADIO_STATIONS         0x1310  /* str: The stations to pick from, by their short names: "TPR|HCN 1|..." */
 #define VF_RADIO_STATIONS2        0x1311  /* str: The rest of a list too long for radio_stations */
 #define VF_RADIO_STATION_AT       0x1312  /* u8: The station picked, by its place in the list */
@@ -856,6 +856,8 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_GATH_0                 0x1BBF  /* str: The next place for it: "place, how far|what to get there" */
 #define VF_GATH_1                 0x1BC0  /* str: See gath_0 */
 #define VF_GATH_2                 0x1BC1  /* str: See gath_0 */
+#define VF_RADIO_EQ_HI            0x1BC2  /* str: The upper 32 of the 64 bands (styles 3 and 4), as radio_eq */
+#define VF_RADIO_COLORS           0x1BC3  /* str: The cover's colours for style 4, "RRGGBB" two to five times, the darkest first */
 
-#define VMFD_FIELD_COUNT 850
+#define VMFD_FIELD_COUNT 852
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

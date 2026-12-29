@@ -467,9 +467,9 @@
 0x130A  radio_wave_ms        i32     Where the speakers are in the radio's bars, in ms (bar = ms / 25)
 0x130B  radio_station        str     The station's name
 0x130C  radio_title2         str     The rest of a track title too long for radio_title
-0x130D  radio_wave_style     u8      The radio page's waveform: 0 bars, 1 fine (like a DJ deck: the last 4 s, lows, mids and highs), 2 a 32-band graphic equaliser
+0x130D  radio_wave_style     u8      The radio page's waveform: 0 bars, 1 fine (like a DJ deck: the last 4 s, lows, mids and highs), 2 a 32-band graphic equaliser, 3 one of 64 bands in rainbow colours, 4 the same in the cover\'s (radio_colors)
 0x130E  radio_wave_bands     str     For the fine waveform: "<first bar>,<low mid high>..." for the next 18 bars (each '0' to 'o')
-0x130F  radio_eq             str     The radio's 32-band equaliser at the speakers now: 32 levels '0' to 'o', 40 Hz to 16 kHz (style 2)
+0x130F  radio_eq             str     The radio's 32-band equaliser at the speakers now: 32 levels '0' to 'o', 40 Hz to 16 kHz (style 2); with styles 3 and 4 the lower 32 of 64
 0x1310  radio_stations       str     The stations to pick from, by their short names: "TPR|HCN 1|..."
 0x1311  radio_stations2      str     The rest of a list too long for radio_stations
 0x1312  radio_station_at     u8      The station picked, by its place in the list
@@ -924,3 +924,7 @@
 0x1BBF  gath_0               str     The next place for it: "place, how far|what to get there"
 0x1BC0  gath_1               str     See gath_0
 0x1BC1  gath_2               str     See gath_0
+
+# The radio's 64-band equaliser.
+0x1BC2  radio_eq_hi          str     The upper 32 of the 64 bands (styles 3 and 4), as radio_eq
+0x1BC3  radio_colors         str     The cover's colours for style 4, "RRGGBB" two to five times, the darkest first

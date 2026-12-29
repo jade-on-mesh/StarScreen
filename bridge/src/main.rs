@@ -2967,13 +2967,19 @@ async fn main() -> Result<()> {
         }
         published.planet[15] = Some(stations::SHEET.clone());
         snap.put(fields_gen::id::RADIO_WAVE_STYLE, wire::Value::U8(radio::wave_style()));
-        snap.put(fields_gen::id::RADIO_EQ, radio::eq_now().map_or(wire::Value::Absent, wire::Value::Str));
+        {
+            let text = |s: Option<String>| s.filter(|s| !s.is_empty()).map_or(wire::Value::Absent, wire::Value::Str);
+            let (lows, highs) = radio::eq_now().unzip();
+            snap.put(fields_gen::id::RADIO_EQ, text(lows));
+            snap.put(fields_gen::id::RADIO_EQ_HI, text(highs));
+            snap.put(fields_gen::id::RADIO_COLORS, text(radio::cover_colours()));
+        }
         match radio::wave_now() {
             Some((ms, w, bands)) => {
                 snap.put(fields_gen::id::RADIO_WAVE, wire::Value::Str(w));
                 snap.put(fields_gen::id::RADIO_WAVE_MS, wire::Value::I32(ms));
                 // Low, mid and high only for the fine waveform, which shows them.
-                let fine = radio::WAVE_FINE.load(std::sync::atomic::Ordering::Relaxed);
+                let fine = radio::wave_style() == 1;
                 snap.put(fields_gen::id::RADIO_WAVE_BANDS, if fine { wire::Value::Str(bands) } else { wire::Value::Absent });
             }
             None => {

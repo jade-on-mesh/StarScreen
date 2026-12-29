@@ -84,14 +84,22 @@ impl Default for Settings {
     }
 }
 
-/// The waveform style for the panels (from radio.json): true for the fine one.
-pub static WAVE_FINE: AtomicBool = AtomicBool::new(false);
-/// The equaliser instead of a waveform (radio.json's wave "eq").
-pub static WAVE_EQ: AtomicBool = AtomicBool::new(false);
+/// The panels' styles for the radio page, by name in radio.json, in the order a tap goes through
+/// them: big bars, a DJ deck's waveform, a 32-band equaliser, and one of 64 bands in the colours of
+/// the rainbow or of the cover.
+pub const WAVES: [&str; 5] = ["bars", "fine", "eq", "rainbow", "cover"];
+static WAVE: AtomicU8 = AtomicU8::new(0);
 
-/// The panels' style number for the radio page: 0 bars, 1 fine, 2 the 32-band equaliser.
+/// The style's number, as the panels know it.
 pub fn wave_style() -> u8 {
-    if WAVE_EQ.load(Ordering::Relaxed) { 2 } else { WAVE_FINE.load(Ordering::Relaxed) as u8 }
+    WAVE.load(Ordering::Relaxed)
+}
+fn wave_at(name: &str) -> u8 {
+    WAVES.iter().position(|w| *w == name).unwrap_or(0) as u8
+}
+/// The bands the style shows, 0 for a waveform.
+fn eq_wide() -> usize {
+    match wave_style() { 2 => EQ_BANDS, 3 | 4 => 2 * EQ_BANDS, _ => 0 }
 }
 
 fn settings_file(data_dir: &Path) -> PathBuf {
@@ -100,8 +108,7 @@ fn settings_file(data_dir: &Path) -> PathBuf {
 
 pub fn load(data_dir: &Path) -> Settings {
     let s = load_file(data_dir);
-    WAVE_FINE.store(s.wave == "fine", Ordering::Relaxed);
-    WAVE_EQ.store(s.wave == "eq", Ordering::Relaxed);
+    WAVE.store(wave_at(&s.wave), Ordering::Relaxed);
     s
 }
 
@@ -116,8 +123,7 @@ fn load_file(data_dir: &Path) -> Settings {
 pub fn save(data_dir: &Path, s: &Settings) -> Result<()> {
     AT.store(crate::stations::place(s.current()), Ordering::Relaxed);
     HAS_OWN.store(s.has_own(), Ordering::Relaxed);
-    WAVE_FINE.store(s.wave == "fine", Ordering::Relaxed);
-    WAVE_EQ.store(s.wave == "eq", Ordering::Relaxed);
+    WAVE.store(wave_at(&s.wave), Ordering::Relaxed);
     std::fs::create_dir_all(data_dir)?;
     std::fs::write(settings_file(data_dir), serde_json::to_vec_pretty(s)?)?;
     Ok(())
@@ -141,10 +147,12 @@ pub static STATION: Mutex<String> = Mutex::new(String::new());
 /// The radio's sound in 25 ms bars, each with when it reaches the speakers: (bar, level 0-63,
 /// low/mid/high levels 0-63, at).
 static LEVELS: Mutex<VecDeque<(u64, u8, [u8; 3], Instant)>> = Mutex::new(VecDeque::new());
-/// The 32 equaliser bands (0-63) of each bar, by bar number, while the equaliser is shown.
-static EQ: Mutex<VecDeque<(u64, [u8; EQ_BANDS])>> = Mutex::new(VecDeque::new());
+/// The equaliser's bands (0-63) of each bar, by bar number, while an equaliser is shown.
+static EQ: Mutex<VecDeque<(u64, Vec<u8>)>> = Mutex::new(VecDeque::new());
 pub const EQ_BANDS: usize = 32;
 const FFT_N: usize = 1024;
+/// The 64 bands' lows are too close together for that: they get this many samples.
+const FFT_LOWS: usize = 4096;
 const BAR_SAMPLES_MS: u64 = 25;
 static WAVE_EPOCH: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
 
@@ -157,7 +165,7 @@ struct Acc {
     band: [f64; 3],
     lp_lo: f64,
     lp_hi: f64,
-    /// The last FFT_N samples (mono), for the equaliser.
+    /// The last FFT_LOWS samples (mono), for the equaliser.
     hist: Vec<f32>,
     hist_at: usize,
 }
@@ -200,33 +208,48 @@ fn fft(re: &mut [f32], im: &mut [f32]) {
     }
 }
 
-/// The 32 bands of the last FFT_N samples: log-spaced from 40 Hz to 16 kHz, each in dB from -54
-/// (nothing) to 0 (full scale) as 0-63.
-fn eq_bands(hist: &[f32], at: usize, rate: u32) -> [u8; EQ_BANDS] {
-    let n = FFT_N;
+/// The power in each of the FFT's bins, over the last `n` samples of a ring whose oldest is at `at`.
+fn power(hist: &[f32], at: usize, n: usize) -> Vec<f32> {
     let mut re = vec![0f32; n];
     let mut im = vec![0f32; n];
     for i in 0..n {
         let w = 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / (n - 1) as f32).cos();
-        re[i] = hist[(at + i) % n] / 32768.0 * w;
+        re[i] = hist[(at + hist.len() - n + i) % hist.len()] / 32768.0 * w;
     }
     fft(&mut re, &mut im);
-    let bin_hz = rate as f32 / n as f32;
-    let mut out = [0u8; EQ_BANDS];
-    let (lo, hi) = (40f32, 16000f32.min(rate as f32 / 2.0 - bin_hz));
-    for (k, o) in out.iter_mut().enumerate() {
-        let f0 = lo * (hi / lo).powf(k as f32 / EQ_BANDS as f32);
-        let f1 = lo * (hi / lo).powf((k + 1) as f32 / EQ_BANDS as f32);
-        let (b0, b1) = ((f0 / bin_hz) as usize, ((f1 / bin_hz) as usize).max((f0 / bin_hz) as usize + 1));
-        let mut p = 0f32;
-        for b in b0.max(1)..b1.min(n / 2) {
-            p += re[b] * re[b] + im[b] * im[b];
-        }
-        // A full-scale sine in one band reads 0 dB (the window halves its height; n/4 its sum).
-        let db = 10.0 * (p / ((n as f32 / 4.0) * (n as f32 / 4.0)) + 1e-12).log10();
-        *o = (((db + 54.0) / 54.0).clamp(0.0, 1.0) * 63.0) as u8;
-    }
-    out
+    // (A full-scale sine reads 1: the window halves its height, and n/4 its sum.)
+    let full = (n as f32 / 4.0) * (n as f32 / 4.0);
+    re.iter().zip(&im).take(n / 2).map(|(a, b)| (a * a + b * b) / full).collect()
+}
+
+/// `bands` bands of the last samples: log-spaced from 40 Hz to 16 kHz, each in dB from -54
+/// (nothing) to 0 (full scale) as 0-63. With 64 the lows come from a longer stretch, which tells
+/// close notes apart; the highs from a short one, which keeps a hat or a snare sharp.
+fn eq_bands(hist: &[f32], at: usize, rate: u32, bands: usize) -> Vec<u8> {
+    let short = power(hist, at, FFT_N);
+    let long = if bands > EQ_BANDS && hist.len() >= FFT_LOWS { power(hist, at, FFT_LOWS) } else { Vec::new() };
+    let hz = |p: &[f32]| rate as f32 / (2 * p.len()) as f32;
+    let (lo, hi) = (40f32, 16000f32.min(rate as f32 / 2.0 - hz(&short)));
+    (0..bands)
+        .map(|k| {
+            let f = |k: usize| lo * (hi / lo).powf(k as f32 / bands as f32);
+            let (f0, f1) = (f(k), f(k + 1));
+            let p = if long.is_empty() || f1 - f0 > 1.5 * hz(&short) { &short } else { &long };
+            let bin = hz(p);
+            let sum = if long.is_empty() || f1 - f0 > 1.5 * bin {
+                let (b0, b1) = ((f0 / bin) as usize, ((f1 / bin) as usize).max((f0 / bin) as usize + 1));
+                p[b0.max(1)..b1.clamp(b0.max(1), p.len())].iter().sum::<f32>()
+            } else {
+                // Narrower than what the FFT tells apart: read between its bins, so neighbours differ.
+                let x = ((f0 + f1) / 2.0 / bin).clamp(1.0, (p.len() - 2) as f32);
+                let (i, t) = (x as usize, x.fract());
+                p[i] * (1.0 - t) + p[i + 1] * t
+            };
+            // Twice as many bands have half as much in each: 64 stand as tall as 32.
+            let db = 10.0 * (sum + 1e-12).log10() + if bands > EQ_BANDS { 3.0 } else { 0.0 };
+            (((db + 54.0) / 54.0).clamp(0.0, 1.0) * 63.0) as u8
+        })
+        .collect()
 }
 
 /// A band's level for the panels: square-rooted like the main level, `k` evening out how loud
@@ -252,12 +275,12 @@ fn note_levels(pcm: &[i16], channels: usize, rate: u32, delay: Duration, bars: &
         let v = pcm[f * ch] as f64;
         // Both channels for the bands (mono), the first for the level as before.
         let m = pcm[f * ch..f * ch + ch].iter().map(|&x| x as f64).sum::<f64>() / ch as f64;
-        if acc.hist.len() != FFT_N {
-            acc.hist = vec![0.0; FFT_N];
+        if acc.hist.len() != FFT_LOWS {
+            acc.hist = vec![0.0; FFT_LOWS];
             acc.hist_at = 0;
         }
         acc.hist[acc.hist_at] = m as f32;
-        acc.hist_at = (acc.hist_at + 1) % FFT_N;
+        acc.hist_at = (acc.hist_at + 1) % FFT_LOWS;
         acc.lp_lo += a_lo * (m - acc.lp_lo);
         acc.lp_hi += a_hi * (m - acc.lp_hi);
         let (lo, mid, hi) = (acc.lp_lo, acc.lp_hi - acc.lp_lo, m - acc.lp_hi);
@@ -279,9 +302,10 @@ fn note_levels(pcm: &[i16], channels: usize, rate: u32, delay: Duration, bars: &
             // keep the timeline they set at the first bar, and a radio started again showed none.
             let b = (at.saturating_duration_since(*WAVE_EPOCH).as_millis() as u64 / BAR_SAMPLES_MS).max(*bars);
             q.push_back((b, lvl, bands, at));
-            if WAVE_EQ.load(Ordering::Relaxed) {
+            let wide = eq_wide();
+            if wide > 0 {
                 let mut e = EQ.lock().expect("radio eq");
-                e.push_back((b, eq_bands(&acc.hist, acc.hist_at, rate)));
+                e.push_back((b, eq_bands(&acc.hist, acc.hist_at, rate, wide)));
                 while e.len() > 400 {
                     e.pop_front();
                 }
@@ -313,9 +337,10 @@ pub fn wave_now() -> Option<(i32, String, String)> {
     Some((ms as i32, format!("{bar},{levels}"), format!("{bar},{bands}")))
 }
 
-/// For the panels: the 32 equaliser bands at the speakers now ('0'-'o' each), when shown.
-pub fn eq_now() -> Option<String> {
-    if !PLAYING.load(Ordering::Relaxed) || !WAVE_EQ.load(Ordering::Relaxed) {
+/// For the panels: the equaliser's bands at the speakers now ('0'-'o' each), when shown; with 64
+/// the lower 32, then the upper.
+pub fn eq_now() -> Option<(String, String)> {
+    if !PLAYING.load(Ordering::Relaxed) || eq_wide() == 0 {
         return None;
     }
     let now = Instant::now();
@@ -325,8 +350,84 @@ pub fn eq_now() -> Option<String> {
         q[at].0
     };
     let e = EQ.lock().ok()?;
-    let (_, v) = e.iter().rev().find(|(b, _)| *b <= bar)?;
-    Some(v.iter().map(|x| (b'0' + x.min(&63)) as char).collect())
+    // (Bars from before the style was changed have the other number of bands.)
+    let (_, v) = e.iter().rev().find(|(b, v)| *b <= bar && v.len() == eq_wide())?;
+    let text = |v: &[u8]| v.iter().map(|x| (b'0' + x.min(&63)) as char).collect::<String>();
+    Some((text(&v[..EQ_BANDS]), text(&v[EQ_BANDS..])))
+}
+
+/// The colours of a picture for the equaliser, "RRGGBB" each: up to four that
+/// stand out in it, the darkest first, each bright enough to see on a dark panel.
+fn colours_of(px: &[u16]) -> String {
+    // Its hues, each by how much there is of it and how strong.
+    let mut hue = [(0f32, [0f32; 3]); 24];
+    let mut grey = 0f32;
+    for &p in px {
+        let c = [f32::from(p >> 11) / 31.0, f32::from(p >> 5 & 63) / 63.0, f32::from(p & 31) / 31.0];
+        let (h, s, v) = hsv(c);
+        let w = s * s * v;
+        if s < 0.2 {
+            grey += v * v * 0.12;
+        }
+        if v > 0.15 {
+            let e = &mut hue[(h * 24.0) as usize % 24];
+            e.0 += w;
+            for (a, x) in e.1.iter_mut().zip(c) {
+                *a += w * x;
+            }
+        }
+    }
+    let all: f32 = hue.iter().map(|h| h.0).sum::<f32>() + grey;
+    let mut left: Vec<(usize, f32)> = hue.iter().enumerate().map(|(i, h)| (i, h.0)).collect();
+    left.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let mut picked: Vec<(usize, [f32; 3])> = Vec::new();
+    for (i, w) in left {
+        // Not a trace of a colour, and none next to one taken.
+        if w > all * 0.04 && w > 0.0 && picked.len() < 4 && picked.iter().all(|p| (p.0 as i32 - i as i32).rem_euclid(24).min((i as i32 - p.0 as i32).rem_euclid(24)) > 1) {
+            picked.push((i, hue[i].1.map(|x| x / hue[i].0)));
+        }
+    }
+    let mut out: Vec<[f32; 3]> = picked.iter().map(|p| {
+        let (h, s, v) = hsv(p.1);
+        rgb(h, s.clamp(0.45, 0.9), v.max(0.8))
+    }).collect();
+    let light = |c: &[f32; 3]| 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+    match out.len() {
+        0 => out = vec![[0.55, 0.6, 0.7], [0.95, 0.96, 1.0]],   // a grey picture: silver
+        // One colour: from a deeper to a lighter one of it.
+        1 => {
+            let (h, s, _) = hsv(out[0]);
+            out = vec![rgb(h, s, 0.8), rgb((h + 0.04) % 1.0, s * 0.45, 1.0)];
+        }
+        _ if grey > all * 0.35 => out.push([1.0, 1.0, 1.0]),
+        _ => {}
+    }
+    out.sort_by(|a, b| light(a).total_cmp(&light(b)));
+    out.truncate(5);
+    out.iter().map(|c| c.iter().map(|x| format!("{:02X}", (x.clamp(0.0, 1.0) * 255.0).round() as u8)).collect::<String>()).collect()
+}
+fn hsv(c: [f32; 3]) -> (f32, f32, f32) {
+    let (hi, lo) = (c[0].max(c[1]).max(c[2]), c[0].min(c[1]).min(c[2]));
+    let d = hi - lo;
+    let h = if d <= 0.0 { 0.0 } else if hi == c[0] { ((c[1] - c[2]) / d).rem_euclid(6.0) } else if hi == c[1] { (c[2] - c[0]) / d + 2.0 } else { (c[0] - c[1]) / d + 4.0 };
+    (h / 6.0, if hi > 0.0 { d / hi } else { 0.0 }, hi)
+}
+fn rgb(h: f32, s: f32, v: f32) -> [f32; 3] {
+    [5.0f32, 3.0, 1.0].map(|n| {
+        let k = (n + h * 6.0) % 6.0;
+        v - v * s * k.min(4.0 - k).clamp(0.0, 1.0)
+    })
+}
+
+/// The cover's colours for the panels, worked out once for each picture; None without one.
+pub fn cover_colours() -> Option<String> {
+    static KEPT: Mutex<(i32, String)> = Mutex::new((0, String::new()));
+    let art = ART.lock().expect("radio art").clone().filter(|_| wave_style() == 4)?;
+    let mut k = KEPT.lock().expect("cover colours");
+    if k.0 != art.rev || k.1.is_empty() {
+        *k = (art.rev, colours_of(&art.px));
+    }
+    Some(k.1.clone())
 }
 
 /// The cover art for the track playing (picture kind 6), when found.
@@ -1356,15 +1457,10 @@ fn clean_reply(body: &str) -> String {
     }
 }
 
-/// The next waveform style (tapped on a panel): bars, fine, equaliser, bars...
+/// The next waveform style (tapped on a panel), round and round.
 pub fn next_wave(data_dir: &Path) -> String {
     let mut s = load(data_dir);
-    s.wave = match s.wave.as_str() {
-        "bars" | "" => "fine",
-        "fine" => "eq",
-        _ => "bars",
-    }
-    .into();
+    s.wave = WAVES[(usize::from(wave_at(&s.wave)) + 1) % WAVES.len()].into();
     let _ = save(data_dir, &s);
     s.wave
 }
@@ -1898,10 +1994,52 @@ mod tests {
         let rate = 44100u32;
         for (hz, want) in [(100.0f64, 0..8usize), (1000.0, 12..20), (8000.0, 24..30)] {
             let hist: Vec<f32> = (0..FFT_N).map(|i| (16000.0 * (2.0 * std::f64::consts::PI * hz * i as f64 / rate as f64).sin()) as f32).collect();
-            let e = eq_bands(&hist, 0, rate);
+            let e = eq_bands(&hist, 0, rate, EQ_BANDS);
             let top = (0..EQ_BANDS).max_by_key(|&k| e[k]).unwrap();
             assert!(want.contains(&top), "{hz} Hz peaked in band {top}: {e:?}");
             assert!(e[top] > 50, "{e:?}");
+        }
+    }
+
+    #[test]
+    fn sixty_four_bands_tell_the_lows_apart() {
+        let rate = 44100u32;
+        let of = |hz: f64| {
+            let hist: Vec<f32> = (0..FFT_LOWS).map(|i| (16000.0 * (2.0 * std::f64::consts::PI * hz * i as f64 / rate as f64).sin()) as f32).collect();
+            let e = eq_bands(&hist, 0, rate, 64);
+            let top = e.iter().max().copied().unwrap();
+            assert!(top > 48, "{hz} Hz: {e:?}");
+            // (The middle of the ones it's highest in.)
+            let v: Vec<usize> = (0..64).filter(|&k| e[k] == top).collect();
+            v[v.len() / 2]
+        };
+        // A bass line's notes, a third apart, each in a band of its own; then up to the top.
+        let v: Vec<usize> = [55.0, 69.0, 87.0, 110.0, 220.0, 440.0, 1000.0, 3000.0, 9000.0, 15000.0].map(of).to_vec();
+        assert!(v.windows(2).all(|w| w[1] >= w[0] + 2), "{v:?}");
+        // Each where its pitch is on the scale, give or take one.
+        for (hz, k) in [55.0f64, 440.0, 9000.0].into_iter().zip([v[0], v[5], v[8]]) {
+            let want = (hz / 40.0).ln() / (16000.0f64 / 40.0).ln() * 64.0;
+            assert!((k as f64 + 0.5 - want).abs() < 1.6, "{hz}: {k}, not {want}");
+        }
+    }
+
+    #[test]
+    fn a_covers_colours() {
+        let c = |r: u16, g: u16, b: u16| r >> 3 << 11 | g >> 2 << 5 | b >> 3;
+        let mix = |v: &[(u16, usize)]| v.iter().flat_map(|(p, n)| vec![*p; *n]).collect::<Vec<u16>>();
+        // Mostly near black, with orange and blue: both, the darker first, neither dull.
+        let s = colours_of(&mix(&[(c(8, 8, 12), 800), (c(20, 60, 160), 120), (c(255, 150, 30), 80)]));
+        assert_eq!(s.len(), 12, "{s}");
+        let v = |i: usize| u8::from_str_radix(&s[i..i + 2], 16).unwrap();
+        assert!(v(4) > 190 && v(0) < 130 && v(6) > 230 && v(10) < 120, "{s}");
+        // A grey one is silver, and one colour makes two of itself.
+        assert_eq!(colours_of(&mix(&[(c(90, 90, 90), 500), (c(240, 240, 240), 500)])), "8C99B3F2F5FF");
+        assert_eq!(colours_of(&mix(&[(c(200, 20, 30), 1000)])).len(), 12);
+        for x in crate::stations::STATIONS.iter() {
+            let art = decode_art(x.logo).unwrap();
+            let s = colours_of(&art.px);
+            println!("{} {s}", x.key);
+            assert!(s.len() >= 12 && s.len() <= 30 && s.len() % 6 == 0, "{}: {s}", x.key);
         }
     }
 

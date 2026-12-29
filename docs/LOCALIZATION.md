@@ -128,7 +128,7 @@ path examples).
 | Wall layout: zones, test buttons, desktop-window card, crew note | translated |
 | Themes (`#themes`): shared/per-panel cards, automatic theme, picture descriptions, panel state | translated, including text and attributes built in the script; theme names from the bridge stay as provided |
 | Page designer (`#mypage`): page name, columns/rows, layout grid, widget kinds, reading/range/action fields, save/remove messages and plural warning | translated, including dynamic labels, accessibility text, confirmations and the count-aware “left out” warning |
-| Radio (`#rd-card`): output, station, volume, playback buttons/status, Bars / Fine / 32-band Equaliser picture choices | translated, including the status prefixes; track title, station name and bridge errors pass through |
+| Radio (`#rd-card`): output, station, volume, playback buttons/status, Bars / Fine / 32-band, Rainbow and Cover Equaliser picture choices | translated, including the status prefixes; track title, station name and bridge errors pass through |
 | Logbook: stats, chart labels/tooltips, records, table headers/rows | translated |
 | Flash a panel: steps, ports/board, Waveshare UART hint, buttons, confirmations, job titles | translated |
 | Options: Game, Panels, Features (including the theme-coloured quantum tunnel), Your character, Voice/Vosk (including microphone sensitivity), Voice companion (including reactions, quiet chatter, quiet-radio mode, strict records and voice sound), Navigation, Wing, Other tools, Planet maps, Wi-Fi panels, App, Photo credits, **Language** | translated; dynamic status lines built in the script are localized, bridge status text is not |

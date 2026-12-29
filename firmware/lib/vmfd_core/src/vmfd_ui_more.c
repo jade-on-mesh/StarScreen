@@ -2496,11 +2496,98 @@ static void rd_disc_cb(lv_event_t *e) {
     lv_draw_arc(layer, &d);
 }
 
+// 64 bands in colour: style 3 the rainbow, each band its own, the lows red and the highs violet;
+// style 4 the cover's colours, along the bands and up each bar, so quiet music shows them all too.
+static void rd_eq64(lv_layer_t *layer, const lv_area_t *a, bool rainbow) {
+    enum { NE = 64 };
+    typedef struct { float shown[NE], peak[NE]; uint32_t at[NE], last; } eq_t;
+    static eq_t *q;              // (made when it's first shown: the smallest boards have little to spare)
+    if (!q && !(q = calloc(1, sizeof *q))) return;
+    uint32_t now = vmfd_millis();
+    float dt = q->last ? (float)(uint32_t)(now - q->last) / 1000.0f : 0;
+    if (dt > 0.2f) dt = 0.2f;
+    q->last = now;
+    const char *half[2] = {vmfd_get_s(VF_RADIO_EQ), vmfd_get_s(VF_RADIO_EQ_HI)};
+    bool on = vmfd_b(VF_RADIO_ON) && half[0] && half[1] && strlen(half[0]) == 32 && strlen(half[1]) == 32;
+    float fall = 1 - expf(-dt * 9.0f);
+    for (int k = 0; k < NE; k++) {
+        float want = on ? (float)((half[k / 32][k % 32] - '0') & 63) / 63.0f : 0;
+        if (want > q->shown[k]) q->shown[k] = want;
+        else q->shown[k] -= (q->shown[k] - want) * fall + dt * 0.15f;
+        if (q->shown[k] < 0) q->shown[k] = 0;
+        if (q->shown[k] >= q->peak[k]) { q->peak[k] = q->shown[k]; q->at[k] = now; }
+        else if ((uint32_t)(now - q->at[k]) > 600) q->peak[k] -= dt * 0.6f;
+        if (q->peak[k] < q->shown[k]) q->peak[k] = q->shown[k];
+    }
+    int w = lv_area_get_width(a), h = lv_area_get_height(a);
+    int gap = w / NE >= 6 ? 2 : w / NE >= 2 ? 1 : 0, bw = (w - gap * (NE - 1)) / NE;
+    if (bw < 1) bw = 1;
+    int x0 = a->x1 + (w - (bw * NE + gap * (NE - 1))) / 2;
+    int segs = h / 6 < 6 ? 6 : h / 6 > 24 ? 24 : h / 6, sh = h / segs, sgap = sh > 3 ? 1 : 0;
+    if (sh < 1) return;
+    // The cover's colours up the bar; until they're here, the theme's.
+    enum { NC = 32 };
+    lv_color_t mix[NC];
+    #define COVER(k, g) mix[((k) * (NC * 6 / 10) / (NE - 1) + (g) * (NC * 6 / 10) / (segs - 1)) < NC ? ((k) * (NC * 6 / 10) / (NE - 1) + (g) * (NC * 6 / 10) / (segs - 1)) : NC - 1]
+    if (!rainbow) {
+        uint32_t c[5];
+        int n = 0;
+        const char *s = vmfd_get_s(VF_RADIO_COLORS);
+        for (size_t l = s ? strlen(s) : 0; n < 5 && (size_t)(n + 1) * 6 <= l; n++) {
+            char x[7];
+            memcpy(x, s + n * 6, 6);
+            x[6] = 0;
+            c[n] = (uint32_t)strtoul(x, NULL, 16);
+        }
+        if (n < 2) { c[0] = T->accent; c[1] = T->accent2; n = 2; }
+        for (int g = 0; g < NC; g++) {
+            float f = (float)g * (float)(n - 1) / (float)(NC - 1);
+            int i = (int)f;
+            if (i > n - 2) i = n - 2;
+            mix[g] = lv_color_mix(lv_color_hex(c[i + 1]), lv_color_hex(c[i]), (uint8_t)((f - (float)i) * 255.0f));
+        }
+    }
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    // The unlit part, faint: eight bands to a piece, it's a lot of little boxes otherwise.
+    d.bg_opa = LV_OPA_10;
+    for (int k = 0; k < NE; k += 8) {
+        if (rainbow) d.bg_color = lv_color_hsv_to_rgb((uint16_t)((k + 4) * 290 / NE), 80, 100);
+        int x = x0 + k * (bw + gap);
+        for (int g = 0; g < segs; g++) {
+            if (!rainbow) d.bg_color = COVER(k + 4, g);
+            int y2 = a->y2 - g * sh;
+            lv_area_t r = {x, y2 - sh + 1 + sgap, x + 8 * (bw + gap) - gap - 1, y2};
+            lv_draw_rect(layer, &d, &r);
+        }
+    }
+    d.bg_opa = LV_OPA_COVER;
+    for (int k = 0; k < NE; k++) {
+        int x = x0 + k * (bw + gap), lit = (int)(q->shown[k] * (float)segs + 0.5f);
+        if (rainbow) d.bg_color = lv_color_hsv_to_rgb((uint16_t)(k * 290 / (NE - 1)), 80, 100);
+        for (int g = 0; g < lit; g++) {
+            if (!rainbow) d.bg_color = COVER(k, g);
+            int y2 = a->y2 - g * sh;
+            lv_area_t r = {x, y2 - sh + 1 + sgap, x + bw - 1, y2};
+            lv_draw_rect(layer, &d, &r);
+        }
+        int pg = (int)(q->peak[k] * (float)segs + 0.5f) - 1;
+        if (pg >= 0 && pg >= lit - 1) {
+            int top = a->y2 - pg * sh - sh + 1 + sgap;
+            d.bg_color = C(T->text);
+            lv_area_t cap = {x, top, x + bw - 1, top + (sh > 5 ? sh / 3 : 1) - 1};
+            lv_draw_rect(layer, &d, &cap);
+        }
+    }
+    #undef COVER
+}
+
 static void rd_wave_cb(lv_event_t *e) {
     lv_layer_t *layer = lv_event_get_layer(e);
     lv_area_t a;
     lv_obj_get_coords(lv_event_get_target_obj(e), &a);
-    int w = lv_area_get_width(&a), h = lv_area_get_height(&a);
+    int w = lv_area_get_width(&a), h = lv_area_get_height(&a), style = vmfd_i(VF_RADIO_WAVE_STYLE, 0);
+    if (style == 3 || style == 4) { rd_eq64(layer, &a, style == 3); return; }
     lv_draw_rect_dsc_t d;
     lv_draw_rect_dsc_init(&d);
     d.bg_color = C(T->line);

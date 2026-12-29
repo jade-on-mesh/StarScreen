@@ -6,7 +6,8 @@
 //!
 //! The landing is read from the game's own log, not from telemetry, which the Star Citizen Developer
 //! Terms keep on this PC: the log says when you come into Levski's landing zone and when you leave a
-//! pilot's seat.
+//! pilot's seat. It says nothing of a passenger's seat, so someone else's flight counts from the first
+//! thing you do there that takes your own feet: buying at a counter, or calling a ship at a terminal.
 
 use std::path::Path;
 
@@ -30,19 +31,30 @@ const SPAWN_MS: i64 = 60_000;
 /// Out of the seat this long and still there: you landed. (Losing the ship empties the seat too.)
 const SETTLE_MS: i64 = 30_000;
 const LATEST_MS: i64 = 5 * 60_000;
+/// A passenger's first errand this long after coming in isn't an arrival any more.
+const ERRAND_MS: i64 = 30 * 60_000;
+
+/// What's known of being in one landing zone.
+#[derive(Clone, Copy, Default)]
+struct Stay {
+    /// You flew into it, and haven't been announced there.
+    flew: bool,
+    came: i64,
+    /// When you left the pilot's seat there.
+    seat: i64,
+    /// You did something there on foot.
+    afoot: bool,
+}
 
 /// Notices you arriving at Levski: once each time you fly in and get out.
 #[derive(Default)]
 pub struct Arrivals {
     /// The landing zone you're in (0: none).
     here: u64,
-    /// You flew into it, and haven't been announced there.
-    flew: bool,
-    /// When you left the pilot's seat there.
-    seat: i64,
+    stay: Stay,
     spawned: i64,
-    /// The zone before this one: which, when you left it, and the two above.
-    before: Option<(u64, i64, bool, i64)>,
+    /// The zone before this one: which, when you left it, and how it was there.
+    before: Option<(u64, i64, Stay)>,
     /// Levski's number, if a game update has changed it.
     learned: u64,
 }
@@ -67,12 +79,14 @@ impl Arrivals {
                     return;
                 }
                 let back = self.before.filter(|b| b.0 == *landing && ms - b.1 < AWAY_MS);
-                self.before = Some((self.here, ms, self.flew, self.seat));
+                self.before = Some((self.here, ms, self.stay));
                 self.here = *landing;
-                (self.flew, self.seat) = back.map_or((ms - self.spawned >= SPAWN_MS, 0), |b| (b.2, b.3));
+                self.stay = back.map_or(Stay { flew: ms - self.spawned >= SPAWN_MS, came: ms, ..Default::default() }, |b| b.2);
             }
             LogEvent::InvName { name, .. } if name == "Nyx_Levski" => self.learned = self.here,
-            LogEvent::LeftSeat { utc_ms } if live(*utc_ms) => self.seat = *utc_ms,
+            LogEvent::LeftSeat { utc_ms } if live(*utc_ms) => self.stay.seat = *utc_ms,
+            LogEvent::ShopBuy { utc_ms, .. } | LogEvent::Commodity { utc_ms, .. } | LogEvent::Claim { utc_ms, sent: true, .. } | LogEvent::ShipCalled { utc_ms }
+                if live(*utc_ms) && (0..ERRAND_MS).contains(&(utc_ms - self.stay.came)) => self.stay.afoot = true,
             LogEvent::JoinPu { .. } | LogEvent::Disconnected { .. } | LogEvent::FatalCollision { pilot: true, .. } => self.lost(),
             LogEvent::ActorDead { actor, .. } if mine(actor) => self.lost(),
             LogEvent::ActorDeath { victim, .. } if mine(victim) => self.lost(),
@@ -81,15 +95,15 @@ impl Arrivals {
     }
 
     fn lost(&mut self) {
-        (self.flew, self.seat, self.before) = (false, 0, None);
+        (self.stay, self.before) = (Stay::default(), None);
     }
 
     /// True once, when you've landed.
     pub fn tick(&mut self, now: i64) -> bool {
-        let since = now - self.seat;
-        let yes = self.levski() && self.flew && self.seat > 0 && (SETTLE_MS..LATEST_MS).contains(&since);
+        let s = self.stay;
+        let yes = self.levski() && s.flew && (s.afoot || s.seat > 0 && (SETTLE_MS..LATEST_MS).contains(&(now - s.seat)));
         if yes {
-            self.flew = false;
+            self.stay.flew = false;
         }
         yes
     }
@@ -343,6 +357,56 @@ mod tests {
         let mut v = flight();
         v.push(here("10:51:21.000", 0, KEEGER, 0, KEEGER));
         assert_eq!(n(&v), 0);
+    }
+
+    fn buys(at: &str) -> String {
+        format!("<2026-12-23T{at}Z> [Notice] <CEntityComponentShoppingProvider::SendStandardItemBuyRequest> Sending SShopBuyRequest - playerId[1] shopId[2] shopName[SCShop_XS_NoodleStand] kioskId[3] client_price[12.000000] itemClassGUID[7d1c9d3e-0000-0000-0000-000000000000] itemName[Food_noodles_01] quantity[1] [Team_NAPU][Shops][UI]")
+    }
+    fn calls(at: &str) -> String {
+        format!("<2026-12-23T{at}Z> [Notice] <Deliver request sent> Sending deliver request [4f] to server for entitlement [urn:sc:platform:entitlement:uuid:d1]. [Team_GameServices][ASOP][Entitlement][Insurance]")
+    }
+
+    #[test]
+    fn a_passenger_lands_too() {
+        let n = |l: &[String]| play(&mut Arrivals::default(), l, 0);
+        let aboard = |l: Vec<String>| { let mut v = flight()[..5].to_vec(); v.extend(l); v };
+        // Never at the controls: the first errand there counts, and only the first.
+        assert_eq!(n(&aboard(vec![buys("10:55:00.000"), buys("10:56:00.000"), calls("11:05:00.000")])), 1);
+        assert_eq!(n(&aboard(vec![calls("10:55:00.000")])), 1);
+        // The pilot is counted out of the seat, not again at the noodle stand.
+        assert_eq!(n(&aboard(vec![seat("10:51:01.000"), buys("10:55:00.000")])), 1);
+        // Hours later it's no arrival; nor is shopping where you woke up, or somewhere else.
+        assert_eq!(n(&aboard(vec![buys("12:30:00.000")])), 0);
+        assert_eq!(n(&[here("10:03:47.000", 0, LEVSKI, 0, LEVSKI), buys("10:20:00.000")]), 0);
+        assert_eq!(n(&[flight()[0].clone(), flight()[1].clone(), flight()[2].clone(), buys("10:33:00.000")]), 0);
+    }
+
+    /// Real logs, as they were and with the pilot's seat taken out of them, as a passenger's would be:
+    /// STARSCREEN_LOGS is a folder of them, STARSCREEN_ME the player.
+    #[test]
+    #[ignore]
+    fn arrivals_in_real_logs() {
+        let me = std::env::var("STARSCREEN_ME").unwrap();
+        for f in std::fs::read_dir(std::env::var("STARSCREEN_LOGS").unwrap()).unwrap().flatten() {
+            let text = String::from_utf8_lossy(&std::fs::read(f.path()).unwrap()).into_owned();
+            for passenger in [false, true] {
+                let (mut a, mut clock, mut out) = (Arrivals::default(), 0i64, Vec::new());
+                for (line, e) in text.lines().filter_map(|l| Some((l, parse_line(l)?))) {
+                    let Some(ms) = crate::gamelog::utc_of(&e) else { continue };
+                    while clock > 0 && clock < ms {
+                        if a.tick(clock) {
+                            out.push(line[12..20].to_owned());
+                        }
+                        clock += 1000;
+                    }
+                    clock = clock.max(ms);
+                    if !(passenger && matches!(e, LogEvent::LeftSeat { .. })) {
+                        a.hear(&e, &me, ms);
+                    }
+                }
+                println!("{:?} passenger {passenger}: {out:?}", f.file_name());
+            }
+        }
     }
 
     #[test]

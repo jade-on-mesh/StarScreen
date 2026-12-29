@@ -1724,7 +1724,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 r.volume = v.min(100) as u8;
             }
             if let Some(v) = body["wave"].as_str() {
-                r.wave = match v { "fine" | "eq" => v.into(), _ => "bars".into() };
+                r.wave = if crate::radio::WAVES.contains(&v) { v.into() } else { "bars".into() };
             }
             if let Some(v) = body["hail"].as_bool() {
                 r.hail = v;

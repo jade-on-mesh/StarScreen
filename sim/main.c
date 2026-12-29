@@ -443,8 +443,16 @@ static void radio_beat(int frames) {
             }
             *e = 0;
         }
-        const char *two[4] = {item, ms, bands, eq};
-        apply_sets(two, s_radio_beat_bands ? 4 : 2, 1);
+        // Its 64 bands, lower and upper half.
+        char lo[48] = "@130F=s:", up[48] = "@1BC2=s:";
+        for (int j = 0; j < 64; j++) {
+            int k = bar % 19, h = (bar + 9) % 19;
+            double v = 0.52 - j * 0.004 + 0.13 * sin(bar * 0.13 + j * 0.42) + 0.1 * sin(bar * 0.31 + j * 1.3);
+            v += 0.45 * exp(-k / 4.0) * exp(-j * j / 50.0) + 0.35 * exp(-h / 2.0) * exp(-(j - 55) * (j - 55) / 60.0);
+            (j < 32 ? lo : up)[8 + j % 32] = (char)('0' + (int)((v < 0 ? 0 : v > 1 ? 1 : v) * 63));
+        }
+        const char *two[5] = {item, ms, bands, s_radio_beat_bands == 2 ? lo : eq, up};
+        apply_sets(two, s_radio_beat_bands == 2 ? 5 : s_radio_beat_bands ? 4 : 2, 1);
         settle(1);
     }
 }
@@ -574,6 +582,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--seq") && i + 1 < argc) seq_frames = atoi(argv[++i]);   // also N frames, one per 40 ms: _SEQnnn
         else if (!strcmp(argv[i], "--radio-beat") && i + 1 < argc) s_radio_beat = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--radio-bands")) s_radio_beat_bands = 1;
+        else if (!strcmp(argv[i], "--radio-64")) s_radio_beat_bands = 2;
         else if (!strcmp(argv[i], "--planet-test")) s_planet_test = 1;
         else if (!strcmp(argv[i], "--after") && i + 1 < argc) after_frames = atoi(argv[++i]);   // frames (60 ms) after the late sets
         else if (!strcmp(argv[i], "--trip-mirror")) trip_mirror = 1;

@@ -849,11 +849,11 @@ pub mod id {
     pub const RADIO_STATION: u16 = 0x130B;
     /// The rest of a track title too long for radio_title
     pub const RADIO_TITLE2: u16 = 0x130C;
-    /// The radio page's waveform: 0 bars, 1 fine (like a DJ deck: the last 4 s, lows, mids and highs), 2 a 32-band graphic equaliser
+    /// The radio page's waveform: 0 bars, 1 fine (like a DJ deck: the last 4 s, lows, mids and highs), 2 a 32-band graphic equaliser, 3 one of 64 bands in rainbow colours, 4 the same in the cover\'s (radio_colors)
     pub const RADIO_WAVE_STYLE: u16 = 0x130D;
     /// For the fine waveform: "<first bar>,<low mid high>..." for the next 18 bars (each '0' to 'o')
     pub const RADIO_WAVE_BANDS: u16 = 0x130E;
-    /// The radio's 32-band equaliser at the speakers now: 32 levels '0' to 'o', 40 Hz to 16 kHz (style 2)
+    /// The radio's 32-band equaliser at the speakers now: 32 levels '0' to 'o', 40 Hz to 16 kHz (style 2); with styles 3 and 4 the lower 32 of 64
     pub const RADIO_EQ: u16 = 0x130F;
     /// The stations to pick from, by their short names: "TPR|HCN 1|..."
     pub const RADIO_STATIONS: u16 = 0x1310;
@@ -1705,6 +1705,10 @@ pub mod id {
     pub const GATH_1: u16 = 0x1BC0;
     /// See gath_0
     pub const GATH_2: u16 = 0x1BC1;
+    /// The upper 32 of the 64 bands (styles 3 and 4), as radio_eq
+    pub const RADIO_EQ_HI: u16 = 0x1BC2;
+    /// The cover's colours for style 4, "RRGGBB" two to five times, the darkest first
+    pub const RADIO_COLORS: u16 = 0x1BC3;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -2558,4 +2562,6 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1BBF, "gath_0", Ty::Str),
     (0x1BC0, "gath_1", Ty::Str),
     (0x1BC1, "gath_2", Ty::Str),
+    (0x1BC2, "radio_eq_hi", Ty::Str),
+    (0x1BC3, "radio_colors", Ty::Str),
 ];
