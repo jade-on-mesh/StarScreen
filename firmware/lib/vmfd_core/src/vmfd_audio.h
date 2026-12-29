@@ -25,6 +25,8 @@ enum {
 
 void vmfd_audio_play(int snd);
 void vmfd_audio_set_volume(uint8_t v);
+// The speaker is a very small one: low notes are played octaves up, and nothing below 220 Hz.
+void vmfd_audio_small_speaker(bool on);
 void vmfd_audio_set_profile(int profile);
 // The app's choice of sound pack (-1: the theme's own), pack alarms, and previews of a pack's sound
 // (which: 0 click, 1 page change, 2 power-up, 3 alarm).

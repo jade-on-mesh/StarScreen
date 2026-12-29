@@ -86,8 +86,8 @@ impl Default for Settings {
 
 /// The panels' styles for the radio page, by name in radio.json, in the order a tap goes through
 /// them: big bars, a DJ deck's waveform, a 32-band equaliser, and one of 64 bands in the colours of
-/// the rainbow or of the cover.
-pub const WAVES: [&str; 5] = ["bars", "fine", "eq", "rainbow", "cover"];
+/// the rainbow or of the cover, and one of 128 in soft ones.
+pub const WAVES: [&str; 6] = ["bars", "fine", "eq", "rainbow", "cover", "pastel"];
 static WAVE: AtomicU8 = AtomicU8::new(0);
 
 /// The style's number, as the panels know it.
@@ -99,7 +99,7 @@ fn wave_at(name: &str) -> u8 {
 }
 /// The bands the style shows, 0 for a waveform.
 fn eq_wide() -> usize {
-    match wave_style() { 2 => EQ_BANDS, 3 | 4 => 2 * EQ_BANDS, _ => 0 }
+    match wave_style() { 2 => EQ_BANDS, 3 | 4 => 2 * EQ_BANDS, 5 => 4 * EQ_BANDS, _ => 0 }
 }
 
 fn settings_file(data_dir: &Path) -> PathBuf {
@@ -223,7 +223,7 @@ fn power(hist: &[f32], at: usize, n: usize) -> Vec<f32> {
 }
 
 /// `bands` bands of the last samples: log-spaced from 40 Hz to 16 kHz, each in dB from -54
-/// (nothing) to 0 (full scale) as 0-63. With 64 the lows come from a longer stretch, which tells
+/// (nothing) to 0 (full scale) as 0-63. With more than 32 the lows come from a longer stretch, which tells
 /// close notes apart; the highs from a short one, which keeps a hat or a snare sharp.
 fn eq_bands(hist: &[f32], at: usize, rate: u32, bands: usize) -> Vec<u8> {
     let short = power(hist, at, FFT_N);
@@ -245,8 +245,8 @@ fn eq_bands(hist: &[f32], at: usize, rate: u32, bands: usize) -> Vec<u8> {
                 let (i, t) = (x as usize, x.fract());
                 p[i] * (1.0 - t) + p[i + 1] * t
             };
-            // Twice as many bands have half as much in each: 64 stand as tall as 32.
-            let db = 10.0 * (sum + 1e-12).log10() + if bands > EQ_BANDS { 3.0 } else { 0.0 };
+            // Twice as many bands have half as much in each: 64 or 128 stand as tall as 32.
+            let db = 10.0 * (sum + 1e-12).log10() + 3.0 * (bands as f32 / EQ_BANDS as f32).log2();
             (((db + 54.0) / 54.0).clamp(0.0, 1.0) * 63.0) as u8
         })
         .collect()
@@ -338,8 +338,8 @@ pub fn wave_now() -> Option<(i32, String, String)> {
 }
 
 /// For the panels: the equaliser's bands at the speakers now ('0'-'o' each), when shown; with 64
-/// the lower 32, then the upper.
-pub fn eq_now() -> Option<(String, String)> {
+/// or 128, 32 at a time from the lowest.
+pub fn eq_now() -> Option<Vec<String>> {
     if !PLAYING.load(Ordering::Relaxed) || eq_wide() == 0 {
         return None;
     }
@@ -352,8 +352,7 @@ pub fn eq_now() -> Option<(String, String)> {
     let e = EQ.lock().ok()?;
     // (Bars from before the style was changed have the other number of bands.)
     let (_, v) = e.iter().rev().find(|(b, v)| *b <= bar && v.len() == eq_wide())?;
-    let text = |v: &[u8]| v.iter().map(|x| (b'0' + x.min(&63)) as char).collect::<String>();
-    Some((text(&v[..EQ_BANDS]), text(&v[EQ_BANDS..])))
+    Some(v.chunks(EQ_BANDS).map(|v| v.iter().map(|x| (b'0' + x.min(&63)) as char).collect()).collect())
 }
 
 /// The colours of a picture for the equaliser, "RRGGBB" each: up to four that
@@ -2021,6 +2020,26 @@ mod tests {
             let want = (hz / 40.0).ln() / (16000.0f64 / 40.0).ln() * 64.0;
             assert!((k as f64 + 0.5 - want).abs() < 1.6, "{hz}: {k}, not {want}");
         }
+    }
+
+    #[test]
+    fn a_hundred_and_twenty_eight_bands() {
+        let rate = 44100u32;
+        for hz in [60.0f64, 200.0, 450.0, 1000.0, 5000.0, 14000.0] {
+            let hist: Vec<f32> = (0..FFT_LOWS).map(|i| (12000.0 * (2.0 * std::f64::consts::PI * hz * i as f64 / rate as f64).sin()) as f32).collect();
+            let e = eq_bands(&hist, 0, rate, 128);
+            assert_eq!(e.len(), 128);
+            let top = *e.iter().max().unwrap();
+            let v: Vec<usize> = (0..128).filter(|&k| e[k] == top).collect();
+            let want = (hz / 40.0).ln() / (16000.0f64 / 40.0).ln() * 128.0;
+            assert!(top > 48 && (v[v.len() / 2] as f64 + 0.5 - want).abs() < 3.5, "{hz}: {v:?}, not {want}");
+        }
+        // Noise comes out about level with the 32's: no step where the long stretch hands over.
+        let mut x = 1u32;
+        let hist: Vec<f32> = (0..FFT_LOWS).map(|_| { x = x.wrapping_mul(1664525).wrapping_add(1013904223); (x >> 16) as f32 / 4.0 - 8192.0 }).collect();
+        let mean = |v: &[u8]| v.iter().map(|x| f32::from(*x)).sum::<f32>() / v.len() as f32;
+        let (a, b) = (eq_bands(&hist, 0, rate, 32), eq_bands(&hist, 0, rate, 128));
+        assert!((mean(&a[16..]) - mean(&b[64..])).abs() < 5.0, "{a:?} {b:?}");
     }
 
     #[test]

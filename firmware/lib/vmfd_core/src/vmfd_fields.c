@@ -854,4 +854,6 @@ const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT] = {
     {0x1BC1, "gath_2", 6},
     {0x1BC2, "radio_eq_hi", 6},
     {0x1BC3, "radio_colors", 6},
+    {0x1BC4, "radio_eq_3", 6},
+    {0x1BC5, "radio_eq_4", 6},
 };

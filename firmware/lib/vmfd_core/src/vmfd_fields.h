@@ -856,8 +856,10 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_GATH_0                 0x1BBF  /* str: The next place for it: "place, how far|what to get there" */
 #define VF_GATH_1                 0x1BC0  /* str: See gath_0 */
 #define VF_GATH_2                 0x1BC1  /* str: See gath_0 */
-#define VF_RADIO_EQ_HI            0x1BC2  /* str: The upper 32 of the 64 bands (styles 3 and 4), as radio_eq */
+#define VF_RADIO_EQ_HI            0x1BC2  /* str: The upper 32 of the 64 bands (styles 3 and 4), or the second 32 of 128 (style 5), as radio_eq */
 #define VF_RADIO_COLORS           0x1BC3  /* str: The cover's colours for style 4, "RRGGBB" two to five times, the darkest first */
+#define VF_RADIO_EQ_3             0x1BC4  /* str: The third 32 of the 128 bands (style 5) */
+#define VF_RADIO_EQ_4             0x1BC5  /* str: The last 32 of the 128 bands (style 5) */
 
-#define VMFD_FIELD_COUNT 852
+#define VMFD_FIELD_COUNT 854
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

@@ -926,5 +926,7 @@
 0x1BC1  gath_2               str     See gath_0
 
 # The radio's 64-band equaliser.
-0x1BC2  radio_eq_hi          str     The upper 32 of the 64 bands (styles 3 and 4), as radio_eq
+0x1BC2  radio_eq_hi          str     The upper 32 of the 64 bands (styles 3 and 4), or the second 32 of 128 (style 5), as radio_eq
 0x1BC3  radio_colors         str     The cover's colours for style 4, "RRGGBB" two to five times, the darkest first
+0x1BC4  radio_eq_3           str     The third 32 of the 128 bands (style 5)
+0x1BC5  radio_eq_4           str     The last 32 of the 128 bands (style 5)

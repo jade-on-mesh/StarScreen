@@ -29,6 +29,7 @@
 #endif
 
 #include "vmfd_core.h"
+#include "vmfd_audio.h"
 
 #if defined(BOARD_AUDIO_I2S) || defined(BOARD_AUDIO_DAC)
 #include <driver/i2s.h>
@@ -140,7 +141,15 @@ static void audio_task(void *arg) {
         }
         for (int i = 0; i < 256; i++) {
 #ifdef BOARD_AUDIO_DAC
-            uint16_t u = (uint16_t)((int32_t)mono[i] + 32768);   // the DAC takes unsigned samples
+            // The DAC takes unsigned samples and only their top 8 bits: what's cut off one is
+            // carried into the next, or quiet sounds turn into a buzz.
+            static int32_t carry;
+            int32_t v = (int32_t)mono[i] + 32768 + carry, q = (v + 128) & ~255;
+            if (q < 0) q = 0;
+            if (q > 65280) q = 65280;
+            carry = mono[i] ? v - q : 0;
+            if (carry > 255 || carry < -255) carry = 0;
+            uint16_t u = (uint16_t)q;
 #else
             uint16_t u = (uint16_t)mono[i];
 #endif
@@ -173,14 +182,18 @@ static void audio_begin(void) {
     cfg.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT;
     cfg.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;
     cfg.intr_alloc_flags = 0;
-    cfg.dma_buf_count = 4;
+    cfg.dma_buf_count = 6;
     cfg.dma_buf_len = 256;
     cfg.use_apll = false;
+#ifdef BOARD_AUDIO_DAC
+    cfg.tx_desc_auto_clear = false;   // (0 isn't silence to the DAC but all the way to one side)
+#else
     cfg.tx_desc_auto_clear = true;
+#endif
     if (i2s_driver_install(I2S_NUM_0, &cfg, 0, NULL) != ESP_OK) return;
 #ifdef BOARD_AUDIO_DAC
-    i2s_set_pin(I2S_NUM_0, NULL);
-    i2s_set_dac_mode(I2S_DAC_CHANNEL_LEFT_EN);   // GPIO26
+    i2s_set_dac_mode(I2S_DAC_CHANNEL_LEFT_EN);   // GPIO26 alone (i2s_set_pin takes GPIO25 as well)
+    vmfd_audio_small_speaker(true);
 #else
     i2s_pin_config_t pins = {};
     pins.mck_io_num = I2S_PIN_NO_CHANGE;
@@ -191,7 +204,7 @@ static void audio_begin(void) {
     i2s_set_pin(I2S_NUM_0, &pins);
 #endif
 #endif
-    xTaskCreatePinnedToCore(audio_task, "audio", 4096, NULL, 2, NULL, 0);
+    xTaskCreatePinnedToCore(audio_task, "audio", 4096, NULL, 5, NULL, 0);   // before the serial reader: a gap is heard
 }
 
 // The spare pin follows the settings: a buzzer plays the loudest note, a motor runs on hits.

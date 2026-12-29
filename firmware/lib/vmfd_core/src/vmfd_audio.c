@@ -206,6 +206,7 @@ typedef struct {
     uint32_t phase;    // 16.16 of a cycle
     uint32_t lfsr;
     int32_t lp;        // filter state
+    uint32_t fade, fade_by;   // the decay so far, and by how much each sample (30 bits are 1)
 } voice_t;
 
 static voice_t s_v[VOICES];
@@ -213,6 +214,8 @@ static volatile uint8_t s_q_head, s_q_tail;
 static uint8_t s_queue[16];
 static volatile uint8_t s_volume = 60;
 static volatile uint8_t s_profile;
+static bool s_small;           // a speaker the size of a coin: nothing below its reach
+static float s_hp[4];          // its high-pass filter's state
 static volatile uint16_t s_tone;
 static volatile uint32_t s_haptic_until;   // in rendered samples
 static volatile uint32_t s_haptic_req_ms;
@@ -226,6 +229,10 @@ static void init_tables(void) {
     for (int i = 0; i < 256; i++) s_sine[i] = (int16_t)(32767.0 * sin(i * 6.283185307 / 256.0));
     s_init = true;
 }
+
+// The little speakers sold for the CYDs only rattle on low notes (the start-up jingle opens with a
+// 41 Hz rumble): those are played whole octaves up, and what's still too low is filtered out.
+void vmfd_audio_small_speaker(bool on) { s_small = on; }
 
 void vmfd_audio_set_volume(uint8_t v) { s_volume = v > 100 ? 100 : v; }
 // The theme's pack, unless the app picked one (s_pack >= 0).
@@ -293,6 +300,15 @@ static void start(int snd) {
         voice_t *v = &s_v[best];
         memset(v, 0, sizeof *v);
         v->n = *n;
+        if (s_small && n->wave != W_NOISE) {
+            // (A thump may start in reach and fall out of it.)
+            for (int o = 0; o < 3 && (v->n.f0 < 200 || (n->wave != W_THUMP && v->n.f1 < 200)); o++) {
+                v->n.f0 *= 2;
+                v->n.f1 *= 2;
+            }
+        }
+        v->fade = 1u << 30;
+        v->fade_by = n->decay ? (uint32_t)(exp(-1000.0 / ((double)n->decay * VMFD_AUDIO_RATE)) * 1073741824.0) : 1u << 30;
         v->wait = n->delay_ms * VMFD_AUDIO_RATE / 1000;
         v->len = n->ms * VMFD_AUDIO_RATE / 1000;
         v->lfsr = 0xACE1u + (uint32_t)k * 7919u;
@@ -364,6 +380,18 @@ void vmfd_audio_stream(const uint8_t *ulaw_bytes, size_t n) {
     s_radio_last = s_clock;
 }
 
+// Nothing below 220 Hz: second order, Butterworth, at 16 kHz.
+static int32_t above_220(int32_t mix) {
+    float x = (float)mix;
+    float y = 0.940737f * x - 1.881475f * s_hp[0] + 0.940737f * s_hp[1] + 1.877960f * s_hp[2] - 0.884990f * s_hp[3];
+    if (fabsf(y) < 0.01f) y = 0;
+    s_hp[1] = s_hp[0];
+    s_hp[0] = x;
+    s_hp[3] = s_hp[2];
+    s_hp[2] = y;
+    return (int32_t)y;
+}
+
 void vmfd_audio_render(int16_t *out, int n) {
     if (!s_init) init_tables();
     while (s_q_tail != s_q_head) {
@@ -396,8 +424,8 @@ void vmfd_audio_render(int16_t *out, int n) {
             int32_t env = 1024;
             if (v->pos < att) env = v->pos * 1024 / att;
             if (v->n.decay) {
-                float tau = v->n.decay * (VMFD_AUDIO_RATE / 1000.0f);
-                env = (int32_t)(env * expf(-(float)v->pos / tau));
+                env = env * (int32_t)(v->fade >> 15) >> 15;
+                v->fade = (uint32_t)(((uint64_t)v->fade * v->fade_by) >> 30);   // (an expf for each of 14 notes is a lot for a CYD)
             }
             if (v->len - v->pos < rel) env = env * (v->len - v->pos) / rel;
             int32_t amp = env * v->n.vol / 100;
@@ -409,6 +437,7 @@ void vmfd_audio_render(int16_t *out, int n) {
             mix += ulaw(s_radio[s_radio_r % RADIO_RING]);
             s_radio_r++;
         }
+        if (s_small) mix = above_220(mix);
         mix = mix * vol / 100;
         // Soft limit.
         if (mix > 24000) mix = 24000 + (mix - 24000) / 4;

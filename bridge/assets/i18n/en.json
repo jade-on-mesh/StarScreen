@@ -1193,5 +1193,6 @@
   "gl.have": "You have",
   "gl.plan_all": "Add these places to tonight's plan",
   "rd.wave.rainbow": "Rainbow equaliser: 64 bands, each its own colour",
-  "rd.wave.cover": "Cover equaliser: 64 bands in the colours of the cover"
+  "rd.wave.cover": "Cover equaliser: 64 bands in the colours of the cover",
+  "rd.wave.pastel": "Pastel equaliser: 128 bands, pink to white to blue to violet"
 }

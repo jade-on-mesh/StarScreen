@@ -1705,10 +1705,14 @@ pub mod id {
     pub const GATH_1: u16 = 0x1BC0;
     /// See gath_0
     pub const GATH_2: u16 = 0x1BC1;
-    /// The upper 32 of the 64 bands (styles 3 and 4), as radio_eq
+    /// The upper 32 of the 64 bands (styles 3 and 4), or the second 32 of 128 (style 5), as radio_eq
     pub const RADIO_EQ_HI: u16 = 0x1BC2;
     /// The cover's colours for style 4, "RRGGBB" two to five times, the darkest first
     pub const RADIO_COLORS: u16 = 0x1BC3;
+    /// The third 32 of the 128 bands (style 5)
+    pub const RADIO_EQ_3: u16 = 0x1BC4;
+    /// The last 32 of the 128 bands (style 5)
+    pub const RADIO_EQ_4: u16 = 0x1BC5;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -2564,4 +2568,6 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1BC1, "gath_2", Ty::Str),
     (0x1BC2, "radio_eq_hi", Ty::Str),
     (0x1BC3, "radio_colors", Ty::Str),
+    (0x1BC4, "radio_eq_3", Ty::Str),
+    (0x1BC5, "radio_eq_4", Ty::Str),
 ];

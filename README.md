@@ -106,9 +106,13 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 - **A gathering list.** Put blueprints and Wikelo's trades on it, and the Resources page adds up what they still
   take and sorts it by place: what to mine on Daymar, what to pick on Hurston, what's loot. One touch puts the
   places on tonight's plan, or ask *"what do I still need to gather"*.
-- **Two 64-band equalisers for the radio.** *Rainbow* gives every band its own colour; *Cover* takes its colours
-  from the cover of the song playing, or the station's logo. Tap the waveform on the Radio page to go through the
+- **Three new equalisers for the radio.** *Rainbow* gives every band its own colour; *Cover* takes its colours
+  from the cover of the song playing, or the station's logo; both have 64 bands. *Pastel* has 128, from light
+  pink through white and light blue to pale violet. Tap the waveform on the Radio page to go through the
   styles, or pick one in Options › Radio.
+- **Speakers on the 2.8" and 4.0" CYDs.** The start-up sound only buzzed on the small speakers these boards take:
+  its low notes are out of their reach. Low notes are now played octaves higher there, quiet sounds are cleaner,
+  and the sound no longer waits on the serial port.
 - **Landing at Levski as a passenger.** With *Let The People's Radio know when I land at Levski* on, you can be
   welcomed when someone else flew you in too: it counts from the first thing you buy, or the first ship you call
   up, within half an hour of coming in.

@@ -2969,9 +2969,10 @@ async fn main() -> Result<()> {
         snap.put(fields_gen::id::RADIO_WAVE_STYLE, wire::Value::U8(radio::wave_style()));
         {
             let text = |s: Option<String>| s.filter(|s| !s.is_empty()).map_or(wire::Value::Absent, wire::Value::Str);
-            let (lows, highs) = radio::eq_now().unzip();
-            snap.put(fields_gen::id::RADIO_EQ, text(lows));
-            snap.put(fields_gen::id::RADIO_EQ_HI, text(highs));
+            let mut eq = radio::eq_now().unwrap_or_default().into_iter();
+            for f in [fields_gen::id::RADIO_EQ, fields_gen::id::RADIO_EQ_HI, fields_gen::id::RADIO_EQ_3, fields_gen::id::RADIO_EQ_4] {
+                snap.put(f, text(eq.next()));
+            }
             snap.put(fields_gen::id::RADIO_COLORS, text(radio::cover_colours()));
         }
         match radio::wave_now() {
