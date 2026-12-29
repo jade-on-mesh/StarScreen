@@ -120,6 +120,7 @@ mod holo;
 mod hololines;
 mod objectives;
 mod takeoff;
+mod tower;
 mod gather;
 mod gathering;
 mod manual;
@@ -1063,6 +1064,7 @@ async fn main() -> Result<()> {
     let mut logbook = logbook::Logbook::new(&paths::data_dir());
     let mut objectives = objectives::Tracker::default();
     let mut takeoff = takeoff::Takeoff::new(std::time::Instant::now());
+    let mut tower = tower::Tower::default();
     let mut flightcalc = flightcalc::FlightCalc::new(&paths::data_dir());
     let mut qt_stages = qtstage::Stages::default();
     let mut did = did::Did::default();
@@ -1489,6 +1491,7 @@ async fn main() -> Result<()> {
                         arena::set(a);
                         continue;
                     }
+                    tower.hear(&e);
                     if !is_demo {
                         ledger::hear(&paths::data_dir(), &e, chrono::Utc::now().timestamp_millis());
                         arrivals.hear(&e, &logbook.handle, chrono::Utc::now().timestamp_millis());
@@ -2344,6 +2347,9 @@ async fn main() -> Result<()> {
                         if want.is_some_and(|w| actions::set_to(action, w).is_none() && field != 0 && voice::already(&live, field, w)) {
                             continue;
                         }
+                        if action == tower::HAIL {
+                            tower.ask(now);
+                        }
                         match did.ask(&live, action, want, now) {
                             Some(d) => do_it(d, &act_tx),
                             None => tracing::info!("voice: {phrase}: it's that way already"),
@@ -2449,6 +2455,14 @@ async fn main() -> Result<()> {
                     watches::Fx::StayAliveOff => stay_alive = None,
                     watches::Fx::RecordStart => rec.command(6, 0, 0.0),
                 }
+            }
+        }
+        for d in tower.tick(&live, now) {
+            match d {
+                tower::Do::Press => {
+                    let _ = act_tx.try_send(ActionRequest { panel: "voice".into(), action: tower::HAIL.into(), hold_ms: 0, reply: Box::new(|_| {}) });
+                }
+                tower::Do::Say(line) => *voice::SAY_LATER.lock().expect("say later") = Some(line.to_owned()),
             }
         }
         // A take-off under way: let go as soon as the telemetry falters.

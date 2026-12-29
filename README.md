@@ -93,6 +93,16 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## Coming next (not in a release yet)
+
+- **"Call ATC" keeps calling.** Too far out, the game ignores the call and doesn't say so. StarScreen now sees in
+  the game's log whether traffic control answered, tells you when they didn't, and calls again every few seconds
+  for up to two minutes, until they do.
+- **Fixed: "take off" answered "we're already off the ground"** in a ship that had just been brought up on a pad and
+  not yet moved.
+- **Landing grades count real landings.** Bounces are one landing, graded by the hardest touch, and a bike settling
+  or a ship put on a pad no longer gets a grade.
+
 ## New in 2.0.21
 
 - **Racing standings.** Ask your companion *"what are the racing standings"*, *"who's fastest at Old

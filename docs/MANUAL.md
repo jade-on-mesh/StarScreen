@@ -100,7 +100,7 @@ In a ground vehicle the buttons are **Lights** and **Star map**.
 | Say | What happens |
 |---|---|
 | *show flight* | Opens the page. |
-| *take off* · *lift off* · *launch* | Lifts the ship about 30 meters and raises the gear. |
+| *take off* · *lift off* · *launch* | Lifts the ship about 30 meters and raises the gear. Where there may be hangar doors, the first time asks for clearance: say it again when they're open. |
 | *gear down* · *lower the landing gear* · *drop the gear* | Gear down. |
 | *gear up* · *retract the landing gear* · *stow the gear* | Gear up. |
 | *lower the landing gear below 400 meters* | Waits, and lowers it as you come down through that height. Any height from 10 to 5,000 meters. |

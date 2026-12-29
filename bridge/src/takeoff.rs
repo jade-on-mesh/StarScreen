@@ -84,6 +84,13 @@ fn maybe_hangar(s: &Snapshot) -> bool {
     HANGARS.iter().any(|h| place.contains(h) || body.contains(h))
 }
 
+/// Sitting on something. A ship just brought up on a pad often isn't "landed" to the game until it
+/// has moved (28 December: a Zeus, still, gear down, 1.7 m by the radar).
+fn on_the_ground(s: &Snapshot) -> bool {
+    let near = |i: u16, most: f32| f(s, i).is_some_and(|v| v.abs() < most);
+    b(s, id::LANDED) == Some(true) || (u(s, id::GEAR) == 3 && near(id::RADAR_ALT, 8.0) && near(id::VSI, 0.3) && near(id::SPEED, 0.5))
+}
+
 const ENGINES: &str = "v_power_toggle_thrusters";
 
 /// What lights the engines (only ever pressed with them off): their own switch when the ship is
@@ -110,7 +117,7 @@ impl Takeoff {
         if matches!(self.phase, Phase::Starting | Phase::Climbing) {
             return Vec::new();
         }
-        if b(s, id::LANDED) != Some(true) {
+        if !on_the_ground(s) {
             return vec![Do::Say("We're already off the ground.")];
         }
         let cleared = self.phase == Phase::Cleared && now.duration_since(self.since) < Duration::from_secs(300);
@@ -252,6 +259,44 @@ mod tests {
         assert!(matches!(t.ask(&s, t0)[..], [Do::Press("v_atc_request"), Do::Say(_)]));
         assert!(t.tick(&s, t0 + Duration::from_secs(2), true).is_empty());
         assert_eq!(t.ask(&s, t0 + Duration::from_secs(20)), [Do::Up(true)]);
+    }
+
+    #[test]
+    fn a_ship_the_game_doesnt_call_landed_takes_off() {
+        let t0 = Instant::now();
+        let mut s = ship("Campsite", true);
+        s.put(id::LANDED, Value::Bool(false));
+        for (i, v) in [(id::RADAR_ALT, 1.7), (id::VSI, 0.0), (id::SPEED, 0.0)] {
+            s.put(i, Value::F32(v));
+        }
+        assert_eq!(Takeoff::new(t0).ask(&s, t0), [Do::Up(true)]);
+        // Really flying: high up, moving, or with the gear in.
+        for (i, v) in [(id::RADAR_ALT, Value::F32(40.0)), (id::SPEED, Value::F32(6.0)), (id::GEAR, Value::U8(1))] {
+            let mut s = s.clone();
+            s.put(i, v);
+            assert_eq!(Takeoff::new(t0).ask(&s, t0), [Do::Say("We're already off the ground.")]);
+        }
+    }
+
+    /// What the telemetry said in the flights in $FLIGHTS between $FROM and $TO (UTC, ms).
+    #[test]
+    #[ignore]
+    fn real_takeoffs() {
+        let n = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
+        let Ok(dir) = std::env::var("FLIGHTS") else { return };
+        let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "vmfr")).collect();
+        files.sort();
+        for p in files {
+            let mut last = 0;
+            crate::recorder::each_frame(&p, |s, ms| {
+                if ms < n("FROM") || ms > n("TO") || ms - last < n("STEP") {
+                    return;
+                }
+                last = ms;
+                let v = |i: u16| match s.get(i) { Value::Absent => "-".into(), Value::F32(x) => format!("{x:.1}"), x => format!("{x:?}").chars().filter(|c| c.is_alphanumeric()).collect::<String>().replace("Bool", "").replace("U8", "").replace("I32", "").replace("Str", "") };
+                println!("{:.1} landed {} vsi {} radar {} gear {} plants {} engines {} hit {} crew {} loco {} | {} / {}", (ms - n("FROM")) as f32 / 1000.0, v(id::LANDED), v(id::VSI), v(id::RADAR_ALT), v(id::GEAR), v(id::PWR_PLANTS), v(id::PWR_ENGINES), v(id::HIT_SEQ), v(id::CREW_ROLE), v(id::LOCOMOTION), v(id::LOC_PLACE), v(id::LOC_BODY));
+            });
+        }
     }
 
     /// As on 27 December: powered, engines off, and flight ready did nothing three times.

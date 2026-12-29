@@ -17,6 +17,11 @@ use crate::wire::Value;
 /// Below this the approach is on.
 const APPROACH_M: f32 = 300.0;
 const KEEP: usize = 20;
+/// Off the ground no longer than this and no higher: still the same landing, bouncing.
+const BOUNCE: Duration = Duration::from_secs(6);
+const BOUNCE_M: f32 = 12.0;
+/// Set down with less than this: a bike settling, or a ship the game has just put on a pad.
+const NOT_FALLING: f32 = 0.1;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Landing {
@@ -34,6 +39,9 @@ pub struct Guide {
     /// game reports 0 once landed).
     recent: VecDeque<(Instant, f32, f32)>,
     was_landed: Option<bool>,
+    /// When it left the ground, how high it has been since, and whether it had just touched down.
+    up: Option<(Instant, f32)>,
+    touched: bool,
     gear_down: bool,
     in_approach: bool,
     seq: i32,
@@ -85,13 +93,15 @@ impl Guide {
     pub fn new(data_dir: &Path) -> Guide {
         let file = data_dir.join("landings.json");
         let log: Vec<Landing> = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        Guide { file, recent: VecDeque::new(), was_landed: None, gear_down: false, in_approach: false, seq: 0, last: None, log }
+        Guide { file, recent: VecDeque::new(), was_landed: None, up: None, touched: false, gear_down: false, in_approach: false, seq: 0, last: None, log }
     }
 
     pub fn tick(&mut self, live: &Snapshot, now: Instant) {
         let in_ship = b(live, id::VEH_PRESENT) == Some(true) && matches!(live.get(id::LOCOMOTION), Value::U8(3));
         if !in_ship {
             self.was_landed = None;
+            self.up = None;
+            self.touched = false;
             self.recent.clear();
             self.in_approach = false;
             return;
@@ -108,16 +118,33 @@ impl Guide {
             self.recent.pop_front();
         }
         self.in_approach = landed == Some(false) && alt.is_some_and(|a| a > 0.0 && a < APPROACH_M) && vsi.is_some_and(|v| v < -0.3);
+        match (landed, &mut self.up) {
+            (Some(false), Some((_, top))) => *top = top.max(alt.unwrap_or(0.0)),
+            (Some(false), up) => *up = Some((now, alt.unwrap_or(0.0))),
+            _ => {}
+        }
         if let Some(l) = landed {
             // Touchdown: the fastest it was coming down in its last moments in the air, close to
             // the ground (from the last 1.5 s, below 15 m).
             if self.was_landed == Some(false) && l {
                 let sink = self.recent.iter().filter(|(_, _, a)| *a < 15.0).map(|(_, v, _)| -*v).fold(0.0f32, f32::max);
+                let bounced = self.touched && self.up.is_some_and(|(t, top)| now.duration_since(t) < BOUNCE && top < BOUNCE_M);
                 let (g, note) = grade(sink, self.gear_down);
                 let place = [id::LOC_PLACE, id::LOC_L4, id::LOC_L3, id::LOC_BODY].iter().map(|i| text(live, *i)).find(|s| !s.is_empty()).unwrap_or_default();
                 let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
                 let e = Landing { at, ship: text(live, id::VEH_NAME), place, sink, grade: g.into(), note: note.into() };
-                tracing::info!(grade = g, sink = format!("{sink:.1}"), "landing");
+                self.was_landed = Some(true);
+                self.up = None;
+                // A bounce counts only if it hit harder than the landing it belongs to.
+                if sink < NOT_FALLING || bounced && self.log.first().is_some_and(|l| l.sink >= sink) {
+                    self.recent.clear();
+                    return;
+                }
+                if bounced && !self.log.is_empty() {
+                    self.log.remove(0);
+                }
+                self.touched = true;
+                tracing::info!(grade = g, sink = format!("{sink:.1}"), bounced, "landing");
                 self.seq = self.seq.wrapping_add(1).max(1);
                 self.log.insert(0, e.clone());
                 self.log.truncate(KEEP);
@@ -128,6 +155,9 @@ impl Guide {
                 self.recent.clear();
             }
             self.was_landed = Some(l);
+            if l {
+                self.up = None;
+            }
         }
     }
 
@@ -185,6 +215,35 @@ mod tests {
         assert_eq!(target_sink(5.0), 1.0);
     }
 
+    /// The landings the flights in $FLIGHTS are given, and how long each was in the air before.
+    #[test]
+    #[ignore]
+    fn real_landings() {
+        let Ok(dir) = std::env::var("FLIGHTS") else { return };
+        let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "vmfr")).collect();
+        files.sort();
+        for p in files {
+            let dd = std::env::temp_dir().join(format!("rl{}", std::process::id()));
+            let _ = std::fs::remove_file(dd.join("landings.json"));
+            std::fs::create_dir_all(&dd).unwrap();
+            let (mut g, t0, mut first, mut up, mut top) = (Guide::new(&dd), Instant::now(), 0, 0i64, 0f32);
+            crate::recorder::each_frame(&p, |s, ms| {
+                first = if first == 0 { ms } else { first };
+                let had = g.seq;
+                g.tick(s, t0 + Duration::from_millis((ms - first) as u64));
+                if g.seq != had {
+                    let l = &g.log[0];
+                    println!("{} at {:.1} s: {:.1} {} {} | in the air {:.1} s, up to {top:.0} m | {}", p.file_name().unwrap().to_string_lossy(), (ms - first) as f32 / 1000.0, l.sink, l.grade, l.note, (ms - up) as f32 / 1000.0, l.place);
+                }
+                if b(s, id::LANDED) != Some(false) {
+                    (up, top) = (ms, 0.0);
+                } else {
+                    top = top.max(f(s, id::RADAR_ALT).filter(|a| *a < 1e6).unwrap_or(0.0));
+                }
+            });
+        }
+    }
+
     #[test]
     fn a_landing_is_graded_and_kept() {
         let dd = std::env::temp_dir().join(format!("land{}", std::process::id()));
@@ -203,6 +262,24 @@ mod tests {
         assert!(matches!(out.get(id::APPR_ON), Value::Bool(false)));
         assert!(matches!(out.get(id::LAND_GRADE), Value::Str(s) if s == "B"), "{:?}", out.get(id::LAND_GRADE));
         assert!(matches!(out.get(id::LAND_LAST0), Value::Str(s) if s.starts_with("Pad 04|2.5|B")), "{:?}", out.get(id::LAND_LAST0));
+        // Two bounces are the same landing, graded by the hardest; a bike settling isn't one.
+        let hop = |g: &mut Guide, ms: u64, v: f32| {
+            g.tick(&snap(2.0, v, false, true), t0 + Duration::from_millis(ms));
+            g.tick(&snap(0.5, 0.0, true, true), t0 + Duration::from_millis(ms + 500));
+        };
+        hop(&mut g, 2500, -1.2);
+        assert_eq!((g.log.len(), g.log[0].grade.as_str()), (1, "B"));
+        hop(&mut g, 3500, -4.0);
+        assert_eq!((g.log.len(), g.log[0].grade.as_str()), (1, "C"));
+        g.tick(&snap(9.0, 0.0, false, true), t0 + Duration::from_secs(20));
+        hop(&mut g, 90_000, 0.0);
+        assert_eq!(g.log.len(), 1);
+        // Up again for longer: the next landing.
+        g.tick(&snap(9.0, 1.0, false, true), t0 + Duration::from_secs(100));
+        hop(&mut g, 120_000, -2.0);
+        assert_eq!(g.log.len(), 2);
+        g.log.remove(0);
+        std::fs::write(dd.join("landings.json"), serde_json::to_string(&g.log).unwrap()).unwrap();
         // Kept on disk.
         let again = Guide::new(&dd);
         assert_eq!(again.log.len(), 1);

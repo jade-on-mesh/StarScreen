@@ -68,6 +68,8 @@ pub enum LogEvent {
     InvHere { utc_ms: i64, loc: u64, landing: u64, spawned: bool },
     /// You left a pilot's seat (or lost the ship).
     LeftSeat { utc_ms: i64 },
+    /// Traffic control took your call.
+    TowerAnswered { utc_ms: i64 },
     /// You called a ship up at a terminal.
     ShipCalled { utc_ms: i64 },
     /// You opened a location's inventory: the game's name for it.
@@ -280,6 +282,9 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
     if line.contains("<Vehicle Control Flow>") && line.contains("ClearDriver: Local client") {
         return Some(LogEvent::LeftSeat { utc_ms: utc_ms() });
     }
+    if line.contains("::DoEstablishCommunicationCommon: ") && line.contains("communication partner ATC_") {
+        return Some(LogEvent::TowerAnswered { utc_ms: utc_ms() });
+    }
     if line.contains("<Deliver request sent>") {
         return Some(LogEvent::ShipCalled { utc_ms: utc_ms() });
     }
@@ -475,6 +480,7 @@ pub fn utc_of(e: &LogEvent) -> Option<i64> {
         | LogEvent::QtArrived { utc_ms }
         | LogEvent::LeftSeat { utc_ms }
         | LogEvent::ShipCalled { utc_ms }
+        | LogEvent::TowerAnswered { utc_ms }
         | LogEvent::CourseSet { utc_ms }
         | LogEvent::Crew { utc_ms, .. }
         | LogEvent::MissionComms { utc_ms, .. } => *utc_ms,
