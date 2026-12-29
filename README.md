@@ -93,7 +93,7 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
-## Coming next (not in a release yet)
+## New in 2.0.18
 
 - **Your loadout on the SHIP page.** **Loadout** lists what's fitted, with your own changes, and on top the
   better parts on sale: how much better, the price and where. One tap puts one on your shopping list.
@@ -101,12 +101,12 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
   of each you have. Open one for what it takes and where the rest is; tap a place to set a course.
 - **Wikelo's trades on the RES page**, the same way: what he gives, what he wants, ticked off as the game's
   log shows you storing, buying or carrying it, or by a tap.
+- By voice: "show my loadout", "show crafting", "show Wikelo". (These lists aren't on the 2.8 and 4.0 inch
+  CYDs.)
 - **The People's Radio can say your name on air.** Switch on *Let The People's Radio know when I land at
   Levski* (Options › Radio, off by default), and a host may welcome you when you land there. With it on,
   "play Andromedik for my crew" (or "for Team Exile") tells the station who the song is for. The station gets
   your pilot name and your crew's name, nothing else, and nothing while it's off.
-- By voice: "show my loadout", "show crafting", "show Wikelo". (These lists aren't on the 2.8 and 4.0 inch
-  CYDs.)
 
 ## New in 2.0.17
 
