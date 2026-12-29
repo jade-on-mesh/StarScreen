@@ -143,7 +143,7 @@ impl Stages {
             // hiccup in the readings on a long one isn't the end of it. The end is due once the time
             // left is about what it took to get going.)
             let due = self.up > 0.0 && f64::from(self.eta) <= self.up * 1.3 + 2.0;
-            if t - self.maybe.1 >= if now == CRUISING { 1.5 } else if self.stage == CRUISING && !due { 2.5 } else { 0.3 } {
+            if t - self.maybe.1 >= if now == CRUISING && self.stage != SLOWING { 1.5 } else if (self.stage == CRUISING && !due) || self.stage == SLOWING { 2.5 } else { 0.3 } {
                 if now == CRUISING && self.stage == SPEEDING_UP {
                     self.up = self.maybe.1 - self.began;
                 }
