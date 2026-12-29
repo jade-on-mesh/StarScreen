@@ -105,6 +105,7 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 - **Navigation fits small and tall screens.** Where you are has the full width instead of a sliver, and the list of
   destinations has rows big enough for a finger on every panel: push the kinds (*Near, Mission, Outposts...*)
   sideways, and the list up and down. *Clear*, *Fav*, *Biomes* and *Places* are at the end of the kinds.
+- **CYD speakers play at the right speed.** Every sound and the radio came out 5.5 times too fast and as high.
 - **Models and pictures arrive with less fuss.** A panel now says in its request which ones it's missing. When
   that got lost on a busy cable, StarScreen sent everything again, megabytes of it. The panels with a serial chip
   (the 7" CrowPanel Advance, the CYDs) also read the cable from the processor's other core, away from the screen's work.

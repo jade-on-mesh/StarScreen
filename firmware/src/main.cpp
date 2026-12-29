@@ -119,6 +119,26 @@ extern "C" const char *vmfd_board_aux_pin_name(void) {
 
 static volatile uint32_t s_audio_last_busy;
 
+#ifdef BOARD_AUDIO_DAC
+// The ESP32's own DAC runs from 160 MHz divided by (rate x 32), and the divider holds no more than 255. The
+// synth's 16 kHz would need 312.5: it wraps round to 56.5 and everything plays 5.5 times too fast. So the DAC
+// runs at twice the rate, with a sample worked out between each two.
+#define DAC_RATE (2 * VMFD_AUDIO_RATE)
+static_assert(160000000 / (DAC_RATE * 32) < 255, "the DAC's clock divider would wrap round");
+
+// The DAC takes unsigned samples and only their top 8 bits: what's cut off one is carried into the next, or
+// quiet sounds turn into a buzz.
+static uint16_t dac_sample(int32_t s) {
+    static int32_t carry;
+    int32_t v = s + 32768 + carry, q = (v + 128) & ~255;
+    if (q < 0) q = 0;
+    if (q > 65280) q = 65280;
+    carry = s ? v - q : 0;
+    if (carry > 255 || carry < -255) carry = 0;
+    return (uint16_t)q;
+}
+#endif
+
 static void audio_task(void *arg) {
     (void)arg;
     static int16_t mono[256];
@@ -139,25 +159,27 @@ static void audio_task(void *arg) {
 #endif
             amp_on = want;
         }
-        for (int i = 0; i < 256; i++) {
+        size_t written;
 #ifdef BOARD_AUDIO_DAC
-            // The DAC takes unsigned samples and only their top 8 bits: what's cut off one is
-            // carried into the next, or quiet sounds turn into a buzz.
-            static int32_t carry;
-            int32_t v = (int32_t)mono[i] + 32768 + carry, q = (v + 128) & ~255;
-            if (q < 0) q = 0;
-            if (q > 65280) q = 65280;
-            carry = mono[i] ? v - q : 0;
-            if (carry > 255 || carry < -255) carry = 0;
-            uint16_t u = (uint16_t)q;
+        static int32_t last;
+        for (int half = 0; half < 2; half++) {
+            for (int i = 0; i < 128; i++) {
+                int32_t s = mono[half * 128 + i];
+                uint16_t between = dac_sample((last + s) / 2), u = dac_sample(s);
+                last = s;
+                frames[4 * i] = frames[4 * i + 1] = between;
+                frames[4 * i + 2] = frames[4 * i + 3] = u;
+            }
+            i2s_write(I2S_NUM_0, frames, sizeof frames, &written, portMAX_DELAY);
+        }
 #else
+        for (int i = 0; i < 256; i++) {
             uint16_t u = (uint16_t)mono[i];
-#endif
             frames[2 * i] = u;
             frames[2 * i + 1] = u;
         }
-        size_t written;
         i2s_write(I2S_NUM_0, frames, sizeof frames, &written, portMAX_DELAY);
+#endif
 #else
         vTaskDelay(pdMS_TO_TICKS(16));   // 256 samples at 16 kHz
 #endif
@@ -178,11 +200,16 @@ static void audio_begin(void) {
     cfg.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX);
     cfg.communication_format = I2S_COMM_FORMAT_STAND_I2S;
 #endif
+#ifdef BOARD_AUDIO_DAC
+    cfg.sample_rate = DAC_RATE;
+    cfg.dma_buf_count = 8;
+#else
     cfg.sample_rate = VMFD_AUDIO_RATE;
+    cfg.dma_buf_count = 6;
+#endif
     cfg.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT;
     cfg.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;
     cfg.intr_alloc_flags = 0;
-    cfg.dma_buf_count = 6;
     cfg.dma_buf_len = 256;
     cfg.use_apll = false;
 #ifdef BOARD_AUDIO_DAC
