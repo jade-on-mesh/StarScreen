@@ -218,6 +218,8 @@ int st_gsafe(void);
 // MFD pages (vmfd_ui_pages.c).
 enum { PG_FLT, PG_SHIP, PG_CMBT, PG_SYS, PG_QT, PG_WPN, PG_IFCS, PG_OPS, PG_SELF, PG_NAV, PG_MAP, PG_MSN, PG_RES, PG_TRADE, PG_WING, PG_LOG, PG_PERF, PG_RADIO, PG_COMMS, PG_MINE, PG_SET, PG_LOOT, PG_TIMERS, PG_ALERTS, PG_COUNT };
 extern const char *const PAGE_NAMES[PG_COUNT];
+const char *ui_page_label(int i);  // its name as shown
+void timers_show(bool calendar);   // which of the TIME page's views comes up
 extern const char *const PAGE_TITLES[PG_COUNT];
 void pages_build(int page, lv_obj_t *content, lv_obj_t *rail);
 void pages_update(int page);

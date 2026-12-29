@@ -100,23 +100,62 @@ fn day(y: i32, md: &str) -> Option<DateTime<Utc>> {
     Some(NaiveDate::from_ymd_opt(y, m.parse().ok()?, d.parse().ok()?)?.and_hms_opt(16, 0, 0)?.and_utc())
 }
 
+/// Every time it's held in the years given: as announced, else its usual time.
+fn times(e: &Yearly, years: std::ops::RangeInclusive<i32>) -> Vec<(DateTime<Utc>, DateTime<Utc>, bool)> {
+    let dates = e.announced();
+    let mut all: Vec<_> = dates.iter().map(|(a, b)| (*a, *b, true)).collect();
+    for y in years {
+        let Some(a) = day(y, e.by_year.get(&y.to_string()).unwrap_or(&e.start)) else { continue };
+        // (Announced for that year: its usual time says nothing more.)
+        if dates.iter().any(|(s, _)| (*s - a).num_days().abs() < 90) {
+            continue;
+        }
+        all.push((a, a + Duration::days(e.days.max(1)), false));
+    }
+    all.sort_by_key(|o| o.0);
+    all
+}
+
+/// Days since 1 January 2020, as the panels' calendar counts.
+fn day_no(t: DateTime<Utc>) -> i64 {
+    (t.date_naive() - NaiveDate::from_ymd_opt(2020, 1, 1).expect("date")).num_days()
+}
+
+/// The panels' calendar: today, and each event with its times within about a year either way.
+fn calendar(f: &File, now: DateTime<Utc>) -> Vec<(u16, Value)> {
+    let mut v = vec![(id::CAL_TODAY, Value::I32(day_no(now) as i32))];
+    let str = |s: &str| if s.is_empty() { Value::Absent } else { Value::Str(crate::wire::truncate_utf8(s, 63).to_owned()) };
+    for i in 0..12u16 {
+        let e = f.events.get(usize::from(i));
+        let line = e.map(|e| {
+            let mut s = format!("{}|", crate::wire::truncate_utf8(&e.name, 34));
+            let near = times(e, now.year() - 2..=now.year() + 2).into_iter().map(|(a, b, sure)| {
+                // Its usual time runs `days` days; announced, to the day it ends.
+                let n = if sure { day_no(b) - day_no(a) + 1 } else { e.days.max(1) };
+                (day_no(a), n.clamp(1, 99), sure)
+            });
+            for (a, n, sure) in near.filter(|(a, n, _)| (a - day_no(now)).abs() < 400 || (a + n - day_no(now)).abs() < 400).take(4) {
+                s.push_str(&format!("{a:04}{n:02}{}", u8::from(sure)));
+            }
+            s
+        });
+        v.push((id::CAL_EV_0 + i, str(&line.unwrap_or_default())));
+        // What it's about, over two fields, cut between words.
+        let about = e.map_or("", |e| e.about.as_str());
+        let cut = if about.len() <= 63 { about.len() } else { crate::wire::truncate_utf8(about, 63).rfind(' ').map_or(63, |n| n + 1) };
+        v.push((id::CAL_ABOUT_0 + i * 2, str(&about[..cut])));
+        v.push((id::CAL_ABOUT_0 + i * 2 + 1, str(&about[cut..])));
+    }
+    v
+}
+
 /// Each event's next time (or the one that's on), the soonest first.
 fn coming(f: &File, now: DateTime<Utc>) -> Vec<On> {
     let mut v: Vec<On> = Vec::new();
     for e in &f.events {
         let on = |a: DateTime<Utc>, b: DateTime<Utc>, sure| On { key: e.key.clone(), name: e.name.clone(), about: e.about.clone(), from: a.timestamp_millis(), to: b.timestamp_millis(), sure };
-        let dates = e.announced();
-        let mut all: Vec<On> = dates.iter().map(|(a, b)| on(*a, *b, true)).collect();
-        for y in now.year() - 1..=now.year() + 1 {
-            let Some(a) = day(y, e.by_year.get(&y.to_string()).unwrap_or(&e.start)) else { continue };
-            // (Announced for that year: its usual time says nothing more.)
-            if dates.iter().any(|(s, _)| (*s - a).num_days().abs() < 90) {
-                continue;
-            }
-            all.push(on(a, a + Duration::days(e.days.max(1)), false));
-        }
+        let mut all: Vec<On> = times(e, now.year() - 1..=now.year() + 1).into_iter().map(|(a, b, sure)| on(a, b, sure)).collect();
         all.retain(|o| o.to > now.timestamp_millis());
-        all.sort_by_key(|o| o.from);
         // One that's on by its usual time only isn't known to be on.
         all.retain(|o| o.sure || o.from > now.timestamp_millis());
         v.extend(all.into_iter().take(2));
@@ -150,19 +189,23 @@ fn until(ms: i64, sure: bool) -> String {
 }
 
 pub fn publish(snap: &mut Snapshot) {
-    static OUT: Mutex<Option<(std::time::Instant, Value, Value)>> = Mutex::new(None);
+    type Out = (std::time::Instant, Value, Value, Vec<(u16, Value)>);
+    static OUT: Mutex<Option<Out>> = Mutex::new(None);
     let mut g = OUT.lock().expect("events out");
     if g.as_ref().is_none_or(|o| o.0.elapsed().as_secs() >= 60) {
         let now = Utc::now();
-        let v = file(|f| coming(f, now));
+        let (v, cal) = file(|f| (coming(f, now), calendar(f, now)));
         let t = now.timestamp_millis();
         let row = |o: Option<&On>, to: bool| o.map_or(Value::Absent, |o| {
             let at = if to { o.to } else { o.from };
             Value::Str(crate::wire::truncate_utf8(&format!("{}|{}|{}|{}", o.name, until(at - t, o.sure), local(at).format("%-d %b"), u8::from(o.sure)), 63).to_owned())
         });
-        *g = Some((std::time::Instant::now(), row(v.iter().find(|o| o.from <= t), true), row(v.iter().find(|o| o.from > t), false)));
+        *g = Some((std::time::Instant::now(), row(v.iter().find(|o| o.from <= t), true), row(v.iter().find(|o| o.from > t), false), cal));
     }
-    if let Some((_, a, b)) = g.as_ref() {
+    if let Some((_, a, b, cal)) = g.as_ref() {
+        for (f, v) in cal {
+            snap.put(*f, v.clone());
+        }
         snap.put(id::EVENT_NOW, a.clone());
         snap.put(id::EVENT_NEXT, b.clone());
     }
@@ -241,6 +284,28 @@ mod tests {
         let v = coming(&f, at("2027-05-20T12:00:00Z"));
         assert_eq!((v[0].name.as_str(), v[0].sure), ("Alien Week", false));
         assert!(said(&f, Ask::What, at("2027-05-20T12:00:00Z")).starts_with("Nothing's on that I know of."));
+    }
+
+    #[test]
+    fn the_panels_calendar() {
+        let f = read(BUILT_IN).expect("data/events.json");
+        assert!(f.events.len() <= 12);
+        for now in ["2026-12-29T05:00:00Z", "2027-07-01T00:00:00Z"] {
+            let v = calendar(&f, now.parse().unwrap());
+            let get = |id: u16| v.iter().find(|x| x.0 == id).map(|x| x.1.clone());
+            for (i, e) in f.events.iter().enumerate() {
+                let Some(Value::Str(s)) = get(id::CAL_EV_0 + i as u16) else { panic!() };
+                let (name, t) = s.split_once('|').unwrap();
+                assert!(name == e.name && t.len() % 7 == 0 && t.len() >= 14 && s.len() <= 63, "{s}");
+                let part = |k| match get(id::CAL_ABOUT_0 + i as u16 * 2 + k) { Some(Value::Str(s)) => s, _ => String::new() };
+                assert_eq!(part(0) + &part(1), e.about);
+            }
+        }
+        let v = calendar(&f, "2026-12-29T05:00:00Z".parse().unwrap());
+        assert_eq!(v[0].1, Value::I32(2554));
+        // Luminalia, 10 December to 11 January, announced; Red Festival 6 to 19 February, usual.
+        let has = |n: &str, t: &str| v.iter().any(|x| matches!(&x.1, Value::Str(s) if s.starts_with(n) && s.split_once('|').unwrap().1.as_bytes().chunks(7).any(|c| c == t.as_bytes())));
+        assert!(has("Luminalia", "2535331") && has("Red Festival", "2593140"));
     }
 
     #[test]

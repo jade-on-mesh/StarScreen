@@ -829,7 +829,7 @@
   "rp.line_start": "по началу",
   "rp.line_end": "по концу",
   "tm.title": "Таймеры",
-  "tm.note_html": "Они отсчитывают время на странице <b>TIMERS</b> панелей, а по окончании появляется карточка и звучит голос. Голосом (по-английски): <i>\"set a timer for ten minutes for the refinery\"</i>, <i>\"how long is left on the timer\"</i>, <i>\"cancel the timer\"</i>.",
+  "tm.note_html": "Они отсчитывают время на странице <b>TIME</b> панелей, а по окончании появляется карточка и звучит голос. Голосом (по-английски): <i>\"set a timer for ten minutes for the refinery\"</i>, <i>\"how long is left on the timer\"</i>, <i>\"cancel the timer\"</i>.",
   "tm.name_ph": "Для чего",
   "tm.minutes": "Минуты",
   "tm.start": "Запустить",

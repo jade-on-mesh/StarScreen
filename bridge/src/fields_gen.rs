@@ -1579,6 +1579,80 @@ pub mod id {
     pub const EVENT_NOW: u16 = 0x1B81;
     /// The next one: "name|in how long|its first day|1 announced, 0 its usual time"
     pub const EVENT_NEXT: u16 = 0x1B82;
+    /// Today's date by Standard Earth Time, days since 1 January 2020 (the 'verse's year is 930 on)
+    pub const CAL_TODAY: u16 = 0x1B83;
+    /// One of the 'verse's events: "name|", then for each time it's held near now 7 digits: 4 its first day (as cal_today), 2 how many days, 1 whether that's announced (1) or its usual time (0)
+    pub const CAL_EV_0: u16 = 0x1B84;
+    /// See cal_ev_0
+    pub const CAL_EV_1: u16 = 0x1B85;
+    /// See cal_ev_0
+    pub const CAL_EV_2: u16 = 0x1B86;
+    /// See cal_ev_0
+    pub const CAL_EV_3: u16 = 0x1B87;
+    /// See cal_ev_0
+    pub const CAL_EV_4: u16 = 0x1B88;
+    /// See cal_ev_0
+    pub const CAL_EV_5: u16 = 0x1B89;
+    /// See cal_ev_0
+    pub const CAL_EV_6: u16 = 0x1B8A;
+    /// See cal_ev_0
+    pub const CAL_EV_7: u16 = 0x1B8B;
+    /// See cal_ev_0
+    pub const CAL_EV_8: u16 = 0x1B8C;
+    /// See cal_ev_0
+    pub const CAL_EV_9: u16 = 0x1B8D;
+    /// See cal_ev_0
+    pub const CAL_EV_10: u16 = 0x1B8E;
+    /// See cal_ev_0
+    pub const CAL_EV_11: u16 = 0x1B8F;
+    /// What event 0 is about (cal_about_0 and 1 joined; 2 and 3 for event 1, and so on)
+    pub const CAL_ABOUT_0: u16 = 0x1B90;
+    /// See cal_about_0
+    pub const CAL_ABOUT_1: u16 = 0x1B91;
+    /// See cal_about_0
+    pub const CAL_ABOUT_2: u16 = 0x1B92;
+    /// See cal_about_0
+    pub const CAL_ABOUT_3: u16 = 0x1B93;
+    /// See cal_about_0
+    pub const CAL_ABOUT_4: u16 = 0x1B94;
+    /// See cal_about_0
+    pub const CAL_ABOUT_5: u16 = 0x1B95;
+    /// See cal_about_0
+    pub const CAL_ABOUT_6: u16 = 0x1B96;
+    /// See cal_about_0
+    pub const CAL_ABOUT_7: u16 = 0x1B97;
+    /// See cal_about_0
+    pub const CAL_ABOUT_8: u16 = 0x1B98;
+    /// See cal_about_0
+    pub const CAL_ABOUT_9: u16 = 0x1B99;
+    /// See cal_about_0
+    pub const CAL_ABOUT_10: u16 = 0x1B9A;
+    /// See cal_about_0
+    pub const CAL_ABOUT_11: u16 = 0x1B9B;
+    /// See cal_about_0
+    pub const CAL_ABOUT_12: u16 = 0x1B9C;
+    /// See cal_about_0
+    pub const CAL_ABOUT_13: u16 = 0x1B9D;
+    /// See cal_about_0
+    pub const CAL_ABOUT_14: u16 = 0x1B9E;
+    /// See cal_about_0
+    pub const CAL_ABOUT_15: u16 = 0x1B9F;
+    /// See cal_about_0
+    pub const CAL_ABOUT_16: u16 = 0x1BA0;
+    /// See cal_about_0
+    pub const CAL_ABOUT_17: u16 = 0x1BA1;
+    /// See cal_about_0
+    pub const CAL_ABOUT_18: u16 = 0x1BA2;
+    /// See cal_about_0
+    pub const CAL_ABOUT_19: u16 = 0x1BA3;
+    /// See cal_about_0
+    pub const CAL_ABOUT_20: u16 = 0x1BA4;
+    /// See cal_about_0
+    pub const CAL_ABOUT_21: u16 = 0x1BA5;
+    /// See cal_about_0
+    pub const CAL_ABOUT_22: u16 = 0x1BA6;
+    /// See cal_about_0
+    pub const CAL_ABOUT_23: u16 = 0x1BA7;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -2369,4 +2443,41 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1B80, "portrait_rev", Ty::I32),
     (0x1B81, "event_now", Ty::Str),
     (0x1B82, "event_next", Ty::Str),
+    (0x1B83, "cal_today", Ty::I32),
+    (0x1B84, "cal_ev_0", Ty::Str),
+    (0x1B85, "cal_ev_1", Ty::Str),
+    (0x1B86, "cal_ev_2", Ty::Str),
+    (0x1B87, "cal_ev_3", Ty::Str),
+    (0x1B88, "cal_ev_4", Ty::Str),
+    (0x1B89, "cal_ev_5", Ty::Str),
+    (0x1B8A, "cal_ev_6", Ty::Str),
+    (0x1B8B, "cal_ev_7", Ty::Str),
+    (0x1B8C, "cal_ev_8", Ty::Str),
+    (0x1B8D, "cal_ev_9", Ty::Str),
+    (0x1B8E, "cal_ev_10", Ty::Str),
+    (0x1B8F, "cal_ev_11", Ty::Str),
+    (0x1B90, "cal_about_0", Ty::Str),
+    (0x1B91, "cal_about_1", Ty::Str),
+    (0x1B92, "cal_about_2", Ty::Str),
+    (0x1B93, "cal_about_3", Ty::Str),
+    (0x1B94, "cal_about_4", Ty::Str),
+    (0x1B95, "cal_about_5", Ty::Str),
+    (0x1B96, "cal_about_6", Ty::Str),
+    (0x1B97, "cal_about_7", Ty::Str),
+    (0x1B98, "cal_about_8", Ty::Str),
+    (0x1B99, "cal_about_9", Ty::Str),
+    (0x1B9A, "cal_about_10", Ty::Str),
+    (0x1B9B, "cal_about_11", Ty::Str),
+    (0x1B9C, "cal_about_12", Ty::Str),
+    (0x1B9D, "cal_about_13", Ty::Str),
+    (0x1B9E, "cal_about_14", Ty::Str),
+    (0x1B9F, "cal_about_15", Ty::Str),
+    (0x1BA0, "cal_about_16", Ty::Str),
+    (0x1BA1, "cal_about_17", Ty::Str),
+    (0x1BA2, "cal_about_18", Ty::Str),
+    (0x1BA3, "cal_about_19", Ty::Str),
+    (0x1BA4, "cal_about_20", Ty::Str),
+    (0x1BA5, "cal_about_21", Ty::Str),
+    (0x1BA6, "cal_about_22", Ty::Str),
+    (0x1BA7, "cal_about_23", Ty::Str),
 ];

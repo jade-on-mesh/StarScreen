@@ -3123,7 +3123,7 @@ async fn main() -> Result<()> {
         // Timers: counted for the panels; one that runs out shows as a card and is said.
         for r in timers::tick(&data_dir, &mut snap) {
             tracing::info!("timer: {} ({})", r.title, r.sub);
-            itemfinder::show_card(r.title, r.sub, Vec::new(), "Timers".into());
+            itemfinder::show_card(r.title, r.sub, Vec::new(), "Time".into());
             match (&companion, &mut voice) {
                 (Some(c), _) => {
                     let _ = c.tx.send(companion::Req::Say(r.say));

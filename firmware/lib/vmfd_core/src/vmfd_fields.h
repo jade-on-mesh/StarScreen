@@ -793,6 +793,43 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_PORTRAIT_REV           0x1B80  /* i32: Your portrait's pictures (picture kind 16): changes with a new build */
 #define VF_EVENT_NOW              0x1B81  /* str: The festival or show that's on: "name|how long still|its last day|1 when that's announced" */
 #define VF_EVENT_NEXT             0x1B82  /* str: The next one: "name|in how long|its first day|1 announced, 0 its usual time" */
+#define VF_CAL_TODAY              0x1B83  /* i32: Today's date by Standard Earth Time, days since 1 January 2020 (the 'verse's year is 930 on) */
+#define VF_CAL_EV_0               0x1B84  /* str: One of the 'verse's events: "name|", then for each time it's held near now 7 digits: 4 its first day (as cal_today), 2 how many days, 1 whether that's announced (1) or its usual time (0) */
+#define VF_CAL_EV_1               0x1B85  /* str: See cal_ev_0 */
+#define VF_CAL_EV_2               0x1B86  /* str: See cal_ev_0 */
+#define VF_CAL_EV_3               0x1B87  /* str: See cal_ev_0 */
+#define VF_CAL_EV_4               0x1B88  /* str: See cal_ev_0 */
+#define VF_CAL_EV_5               0x1B89  /* str: See cal_ev_0 */
+#define VF_CAL_EV_6               0x1B8A  /* str: See cal_ev_0 */
+#define VF_CAL_EV_7               0x1B8B  /* str: See cal_ev_0 */
+#define VF_CAL_EV_8               0x1B8C  /* str: See cal_ev_0 */
+#define VF_CAL_EV_9               0x1B8D  /* str: See cal_ev_0 */
+#define VF_CAL_EV_10              0x1B8E  /* str: See cal_ev_0 */
+#define VF_CAL_EV_11              0x1B8F  /* str: See cal_ev_0 */
+#define VF_CAL_ABOUT_0            0x1B90  /* str: What event 0 is about (cal_about_0 and 1 joined; 2 and 3 for event 1, and so on) */
+#define VF_CAL_ABOUT_1            0x1B91  /* str: See cal_about_0 */
+#define VF_CAL_ABOUT_2            0x1B92  /* str: See cal_about_0 */
+#define VF_CAL_ABOUT_3            0x1B93  /* str: See cal_about_0 */
+#define VF_CAL_ABOUT_4            0x1B94  /* str: See cal_about_0 */
+#define VF_CAL_ABOUT_5            0x1B95  /* str: See cal_about_0 */
+#define VF_CAL_ABOUT_6            0x1B96  /* str: See cal_about_0 */
+#define VF_CAL_ABOUT_7            0x1B97  /* str: See cal_about_0 */
+#define VF_CAL_ABOUT_8            0x1B98  /* str: See cal_about_0 */
+#define VF_CAL_ABOUT_9            0x1B99  /* str: See cal_about_0 */
+#define VF_CAL_ABOUT_10           0x1B9A  /* str: See cal_about_0 */
+#define VF_CAL_ABOUT_11           0x1B9B  /* str: See cal_about_0 */
+#define VF_CAL_ABOUT_12           0x1B9C  /* str: See cal_about_0 */
+#define VF_CAL_ABOUT_13           0x1B9D  /* str: See cal_about_0 */
+#define VF_CAL_ABOUT_14           0x1B9E  /* str: See cal_about_0 */
+#define VF_CAL_ABOUT_15           0x1B9F  /* str: See cal_about_0 */
+#define VF_CAL_ABOUT_16           0x1BA0  /* str: See cal_about_0 */
+#define VF_CAL_ABOUT_17           0x1BA1  /* str: See cal_about_0 */
+#define VF_CAL_ABOUT_18           0x1BA2  /* str: See cal_about_0 */
+#define VF_CAL_ABOUT_19           0x1BA3  /* str: See cal_about_0 */
+#define VF_CAL_ABOUT_20           0x1BA4  /* str: See cal_about_0 */
+#define VF_CAL_ABOUT_21           0x1BA5  /* str: See cal_about_0 */
+#define VF_CAL_ABOUT_22           0x1BA6  /* str: See cal_about_0 */
+#define VF_CAL_ABOUT_23           0x1BA7  /* str: See cal_about_0 */
 
-#define VMFD_FIELD_COUNT 787
+#define VMFD_FIELD_COUNT 824
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

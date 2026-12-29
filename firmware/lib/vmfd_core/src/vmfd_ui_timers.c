@@ -1,6 +1,7 @@
-// TIMERS: everything you're waiting on in one list, soonest first (the contract's clock, refinery
+// TIME: everything you're waiting on in one list, soonest first (the contract's clock, refinery
 // orders, your own timers), and the Executive Hangar: its five lights, when it opens or closes, and
 // its next openings. All from fields, so the small panels have it too.
+// Its second view is a calendar of the 'verse's year with its festivals and shows.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -172,8 +173,350 @@ static void hangar_build(lv_obj_t *p) {
     lv_obj_set_size(s_set, LV_PCT(90), g_compact ? 28 : 38);
 }
 
+// ---- The calendar ---------------------------------------------------------------------------------
+
+// A month of the 'verse's year (930 on from ours), with its festivals and shows as bars: solid when
+// their dates are announced, dashed at their usual time. The days are Standard Earth Time's.
+
+#define CAL_EV 12
+#define CAL_ROWS 3
+#define CAL_REACH 12     // months either way: as far as the bridge's list goes
+typedef struct { int ev, from, to; bool sure; } held_t;
+
+static bool s_cal;       // the calendar is up, not the timers
+static int s_month;      // months from this one
+static lv_obj_t *s_grid, *s_mon, *s_prev, *s_nextm, *s_evl, *s_evnone;
+static struct { lv_obj_t *box, *name, *about, *when, *how; } E[CAL_ROWS];
+static uint32_t s_cal_sum;
+static int s_mon_w;      // room for the month's name
+static int s_open;       // the event whose lines are open (0: none), when there's more than one
+
+void timers_show(bool calendar) {
+    s_cal = calendar;
+    s_month = 0;
+}
+
+static const char *const MONTHS[12] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
+
+// Days since 1 January 2020 <-> a date (Howard Hinnant's algorithms).
+#define DAY0 18262
+static int day_of(int y, int m, int d) {
+    y -= m <= 2;
+    int era = y / 400, yoe = y - era * 400, doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    return era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468 - DAY0;
+}
+static void date_of(int n, int *y, int *m, int *d) {
+    int z = n + DAY0 + 719468, era = z / 146097, doe = z - era * 146097;
+    int yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365, doy = doe - (365 * yoe + yoe / 4 - yoe / 100), mp = (5 * doy + 2) / 153;
+    *d = doy - (153 * mp + 2) / 5 + 1;
+    *m = mp < 10 ? mp + 3 : mp - 9;
+    *y = yoe + era * 400 + (*m <= 2);
+}
+// The month shown: its year and month, first day and last.
+static bool cal_month(int *y, int *m, int *first, int *last) {
+    int32_t today;
+    if (!vmfd_get_i(VF_CAL_TODAY, &today)) return false;
+    int d;
+    date_of(today, y, m, &d);
+    int k = *y * 12 + *m - 1 + s_month;
+    *y = k / 12;
+    *m = k % 12 + 1;
+    *first = day_of(*y, *m, 1);
+    *last = day_of(*y + *m / 12, *m % 12 + 1, 1) - 1;
+    return true;
+}
+static int digits(const char *s, int n) {
+    int v = 0;
+    while (n--) v = v * 10 + (*s++ - '0');
+    return v;
+}
+static int by_start(const void *a, const void *b) {
+    const held_t *x = a, *y = b;
+    return x->from != y->from ? (x->from < y->from ? -1 : 1) : x->ev - y->ev;
+}
+// What's held between two days, the first to start first.
+static int held(int first, int last, held_t *h, int most) {
+    int n = 0;
+    for (int i = 0; i < CAL_EV; i++) {
+        const char *s = vmfd_get_s((uint16_t)(VF_CAL_EV_0 + i)), *t = s ? strchr(s, '|') : NULL;
+        if (!t) continue;
+        for (t++; strlen(t) >= 7 && n < most; t += 7) {
+            int a = digits(t, 4), b = a + digits(t + 4, 2) - 1;
+            if (a > last || b < first) continue;
+            h[n++] = (held_t){i, a, b, t[6] == '1'};
+        }
+    }
+    qsort(h, (size_t)n, sizeof *h, by_start);
+    return n;
+}
+// (Each its own colour, the same every month. Read on dark and on light, with black on them.)
+static uint32_t ev_color(int ev) {
+    static const uint32_t C8[] = {0xE0605A, 0xC98AD0, 0x5FBF77, 0x5FA8E8, 0x45B8B0, 0xD9A23C, 0xF08A4B, 0xE0605A, 0xC98AD0, 0x5FA8E8, 0xE8B93A, 0x5FBF77};
+    return C8[ev % 12];
+}
+
+static void put(lv_layer_t *l, int x1, int y1, int x2, int y2, uint32_t col, int radius, lv_opa_t opa) {
+    if (x2 < x1 || y2 < y1) return;
+    lv_draw_rect_dsc_t r;
+    lv_draw_rect_dsc_init(&r);
+    r.bg_color = C(col);
+    r.bg_opa = opa;
+    r.radius = radius;
+    lv_area_t a = {x1, y1, x2, y2};
+    lv_draw_rect(l, &r, &a);
+}
+static void write_at(lv_layer_t *l, int x1, int y1, int x2, const char *t, uint32_t col, const lv_font_t *f, lv_text_align_t al, lv_opa_t opa) {
+    lv_draw_label_dsc_t d;
+    lv_draw_label_dsc_init(&d);
+    d.color = C(col);
+    d.opa = opa;
+    d.font = f;
+    d.align = al;
+    d.text = t;
+    d.text_local = 1;
+    lv_area_t a = {x1, y1, x2, y1 + lv_font_get_line_height(f) - 1};
+    lv_draw_label(l, &d, &a);
+}
+
+static void grid_cb(lv_event_t *e) {
+    int y, m, first, last;
+    if (!cal_month(&y, &m, &first, &last)) return;
+    lv_layer_t *l = lv_event_get_layer(e);
+    lv_area_t o;
+    lv_obj_get_coords(lv_event_get_target(e), &o);
+    static const char *const D3[7] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}, *const D1[7] = {"S", "M", "T", "W", "T", "F", "S"};
+    int w = lv_area_get_width(&o), h = lv_area_get_height(&o), hh = lv_font_get_line_height(F.small) + 2, nh = lv_font_get_line_height(F.small);
+    lv_point_t two;
+    lv_text_get_size(&two, "30", F.small, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    bool tight = w / 7 < two.x + 2;                // no room for every number: the Sundays' and today's
+    int start = first - (first + 3) % 7;            // the Sunday on or before (1 January 2020 was a Wednesday)
+    int weeks = (last - start) / 7 + 1, ch = (h - hh) / weeks, today = vmfd_i(VF_CAL_TODAY, -1), gap = g_compact ? 1 : 2;
+    if (ch < 6) return;
+    #define CX(i) (o.x1 + (i) * w / 7)
+    for (int i = 0; i < 7; i++) write_at(l, CX(i), o.y1, CX(i + 1) - 1, ui_up(w / 7 >= 34 ? D3[i] : D1[i]), T->text, F.small, LV_TEXT_ALIGN_CENTER, LV_OPA_COVER);
+    held_t H[8];
+    int n = held(first, last, H, 8);
+    // Which line of a day's cell each goes on, so two at once don't cover each other.
+    int line[8], lines = 0;
+    for (int i = 0; i < n; i++) {
+        line[i] = 0;
+        for (int k = 0; k < i; k++) if (H[k].to >= H[i].from && line[k] == line[i]) { line[i]++; k = -1; }
+        if (line[i] >= lines) lines = line[i] + 1;
+    }
+    int room = ch - gap - nh - 1, bh = lines ? (room - lines + 1) / lines : 0, most = nh - 1;
+    if (bh > most) bh = most;
+    if (bh < 2) bh = 2;
+    if (lines > 1 && bh > 8) bh = 8;
+    for (int k = 0; k < weeks; k++) {
+        int y1 = o.y1 + hh + k * ch, y2 = y1 + ch - 1 - gap;
+        for (int i = 0; i < 7; i++) {
+            int day = start + k * 7 + i, x1 = CX(i) + gap / 2, x2 = CX(i + 1) - 1 - gap, yy, mm, dd;
+            bool in = day >= first && day <= last, now = in && day == today;
+            put(l, x1, y1, x2, y2, now ? T->accent : T->panel2, T->radius > 5 ? 5 : T->radius, in ? LV_OPA_COVER : LV_OPA_40);
+            date_of(day, &yy, &mm, &dd);
+            char t[4];
+            snprintf(t, sizeof t, "%d", dd);
+            if (in && (!tight || i == 0 || now)) write_at(l, tight ? x1 : x1 + (g_compact ? 2 : 5), y1, x2, t, now ? T->on_accent : T->text, F.small, LV_TEXT_ALIGN_LEFT, LV_OPA_COVER);
+        }
+        for (int i = 0; i < n; i++) {
+            int a = H[i].from < first ? first : H[i].from, b = H[i].to > last ? last : H[i].to, wk = start + k * 7;
+            bool begins = a >= wk;
+            if (a > wk + 6 || b < wk) continue;
+            if (a < wk) a = wk;
+            if (b > wk + 6) b = wk + 6;
+            int x1 = CX(a - wk) + gap / 2 + 1, x2 = CX(b - wk + 1) - 2 - gap, yb = y2 - 1 - line[i] * (bh + 1), yt = yb - bh + 1;
+            uint32_t c = ev_color(H[i].ev);
+            if (H[i].sure) put(l, x1, yt, x2, yb, c, bh / 2, LV_OPA_COVER);
+            else {
+                // Its usual time: dashes, thinner.
+                int th = bh > 4 ? 4 : bh, step = g_compact ? 7 : 10;
+                for (int x = x1; x <= x2; x += step) put(l, x, yb - th + 1, x + step - 4 > x2 ? x2 : x + step - 4, yb, c, 0, LV_OPA_COVER);
+            }
+            if (H[i].sure && begins && bh >= nh - 1 && !g_compact) {
+                const char *s = vmfd_get_s((uint16_t)(VF_CAL_EV_0 + H[i].ev)), *z = s ? strchr(s, '|') : NULL;
+                char t[40];
+                snprintf(t, sizeof t, "%.*s", z ? (int)(z - s) : 0, s ? s : "");
+                lv_point_t sz;
+                lv_text_get_size(&sz, ui_up(t), F.small, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+                if (sz.x + 12 <= x2 - x1) write_at(l, x1 + 7, yt + (bh - nh) / 2, x2, ui_up(t), 0x000000, F.small, LV_TEXT_ALIGN_LEFT, LV_OPA_COVER);
+            }
+        }
+    }
+    #undef CX
+}
+
+static void cal_update(void);
+static void month_cb(lv_event_t *e) {
+    int by = (int)(intptr_t)lv_event_get_user_data(e), to = by ? s_month + by : 0;
+    if (to < -CAL_REACH || to > CAL_REACH) return;
+    s_open = 0;
+    s_month = to;
+    s_cal_sum = 0;
+    cal_update();
+}
+static void ev_cb(lv_event_t *e) {
+    int i = (int)(intptr_t)lv_event_get_user_data(e) + 1;
+    s_open = s_open == i ? 0 : i;
+    s_cal_sum = 0;
+    cal_update();
+}
+static void view_cb(lv_event_t *e) {
+    bool to = (intptr_t)lv_event_get_user_data(e) != 0;
+    if (to == s_cal) return;
+    timers_show(to);
+    ui_rebuild_soon();
+}
+
+static void cal_build(lv_obj_t *content) {
+    s_cal_sum = 0;
+    s_open = 0;
+    lv_obj_t *p = ui_panel(content, NULL), *po = lv_obj_get_parent(p);
+    lv_obj_set_size(po, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_flex_flow(p, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(p, g_compact ? 2 : 6, 0);
+    lv_obj_update_layout(content);
+    int pw = lv_obj_get_content_width(p), ph = lv_obj_get_content_height(p);
+    lv_obj_t *r = ui_row(p, 4);
+    lv_obj_set_width(r, LV_PCT(100));
+    lv_obj_set_flex_align(r, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    int bw = g_compact ? 30 : 56, bh = g_compact ? 24 : 38;
+    s_prev = ui_nav_btn(r, LV_SYMBOL_LEFT, month_cb, (void *)(intptr_t)-1, false);
+    lv_obj_set_size(s_prev, bw, bh);
+    lv_obj_set_ext_click_area(s_prev, g_compact ? 8 : 4);
+    s_mon_w = pw - 2 * bw - 12;
+    // The largest that takes the longest month.
+    const lv_font_t *fs[3] = {F.big, F.value, F.body}, *mf = F.small;
+    for (int i = g_compact ? 1 : 0; i < 3; i++) {
+        lv_point_t z;
+        lv_text_get_size(&z, ui_up("September 2958"), fs[i], 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        if (z.x <= s_mon_w) { mf = fs[i]; break; }
+    }
+    s_mon = ui_label(r, mf, T->accent, "");
+    s_nextm = ui_nav_btn(r, LV_SYMBOL_RIGHT, month_cb, (void *)(intptr_t)1, false);
+    lv_obj_set_size(s_nextm, bw, bh);
+    lv_obj_set_ext_click_area(s_nextm, g_compact ? 8 : 4);
+    s_grid = ui_box(p);
+    lv_obj_set_width(s_grid, LV_PCT(100));
+    // Six rows with room for a bar under each number; where that leaves too little for the list, the
+    // page scrolls instead.
+    int need = lv_font_get_line_height(F.small) + 2 + 6 * (lv_font_get_line_height(F.small) + (g_compact ? 8 : 12));
+    bool scrolls = ph - bh - need < ph / 5;
+    if (scrolls) {
+        lv_obj_set_height(s_grid, need);
+        ui_scrolls(p);
+        lv_obj_set_scroll_dir(p, LV_DIR_VER);
+    } else lv_obj_set_flex_grow(s_grid, 1);
+    lv_obj_add_event_cb(s_grid, grid_cb, LV_EVENT_DRAW_MAIN, NULL);
+    s_evl = ui_box(p);
+    lv_obj_set_size(s_evl, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(s_evl, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(s_evl, g_compact ? 2 : 5, 0);
+    if (!scrolls) {
+        lv_obj_set_style_max_height(s_evl, ph * 36 / 100, 0);
+        ui_scrolls(s_evl);
+        lv_obj_set_scroll_dir(s_evl, LV_DIR_VER);
+    }
+    for (int i = 0; i < CAL_ROWS; i++) {
+        lv_obj_t *b = ui_row(s_evl, g_compact ? 4 : 8);
+        lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(b, ev_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        lv_obj_set_style_border_side(b, LV_BORDER_SIDE_LEFT, 0);
+        lv_obj_set_style_border_width(b, g_compact ? 4 : 6, 0);
+        lv_obj_set_width(b, LV_PCT(100));
+        lv_obj_set_style_bg_color(b, C(T->panel2), 0);
+        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+        lv_obj_set_style_pad_hor(b, g_compact ? 4 : 8, 0);
+        lv_obj_set_style_pad_ver(b, g_compact ? 1 : 4, 0);
+        lv_obj_set_flex_align(b, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        E[i].box = b;
+        lv_obj_t *c = ui_col(b, 0);
+        lv_obj_set_flex_grow(c, 1);
+        lv_obj_set_width(c, 1);
+        E[i].name = ui_label(c, F.body, T->text, "");
+        lv_obj_set_width(E[i].name, LV_PCT(100));
+        lv_label_set_long_mode(E[i].name, LV_LABEL_LONG_DOT);
+        lv_obj_set_height(E[i].name, lv_font_get_line_height(F.body));
+        // (On a narrow screen the dates go under the name.)
+        lv_obj_t *d = c;
+        if (pw >= 300) {
+            d = ui_col(b, 0);
+            lv_obj_set_width(d, LV_SIZE_CONTENT);
+            lv_obj_set_flex_align(d, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+        }
+        E[i].when = ui_label(d, F.small, T->text, "");
+        E[i].how = ui_label(d, F.small, T->text, "");
+        E[i].about = ui_label(c, F.small, T->text, "");
+        lv_label_set_long_mode(E[i].about, LV_LABEL_LONG_WRAP);
+        lv_obj_set_width(E[i].about, LV_PCT(100));
+        lv_obj_add_flag(b, LV_OBJ_FLAG_HIDDEN);
+    }
+    s_evnone = ui_label(s_evl, F.small, T->text, "");
+}
+
+static void cal_update(void) {
+    if (!s_grid || !lv_obj_is_valid(s_grid)) return;
+    int y = 0, m = 1, first = 0, last = 0, today = vmfd_i(VF_CAL_TODAY, 0);
+    bool ok = cal_month(&y, &m, &first, &last);
+    held_t H[8];
+    int n = ok ? held(first, last, H, 8) : 0;
+    // Drawn again only when there's something new to draw.
+    uint32_t sum = 2166136261u;
+    #define MIX(v) (sum = (sum ^ (uint32_t)(v)) * 16777619u)
+    MIX(ok); MIX(first); MIX(today); MIX(n);
+    for (int i = 0; i < n; i++) { MIX(H[i].ev); MIX(H[i].from); MIX(H[i].to); MIX(H[i].sure); }
+    #undef MIX
+    if (sum == s_cal_sum) return;
+    s_cal_sum = sum;
+    char b[200];
+    if (ok) snprintf(b, sizeof b, "%s %d", MONTHS[m - 1], y + 930);
+    else snprintf(b, sizeof b, "Calendar");
+    lv_point_t z;
+    lv_text_get_size(&z, ui_up(b), lv_obj_get_style_text_font(s_mon, 0), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    if (ok && z.x > s_mon_w) snprintf(b, sizeof b, "%.3s %d", MONTHS[m - 1], y + 930);
+    ui_set_text(s_mon, ui_up(b));
+    if (s_month <= -CAL_REACH) lv_obj_add_state(s_prev, LV_STATE_DISABLED); else lv_obj_remove_state(s_prev, LV_STATE_DISABLED);
+    if (s_month >= CAL_REACH) lv_obj_add_state(s_nextm, LV_STATE_DISABLED); else lv_obj_remove_state(s_nextm, LV_STATE_DISABLED);
+    for (int i = 0; i < CAL_ROWS; i++) {
+        if (i >= n) { lv_obj_add_flag(E[i].box, LV_OBJ_FLAG_HIDDEN); continue; }
+        lv_obj_remove_flag(E[i].box, LV_OBJ_FLAG_HIDDEN);
+        const char *s = vmfd_get_s((uint16_t)(VF_CAL_EV_0 + H[i].ev)), *z = s ? strchr(s, '|') : NULL;
+        snprintf(b, sizeof b, "%.*s", z ? (int)(z - s) : 0, s ? s : "");
+        ui_set_text(E[i].name, b);
+        lv_obj_set_style_border_color(E[i].box, C(ev_color(H[i].ev)), 0);
+        int y1, m1, d1, y2, m2, d2;
+        date_of(H[i].from, &y1, &m1, &d1);
+        date_of(H[i].to, &y2, &m2, &d2);
+        snprintf(b, sizeof b, "%d %.3s to %d %.3s", d1, MONTHS[m1 - 1], d2, MONTHS[m2 - 1]);
+        ui_set_text(E[i].when, b);
+        int left = H[i].to - today, in = H[i].from - today;
+        if (left < 0) snprintf(b, sizeof b, H[i].sure ? "Over" : "Usual dates");
+        else if (!H[i].sure) snprintf(b, sizeof b, "Usual dates");
+        else if (in > 0) snprintf(b, sizeof b, in == 1 ? "Starts tomorrow" : "In %d days", in);
+        else if (left == 0) snprintf(b, sizeof b, "Last day");
+        else snprintf(b, sizeof b, left == 1 ? "Ends tomorrow" : "Ends in %d days", left);
+        ui_set_text(E[i].how, b);
+        const char *a0 = vmfd_get_s((uint16_t)(VF_CAL_ABOUT_0 + H[i].ev * 2)), *a1 = vmfd_get_s((uint16_t)(VF_CAL_ABOUT_0 + H[i].ev * 2 + 1));
+        snprintf(b, sizeof b, "%s%s", a0 ? a0 : "", a1 ? a1 : "");
+        ui_set_text(E[i].about, b);
+        // (One alone says what it's about; of several, the one you touch.)
+        if (*b && (n == 1 || s_open == i + 1)) lv_obj_remove_flag(E[i].about, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(E[i].about, LV_OBJ_FLAG_HIDDEN);
+    }
+    ui_set_text(s_evnone, ok ? "Nothing on this month." : "Waiting for StarScreen on your PC.");
+    if (n) lv_obj_add_flag(s_evnone, LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(s_evnone, LV_OBJ_FLAG_HIDDEN);
+    if (!s_open) lv_obj_scroll_to_y(s_evl, 0, LV_ANIM_OFF);
+    lv_obj_invalidate(s_grid);
+}
+
 void timers_build(lv_obj_t *content, lv_obj_t *rail) {
     s_content = content;
+    s_grid = NULL;
+    ui_nav_btn(rail, "Waiting on", view_cb, (void *)0, !s_cal);
+    ui_nav_btn(rail, "Calendar", view_cb, (void *)1, s_cal);
+    if (s_cal) {
+        ui_nav_btn(rail, "Today", month_cb, (void *)0, false);
+        cal_build(content);
+        return;
+    }
     s_end = 0;
     lv_obj_update_layout(content);
     int cw = lv_obj_get_content_width(content);
@@ -256,7 +599,8 @@ static void shown(lv_obj_t *o, bool on) {
 }
 
 void timers_update(void) {
-    if (!s_content || !lv_obj_is_valid(s_list)) return;
+    if (s_cal) { cal_update(); return; }
+    if (!s_content || !s_list || !lv_obj_is_valid(s_list)) return;
     wait_t w[ROWS + 1];
     int n = gather(w);
     char b[128];

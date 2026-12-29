@@ -17,7 +17,9 @@ const char *const PAGE_NAMES[PG_COUNT] = {"FLT", "SHIP", "CMBT", "SYS", "QT", "W
                                           "MSN", "RES", "TRADE", "WING", "LOG", "PERF", "RADIO", "COMMS", "CUSTOM", "SET", "LOOT", "TIMERS", "ALERTS"};
 const char *const PAGE_TITLES[PG_COUNT] = {"Flight", "Self status", "Combat", "Power management", "Quantum", "Weapon config",
                                            "Configuration", "Operator mode", "Vitals", "Navigation", "Star map", "Mission",
-                                           "Resources", "Trade", "Wing", "Flight recorder", "Diagnostics", "Radio", "Comms", "Custom page", "Settings", "Loot", "Timers", "Alerts"};
+                                           "Resources", "Trade", "Wing", "Flight recorder", "Diagnostics", "Radio", "Comms", "Custom page", "Settings", "Loot", "Time", "Alerts"};
+// What a page is called on screen. (To the bridge TIME is still TIMERS: older ones know it so.)
+const char *ui_page_label(int i) { return i == PG_TIMERS ? "TIME" : PAGE_NAMES[i]; }
 
 // Widget handles for the page on screen. Reset on every build.
 static struct {

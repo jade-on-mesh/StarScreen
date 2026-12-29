@@ -3,6 +3,7 @@ const PICTURES: &[(&str, &[u8])] = &[
     ("alerts.webp", include_bytes!("../../../docs/manual/alerts.webp")),
     ("around.webp", include_bytes!("../../../docs/manual/around.webp")),
     ("buttons.webp", include_bytes!("../../../docs/manual/buttons.webp")),
+    ("calendar.webp", include_bytes!("../../../docs/manual/calendar.webp")),
     ("combat.webp", include_bytes!("../../../docs/manual/combat.webp")),
     ("comms.webp", include_bytes!("../../../docs/manual/comms.webp")),
     ("config.webp", include_bytes!("../../../docs/manual/config.webp")),

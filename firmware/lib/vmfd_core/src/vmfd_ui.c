@@ -4424,7 +4424,7 @@ static lv_obj_t *trip_rail_block(lv_obj_t *parent, int i, bool selected, int h) 
     if (m) lv_obj_set_style_pad_left(b, g_compact ? 4 : 6, 0);
     else lv_obj_set_style_pad_right(b, g_compact ? 4 : 6, 0);
     lv_obj_set_style_pad_bottom(b, 1, 0);
-    lv_obj_t *l = ui_label(b, F.label, 0x000000, ui_up(PAGE_NAMES[i]));
+    lv_obj_t *l = ui_label(b, F.label, 0x000000, ui_up(ui_page_label(i)));
     lv_obj_align(l, m ? LV_ALIGN_BOTTOM_LEFT : LV_ALIGN_BOTTOM_RIGHT, 0, 0);
     if (!g_compact && h >= 30) {  // on a small screen the code would run into the name
         char code[12];
@@ -4502,7 +4502,7 @@ static void build_rail(void) {
             if (i == s_page) sel = b;
             continue;
         }
-        lv_obj_t *b = ui_nav_btn(s_rail, PAGE_NAMES[i], nav_cb, (void *)(intptr_t)i, i == s_page);
+        lv_obj_t *b = ui_nav_btn(s_rail, ui_page_label(i), nav_cb, (void *)(intptr_t)i, i == s_page);
         if (h < (g_compact ? 30 : 40)) lv_obj_set_height(b, h);
         if (i == s_page) sel = b;
     }
@@ -4597,7 +4597,7 @@ static void build_page(void) {
     }
     if (trip_centred()) trip_band_after_page();
     else if (g_h < 400) squeeze_col(s_actions);  // a page's buttons beside it, on short screens
-    ui_set_text(s_top_page, ui_up(PAGE_NAMES[s_page]));
+    ui_set_text(s_top_page, ui_up(ui_page_label(s_page)));
     if (s_trip_title) trip_fit_title(ui_up(ui_page_title(s_page)));
     if (T->chrome == VT_CHROME_ORIGIN || T->chrome == VT_CHROME_STD) origin_after_page();
     // More buttons in the row under the page than it has room for: each gives a little, down to a
@@ -7865,6 +7865,14 @@ void vmfd_ui_show_page(int page) {
 int ui_current_page(void) { return s_page; }
 
 void vmfd_ui_on_page(const char *name) {
+    // The calendar is a view of the TIME page.
+    bool cal = !strcmp(name, "CALENDAR");
+    if (cal || !strcmp(name, "TIMERS")) {
+        timers_show(cal);
+        if (s_page != PG_TIMERS || !s_content) vmfd_ui_show_page(PG_TIMERS);
+        else { ui_rebuild_soon(); vmfd_send_page_shown(PAGE_NAMES[PG_TIMERS]); }
+        return;
+    }
 #ifndef VMFD_LV_BUILTIN_MEM
     // The location maps are a view of the star map's page ("show the location map").
     if (!strcmp(name, "PLAN")) {

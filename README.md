@@ -93,8 +93,12 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
-## Coming next (not in a release yet)
+## New in 2.0.20
 
+- **A calendar of the 'verse.** The TIMERS page is now called **TIME** and has a second view: the month and year
+  as they count it there, with the festivals and shows marked across their days. Arrows go back and forth, up to
+  a year either way. Solid bars are announced dates, dashed ones the usual time of year. Say *"show the
+  calendar"*.
 - **Your companion can call out a quantum jump**: spooling, calibrating, ready, speeding up, cruising, slowing
   down. Switch it on under Options › Voice and companion (*Calls out quantum travel*, off by default). Jumps
   under 25 seconds are left alone.
@@ -727,7 +731,7 @@ Every button and what to say: [the manual](docs/MANUAL.md).
 | WING | Your Starglance wing (ship, place, hull and shield bars, status, warning lights), or who is online through the relay, with pings | |
 | LOG | Flight recorder: every flight recorded; play one back on the panels with pause, seek (drag the bar) and marks for quantum jumps, combat, landings and deaths; and its debrief | Play, pause, live, record |
 | LOOT | What you've looted, what can turn up where you are, what's on you and where you've left your things | |
-| TIMERS | What you're waiting on, soonest first (contract, refinery, timers), and the Executive Hangar's lights, countdown and next openings | New timer, set the hangar by its lights |
+| TIME | What you're waiting on, soonest first (contract, refinery, timers), the Executive Hangar's lights, countdown and next openings, and a calendar of the 'verse's year with its events | New timer, set the hangar by its lights, back and forth through the months |
 | ALERTS | What needs your attention, worst first, with what to do about it; what has passed and when | Turn shields on, set a course to fuel or a med bay, quiet for 5 minutes, read aloud |
 | PERF | FPS, frame/GPU/thread times, VRAM, ping, loss, server FPS, shard | |
 | SET | Theme picker, on-foot and unknown-ship theme, night auto, follow the situation, screen effects, brightness, volume, what the spare pin drives, updates (check, update bridge, update this panel; on Android, update app) | |
@@ -738,7 +742,7 @@ CMBT in combat (for 20 s after the last hit, missile or major shield warning); O
 mining, salvage or scanning seat; FLT and NAV flying.
 
 **On foot** (out of a vehicle, walking or on EVA) the panels switch to the on-foot theme and only
-offer the pages that make sense there: VIT, MSN, RES, TRADE, MAP, NAV, LOOT, TIMERS, ALERTS, WING, PERF and SET. Flight,
+offer the pages that make sense there: VIT, MSN, RES, TRADE, MAP, NAV, LOOT, TIME, ALERTS, WING, PERF and SET. Flight,
 quantum, ship systems, weapons and the other ship pages come back when you sit in a ship.
 
 The star map is a chart, not a radar: the game sends where you are as names (system, planet,

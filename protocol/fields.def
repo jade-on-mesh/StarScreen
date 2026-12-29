@@ -857,3 +857,40 @@
 0x1B80  portrait_rev         i32     Your portrait's pictures (picture kind 16): changes with a new build
 0x1B81  event_now            str     The festival or show that's on: "name|how long still|its last day|1 when that's announced"
 0x1B82  event_next           str     The next one: "name|in how long|its first day|1 announced, 0 its usual time"
+0x1B83  cal_today            i32     Today's date by Standard Earth Time, days since 1 January 2020 (the 'verse's year is 930 on)
+0x1B84  cal_ev_0             str     One of the 'verse's events: "name|", then for each time it's held near now 7 digits: 4 its first day (as cal_today), 2 how many days, 1 whether that's announced (1) or its usual time (0)
+0x1B85  cal_ev_1             str     See cal_ev_0
+0x1B86  cal_ev_2             str     See cal_ev_0
+0x1B87  cal_ev_3             str     See cal_ev_0
+0x1B88  cal_ev_4             str     See cal_ev_0
+0x1B89  cal_ev_5             str     See cal_ev_0
+0x1B8A  cal_ev_6             str     See cal_ev_0
+0x1B8B  cal_ev_7             str     See cal_ev_0
+0x1B8C  cal_ev_8             str     See cal_ev_0
+0x1B8D  cal_ev_9             str     See cal_ev_0
+0x1B8E  cal_ev_10            str     See cal_ev_0
+0x1B8F  cal_ev_11            str     See cal_ev_0
+0x1B90  cal_about_0          str     What event 0 is about (cal_about_0 and 1 joined; 2 and 3 for event 1, and so on)
+0x1B91  cal_about_1          str     See cal_about_0
+0x1B92  cal_about_2          str     See cal_about_0
+0x1B93  cal_about_3          str     See cal_about_0
+0x1B94  cal_about_4          str     See cal_about_0
+0x1B95  cal_about_5          str     See cal_about_0
+0x1B96  cal_about_6          str     See cal_about_0
+0x1B97  cal_about_7          str     See cal_about_0
+0x1B98  cal_about_8          str     See cal_about_0
+0x1B99  cal_about_9          str     See cal_about_0
+0x1B9A  cal_about_10         str     See cal_about_0
+0x1B9B  cal_about_11         str     See cal_about_0
+0x1B9C  cal_about_12         str     See cal_about_0
+0x1B9D  cal_about_13         str     See cal_about_0
+0x1B9E  cal_about_14         str     See cal_about_0
+0x1B9F  cal_about_15         str     See cal_about_0
+0x1BA0  cal_about_16         str     See cal_about_0
+0x1BA1  cal_about_17         str     See cal_about_0
+0x1BA2  cal_about_18         str     See cal_about_0
+0x1BA3  cal_about_19         str     See cal_about_0
+0x1BA4  cal_about_20         str     See cal_about_0
+0x1BA5  cal_about_21         str     See cal_about_0
+0x1BA6  cal_about_22         str     See cal_about_0
+0x1BA7  cal_about_23         str     See cal_about_0

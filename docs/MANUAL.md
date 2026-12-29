@@ -574,23 +574,35 @@ What needs you, worst first, with a button that does something about it.
 
 To have Alerts take over a panel by itself when something's wrong, turn it on in **Options › Panels**.
 
-## Timers and events
+## Time: timers and the calendar
 
-![The Timers page](manual/timers.webp)
+![The Time page](manual/timers.webp)
 
-Everything you're waiting on, soonest first: your contract, your refinery orders, your own timers. The right side is the Executive Hangar. Under the list is the next event in the 'verse.
+The TIME page has two views. **Waiting on** has everything you're waiting for, soonest first: your contract, your refinery orders, your own timers. The right side is the Executive Hangar. Under the list is the next event in the 'verse.
 
 | Touch | What happens |
 |---|---|
+| **Waiting on**, **Calendar** | One view or the other. |
 | **New timer** | Pick from 5 minutes to 2 hours. |
 | **A timer, twice** | Ends it. |
 | **Set by the lights** | You're standing at the hangar: tell it what the lights do and it knows the rest. |
 
 ![Setting a new timer](manual/newtimer.webp)
 
+![The calendar](manual/calendar.webp)
+
+**Calendar** is the 'verse's own: the month and year as they count it there, by Standard Earth Time, with the festivals and shows marked across their days. A solid bar means RSI has announced the dates. A dashed one is the usual time of year.
+
+| Touch | What happens |
+|---|---|
+| **The arrows** | A month back or on, up to a year either way. |
+| **Today** | Back to this month. |
+| **An event under the month** | What it's about. |
+
 | Say | What happens |
 |---|---|
 | *show timers* | Opens the page. |
+| *show the calendar* | Opens the page on the calendar. |
 | *set a timer for ten minutes* | Any length works. |
 | *how long is left on the timer* | Time left. |
 | *cancel the timer* · *cancel all timers* | Ends them. |
