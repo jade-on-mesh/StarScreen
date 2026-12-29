@@ -35,6 +35,9 @@ pub struct Entry {
     pub what: String,
     #[serde(default)]
     pub place: String,
+    /// The shop, as the game's log names it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub shop: String,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -72,6 +75,8 @@ struct Change {
 struct State {
     dir: PathBuf,
     channel: String,
+    /// Which shop each thing was last bought at.
+    shops: BTreeMap<String, String>,
     books: BTreeMap<String, Book>,
     /// The balance was seen since StarScreen started.
     seen: bool,
@@ -152,6 +157,11 @@ pub fn hear(dir: &Path, e: &LogEvent, now_ms: i64) {
                     let i = s.asked.iter().position(|b| b.0 == *shop);
                     i.and_then(|i| s.asked.remove(i)).filter(|_| *ok).and_then(|(_, item, price, q)| {
                         let what = crate::gamedata::current().and_then(|g| g.item_name(&item).map(str::to_owned)).unwrap_or_else(|| crate::logbook::tidy_item(&item));
+                        let label = if q > 1 { format!("{q} {what}") } else { what.clone() };
+                        if s.shops.len() > 200 {
+                            s.shops.clear();
+                        }
+                        s.shops.insert(label, shop.clone());
                         r("shop", if q > 1 { format!("{q} {what}") } else { what }, Some(-(price.round() as i64)), false).map(|x| Reason { each: (q > 1).then(|| -((price * f64::from(q)).round() as i64)), ..x })
                     })
                 }
@@ -199,7 +209,7 @@ impl State {
         while b.entries.iter().rev().take(20).any(|e| e.ms == ms) {
             ms += 1;
         }
-        b.entries.push(Entry { ms, amount: c.amount, balance: c.balance, kind: kind.into(), what, place: c.place });
+        b.entries.push(Entry { ms, amount: c.amount, balance: c.balance, shop: if kind == "shop" { self.shops.get(&what).cloned().unwrap_or_default() } else { String::new() }, kind: kind.into(), what, place: c.place });
         b.entries.sort_by_key(|e| e.ms);
         if b.entries.len() > KEEP {
             let n = b.entries.len() - KEEP;
@@ -318,6 +328,51 @@ pub fn label(dir: &Path, ms: i64, kind: &str, what: &str) -> bool {
         e.what = what.chars().filter(|c| !c.is_control()).take(80).collect::<String>().trim().to_owned();
         s.dirty = true;
         true
+    })
+}
+
+/// The last time you bought something.
+pub struct Bought {
+    pub name: String,
+    each: i64,
+    place: String,
+    shop: String,
+}
+
+impl Bought {
+    /// "at Cubby Blast in Area18 for 5,888 aUEC each"
+    pub fn said(&self) -> String {
+        let at = shop_said(&self.shop);
+        let at = if at.is_empty() { String::new() } else { format!("at {at} ") };
+        let place = if self.place.is_empty() { String::new() } else { format!("in {} ", self.place) };
+        format!("{at}{place}for {} aUEC", crate::logbook::group(self.each))
+    }
+    /// Whether the listings already have that place.
+    pub fn listed(&self, shops: &[crate::itemfinder::Shop]) -> bool {
+        let flat = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+        self.place.is_empty() || shops.iter().any(|s| flat(&s.place).contains(&flat(&self.place)))
+    }
+}
+
+/// The shop's name from the log's ("SCShop_Entity_CubbyBlast_Area18"), for those it's plain in.
+fn shop_said(s: &str) -> &'static str {
+    [
+        ("CubbyBlast", "Cubby Blast"), ("ConscientiousObjects", "Conscientious Objects"), ("Centermass", "Centermass"), ("KelTo", "Kel-To"), ("AstroArmada", "Astro Armada"), ("LiveFire", "Live Fire Weapons"), ("Skutters", "Skutters"),
+        ("GarrityDefense", "Garrity Defense"), ("OmegaPro", "Omega Pro"), ("DumpersDepot", "Dumper's Depot"), ("Tammany", "Tammany and Sons"), ("Casaba", "Casaba Outlet"), ("NyxNax", "Nyx Nax"),
+    ]
+    .iter()
+    .find(|(k, _)| s.contains(k))
+    .map_or("", |(_, n)| n)
+}
+
+pub fn bought(dir: &Path, is_it: impl Fn(&str) -> bool) -> Option<Bought> {
+    let (e, _, _) = entries(dir);
+    e.iter().rev().filter(|e| e.kind == "shop" && e.amount < 0 && !e.what.contains(", ")).find_map(|e| {
+        let (n, name) = match e.what.split_once(' ') {
+            Some((n, rest)) if n.parse::<i64>().is_ok_and(|n| (2..1000).contains(&n)) => (n.parse().unwrap_or(1), rest),
+            _ => (1, e.what.as_str()),
+        };
+        is_it(name).then(|| Bought { name: name.to_owned(), each: -e.amount / n, place: e.place.clone(), shop: e.shop.clone() })
     })
 }
 
@@ -594,6 +649,17 @@ mod tests {
         assert!(!label(&d, first, "nonsense", ""));
         assert_eq!(got(&d)[4], e(-1000, "refinery", "Quantainium"));
         assert!(csv(&d).lines().count() == 7);
+        // Where something was bought, from the shop's name in the log.
+        let buy = LogEvent::ShopBuy { utc_ms: 0, shop: "SCShop_Entity_CubbyBlast_Area18".into(), item: "test_railgun_mag".into(), price: 123_648.0, quantity: 21 };
+        hear(&d, &buy, t + 200_000);
+        hear(&d, &LogEvent::ShopResult { utc_ms: 0, shop: "SCShop_Entity_CubbyBlast_Area18".into(), ok: true, kind: "Buying".into() }, t + 200_500);
+        s.put(id::UEC, Value::I64(153_000 - 123_648));
+        s.put(id::LOC_PLACE, Value::Str("Area18".into()));
+        tick(&d, &s, t + 201_000);
+        tick(&d, &s, t + 215_000);
+        let b = bought(&d, |n| n.to_lowercase().contains("railgun")).expect("bought");
+        assert_eq!(b.said(), "at Cubby Blast in Area18 for 5,888 aUEC");
+        assert!(bought(&d, |n| n.contains("Gladius")).is_none());
         let _ = std::fs::remove_dir_all(&d);
     }
 

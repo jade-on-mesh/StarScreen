@@ -99,6 +99,9 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
   readable on small panels.
 - **Fixed: text cut off on the RADIO page.** A long title pushed the station's name off the top and the next
   show off the bottom. Long titles now shrink to fit.
+- **Fixed: "Where can I buy rail gun ammunition?"** The shops call it a magazine, a battery or a rocket, so your
+  companion found nothing. Ammunition now works for every gun, by any of its names. If the shop listings
+  don't have something you've bought before, she tells you where you bought it.
 
 ## New in 2.0.18
 

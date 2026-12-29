@@ -958,6 +958,8 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, back: Duration,
             return cached(cfg, data_dir, line, stop).map(|_| None);
         }
     }
+    // "Which gun is it for?": your next words are the gun, and its ammunition is looked up.
+    let text = crate::itemfinder::gun_answer(&text).map_or(text, |w| format!("where can I buy {w}"));
     // "What's your crew called?": your next words are its name, kept in the radio's settings.
     let waiting = CREW_ASKED.lock().expect("crew").take();
     if let Some(song) = waiting {

@@ -536,7 +536,7 @@ The Loot page lists what you've looted, what can turn up where you are, what you
 | *where did I leave my Arclight* | The last place it was seen. |
 | *what loot is here* | What can turn up where you are. |
 | *where can I loot an FS-9* · *where does the Arrowhead drop* | Which kinds of place have it, and the nearest. |
-| *where can I buy an Arclight pistol* · *who sells the Pembroke helmet* | Shops and prices. |
+| *where can I buy an Arclight pistol* · *who sells the Pembroke helmet* · *where can I buy railgun ammo* | Shops and prices. |
 
 ## Alerts
 

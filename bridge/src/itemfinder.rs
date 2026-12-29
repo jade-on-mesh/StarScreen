@@ -76,19 +76,101 @@ fn words(s: &str) -> Vec<String> {
 
 const FILLER: &[&str] = &["a", "an", "the", "some", "any", "of", "for", "me", "i", "we", "can", "could", "where", "buy", "get", "find", "sold", "is", "are", "do", "does", "to", "purchase", "pick", "up", "one"];
 
+/// "Ammunition", however it's said. The shops call it a magazine, a battery or a rocket.
+const AMMO: &str = "ammo";
+const AMMO_WORDS: &[&str] = &["ammo", "ammos", "ammunition", "ammunitions", "munitions", "rounds", "bullets", "bullet", "shells", "mag", "mags", "clip", "clips"];
+
+fn is_ammo(name: &[String]) -> bool {
+    let has = |w: &str| name.iter().any(|x| x == w);
+    has("magazine") || has("battery") || has("ammo") || (has("rocket") && !has("launcher"))
+}
+
+/// What's asked for, in the words the shops use: "rail gun ammunition" is a railgun's magazine.
+fn asked_words(names: &[Vec<String>], what: &str) -> Vec<String> {
+    let mut t = format!(" {} ", words(what).join(" "));
+    for (a, b) in [(" sub machine gun ", " smg "), (" submachine gun ", " smg "), (" light machine gun ", " lmg "), (" heavy machine gun ", " hmg ")] {
+        t = t.replace(a, b);
+    }
+    let said: Vec<String> = t.split_whitespace().filter(|w| !FILLER.contains(w)).map(|w| if AMMO_WORDS.contains(&w) { AMMO.to_owned() } else { w.to_owned() }).collect();
+    let mut q: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < said.len() {
+        // Two words that are one in a name ("rail gun", "P4 AR"), unless a name has them apart.
+        if let Some(b) = said.get(i + 1) {
+            let one = format!("{}{b}", said[i]);
+            if names.iter().any(|n| n.iter().any(|x| x.replace('-', "") == one)) && !names.iter().any(|n| n.windows(2).any(|p| p[0] == said[i] && p[1] == *b)) {
+                q.push(one);
+                i += 2;
+                continue;
+            }
+        }
+        if !q.contains(&said[i]) {
+            q.push(said[i].clone());
+        }
+        i += 1;
+    }
+    q
+}
+
+/// When she asked which gun, so your next words can be the answer.
+static ASKED_GUN: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+
+/// "The BR-2", after "Which gun is it for?": what to look up. Anything longer is something else.
+pub fn gun_answer(text: &str) -> Option<String> {
+    let asked = ASKED_GUN.lock().expect("gun").take()?;
+    let w = words(text);
+    let no = w.first().is_some_and(|x| matches!(x.as_str(), "no" | "none" | "never" | "nevermind" | "cancel" | "forget" | "nothing" | "thanks" | "stop"));
+    if asked.elapsed() > Duration::from_secs(45) || w.is_empty() || w.len() > 6 || no || text.trim_end().ends_with('?') {
+        return None;
+    }
+    let gun: Vec<String> = w.into_iter().filter(|x| !matches!(x.as_str(), "it" | "its" | "it-s" | "s" | "is" | "my" | "for" | "the")).collect();
+    let items = INDEX.lock().expect("items").clone();
+    let what = format!("{} ammo", gun.join(" "));
+    (!gun.is_empty() && find(&items, &what).is_some()).then_some(what)
+}
+
+/// The guns an ammunition question could mean, when it names a kind ("shotgun shells") or none.
+pub fn which_gun(items: &[Entry], what: &str) -> Option<String> {
+    let names: Vec<Vec<String>> = items.iter().map(|e| words(&e.name)).collect();
+    let q = asked_words(&names, what);
+    if !q.iter().any(|w| w == AMMO) {
+        return None;
+    }
+    if q.len() == 1 {
+        return Some("Which gun is it for?".into());
+    }
+    let all: Vec<&str> = items
+        .iter()
+        .zip(&names)
+        .filter(|(e, n)| e.sold == 1 && is_ammo(n) && q.iter().all(|w| w == AMMO || n.iter().any(|x| x == w || Some(x.as_str()) == w.strip_suffix('s'))))
+        .map(|(e, _)| e.name.as_str())
+        .collect();
+    if all.len() < 2 {
+        return None;
+    }
+    // "BR-2 Shotgun Magazine (12 cap)": the gun is what comes before its kind.
+    let guns: Vec<String> = all.iter().map(|n| n.split_whitespace().take_while(|w| !q.contains(&w.to_lowercase()) && !matches!(w.to_lowercase().as_str(), "magazine" | "battery")).collect::<Vec<_>>().join(" ")).filter(|g| !g.is_empty()).collect();
+    let (last, first) = guns.split_last()?;
+    if first.is_empty() {
+        return None;
+    }
+    Some(if guns.len() > 6 { format!("There are {} of those. Which gun is it for?", guns.len()) } else { format!("Which gun is it for: the {} or the {last}?", first.join(", the ")) })
+}
+
 /// The item a question is about: the most of its name's words said, sold items first.
 pub fn find<'a>(items: &'a [Entry], what: &str) -> Option<&'a Entry> {
-    let q: Vec<String> = words(what).into_iter().filter(|w| !FILLER.contains(&w.as_str())).collect();
+    let names: Vec<Vec<String>> = items.iter().map(|e| words(&e.name)).collect();
+    let q = asked_words(&names, what);
     if q.is_empty() {
         return None;
     }
+    let ammo = q.iter().any(|w| w == AMMO);
     // "multitool" finds "Multi-Tool": hyphens don't count when comparing.
     let flat = |w: &str| w.replace('-', "");
     let toys = ["bobblehead", "plushie", "poster", "model", "figurine", "replica"];
     let want_toy = q.iter().any(|w| toys.contains(&w.as_str()));
     // Rare words say more than common ones ("ORC-mkX" over "armor").
-    let names: Vec<Vec<String>> = items.iter().map(|e| words(&e.name)).collect();
-    let matches = |n: &[String], w: &str| n.iter().any(|x| x == w || flat(x) == flat(w) || (w.len() > 3 && flat(x).starts_with(&flat(w))));
+    let matches = |n: &[String], w: &str| if w == AMMO { is_ammo(n) } else { n.iter().any(|x| x == w || flat(x) == flat(w) || (w.len() > 3 && flat(x).starts_with(&flat(w))) || (w.len() > 4 && !w.ends_with("ss") && w.strip_suffix('s') == Some(x.as_str()))) };
     let weight: Vec<i32> = q
         .iter()
         .map(|w| {
@@ -98,6 +180,10 @@ pub fn find<'a>(items: &'a [Entry], what: &str) -> Option<&'a Entry> {
         .collect();
     let mut best: Option<(i32, &Entry)> = None;
     for (e, n) in items.iter().zip(&names) {
+        // Ammunition for a gun isn't the gun.
+        if ammo && !is_ammo(n) {
+            continue;
+        }
         let got: Vec<bool> = q.iter().map(|w| matches(n, w)).collect();
         let hit_w: i32 = got.iter().zip(&weight).filter(|(g, _)| **g).map(|(_, w)| *w).sum();
         let miss_w: i32 = got.iter().zip(&weight).filter(|(g, _)| !**g).map(|(_, w)| *w).sum();
@@ -313,8 +399,16 @@ pub fn look_up(data_dir: &Path, what: &str, here_system: &str) -> Result<String>
     if items.is_empty() {
         return Err(anyhow!("the item finder can't be reached"));
     }
+    if let Some(line) = which_gun(&items, what) {
+        *ASKED_GUN.lock().expect("gun") = Some(std::time::Instant::now());
+        return Ok(line);
+    }
     let Some(e) = find(&items, what).cloned() else {
-        return Ok(format!("I couldn't find anything called {what} in the shop listings."));
+        // Not in the listings, but you've bought it: that's where.
+        return Ok(match crate::ledger::bought(data_dir, |n| find(&[Entry { name: n.to_owned(), ..Default::default() }], what).is_some()) {
+            Some(b) => format!("It isn't in the shop listings, but you bought the {} {}.", b.name, b.said()),
+            None => format!("I couldn't find anything called {what} in the shop listings."),
+        });
     };
     let url = format!("{SITE}/Search/{}", e.id);
     let page = agent().get(&url).set("User-Agent", UA).call()?.into_string()?;
@@ -326,7 +420,11 @@ pub fn look_up(data_dir: &Path, what: &str, here_system: &str) -> Result<String>
     let pic = picture(&e.id);
     let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     *PICTURE.lock().expect("item picture") = pic.map(std::sync::Arc::new);
-    let say = spoken(&it, here_system);
+    let mut say = spoken(&it, here_system);
+    // Somewhere the listings don't have it, and you've bought it there.
+    if let Some(b) = crate::ledger::bought(data_dir, |n| n.eq_ignore_ascii_case(&it.name)).filter(|b| !b.listed(&it.shops)) {
+        say = if it.shops.is_empty() { format!("The listings don't have a shop for the {}, but you bought it {}.", it.name, b.said()) } else { format!("{say} You also bought it {}.", b.said()) };
+    }
     let sub = [it.kind.as_str(), it.maker.as_str()].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join(", ");
     *CARD.lock().expect("card") = Some(Card {
         seq,
@@ -413,6 +511,51 @@ mod tests {
         assert_eq!(find(&items, "the Arclight Boneyard pistol").unwrap().id, "2");
         assert_eq!(find(&items, "the P4-AR").unwrap().id, "3");
         assert!(find(&items, "a Gladius").is_none());
+    }
+
+    #[test]
+    fn ammunition_by_any_name() {
+        let names = [
+            "Scourge Railgun", "Scourge Railgun Magazine (5 cap)", "Gatac Railen", "Railen Hyaotan Livery", "P4-AR Rifle", "P4-AR Magazine (40 cap)", "Arclight Pistol", "Arclight Pistol Battery (30 cap)", "Boomtube Rocket Launcher ", "Boomtube Rocket",
+            "BR-2 Shotgun Magazine (12 cap)", "Devastator Shotgun Battery (12 cap)", "BR-2 Shotgun", "F55 LMG Magazine (150 cap)", "H4-PBF Ammo Carrier", "TrailTuff Boots", "Demeco LMG Battery (100 cap)", "MedPen (Hemozal)", "Multi-Tool",
+        ];
+        let items: Vec<Entry> = names.iter().map(|n| Entry { id: String::new(), name: (*n).into(), sold: 1 }).collect();
+        for (q, is) in [
+            ("rail gun ammunition", "Scourge Railgun Magazine (5 cap)"),
+            ("rail, gun, ammunition", "Scourge Railgun Magazine (5 cap)"),
+            ("railgun ammo", "Scourge Railgun Magazine (5 cap)"),
+            ("some rounds for the Scourge", "Scourge Railgun Magazine (5 cap)"),
+            ("railgun magazines", "Scourge Railgun Magazine (5 cap)"),
+            ("a rail gun", "Scourge Railgun"),
+            ("P4 AR ammo", "P4-AR Magazine (40 cap)"),
+            ("P4-AR rifle ammo", "P4-AR Magazine (40 cap)"),
+            ("ammo for the arclight pistol", "Arclight Pistol Battery (30 cap)"),
+            ("Boomtube ammo", "Boomtube Rocket"),
+            ("F55 light machine gun ammunition", "F55 LMG Magazine (150 cap)"),
+            ("an ammo carrier", "H4-PBF Ammo Carrier"),
+            ("medpens", "MedPen (Hemozal)"),
+            ("a multi tool", "Multi-Tool"),
+        ] {
+            assert_eq!(find(&items, q).map(|e| e.name.as_str()), Some(is), "{q}");
+            assert_eq!(which_gun(&items, q), None, "{q}");
+        }
+        assert!(find(&items, "ammo for a Gladius").is_none());
+        assert_eq!(which_gun(&items, "shotgun shells").as_deref(), Some("Which gun is it for: the BR-2 or the Devastator?"));
+        assert_eq!(which_gun(&items, "some ammo").as_deref(), Some("Which gun is it for?"));
+        assert_eq!(which_gun(&items, "a shotgun"), None);
+        // Her question, then your answer.
+        *INDEX.lock().unwrap() = items;
+        let after = |t: &str| {
+            *ASKED_GUN.lock().unwrap() = Some(std::time::Instant::now());
+            gun_answer(t)
+        };
+        assert_eq!(after("The BR-2.").as_deref(), Some("br-2 ammo"));
+        assert_eq!(after("It's for the Devastator").as_deref(), Some("devastator ammo"));
+        assert_eq!(after("Never mind"), None);
+        assert_eq!(after("What time is it?"), None);
+        assert_eq!(after("Gear down"), None);
+        assert_eq!(gun_answer("The BR-2."), None);
+        INDEX.lock().unwrap().clear();
     }
 }
 
