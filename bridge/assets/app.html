@@ -211,6 +211,11 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 .plan-leg{font-size:12px;padding:0 0 4px 22px}
 .plan-dot{width:12px;height:12px;border-radius:6px;background:var(--accent);flex:none}
 .plan-dot.warm{background:var(--caution)}
+button.plan-dot,button.plan-dot.warm{width:26px;height:26px;border-radius:13px;padding:0;background:none;border:2px solid var(--accent);color:var(--ok);font-weight:700;line-height:1;cursor:pointer}
+button.plan-dot.warm.ticked,button.plan-dot.ticked{border-color:var(--ok)}
+.plan-tools{gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0 2px 34px}
+.plan-tools .btn{padding:6px 12px}
+.plan-row.done .plan-what{text-decoration:line-through}
 .plan-what{width:100%;max-width:340px}
 #ls-card{position:relative;padding:0;overflow:hidden}
 #ls-cv{display:block;width:100%;height:320px;touch-action:none;cursor:grab}
@@ -307,19 +312,19 @@ main:has(#loadout:not(.hide)){overflow:visible}
       <div id="n-res" style="margin-top:10px"></div>
     </div>
     <div class="card" id="plan-card"><div class="row"><h2 class="grow" data-i18n="card.plan">Tonight's plan</h2><span id="pl-state" class="dim"></span></div>
-      <p class="dim">Join your stops into one route: places you search for above (<b>+ Plan</b>), the contract you're tracking, a trade run, a refuel. StarScreen works out each leg and the whole evening, then takes Navigation to each stop in turn: when you arrive, the next one becomes your destination.</p>
+      <p class="dim" data-i18n-html="pl.note">Join your stops into one route: places you search for above (<b>+ Plan</b>), the contract you're tracking, a trade run, a refuel. StarScreen works out each leg from where you are and the whole evening, then takes Navigation to each stop in turn: when you arrive it's ticked off and the next one becomes your destination. The same plan is on the panels' Navigation page, and by voice: <i>add Area 18 to the plan</i>, <i>start the plan</i>, <i>what's my next stop</i>.</p>
       <div class="plan-wrap">
         <div class="grow" style="min-width:0"><div id="pl-rows"></div>
           <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px" id="pl-quick"></div></div>
         <div class="plan-side">
-          <div><div class="plan-big" id="pl-time">0 m</div><div class="plan-lbl">TRAVEL AND STOPS</div></div>
+          <div><div class="plan-big" id="pl-time">0 m</div><div class="plan-lbl" id="pl-end">TRAVEL AND STOPS</div></div>
           <div><div class="plan-big" id="pl-fuel">—</div><div class="plan-lbl">QUANTUM FUEL USED</div></div>
           <div><div class="plan-big plan-warm" id="pl-profit">—</div><div class="plan-lbl">FROM UEX PRICES</div></div>
           <div id="pl-warn" class="warn" style="font-size:13px"></div>
           <div id="pl-drive" class="dim" style="font-size:12px"></div>
         </div>
       </div>
-      <div class="row" style="gap:8px;margin-top:12px"><button class="btn" id="pl-go">Send route to NAV</button><button class="btn ghost" id="pl-stop">Stop the route</button><button class="btn ghost" id="pl-clear">Clear the plan</button></div>
+      <div class="row" style="gap:8px;margin-top:12px"><button class="btn" id="pl-go" data-i18n="pl.go">Start the route</button><button class="btn ghost" id="pl-stop" data-i18n="pl.stop">Stop the route</button><button class="btn ghost" id="pl-best" data-i18n="pl.best">Best order</button><button class="btn ghost" id="pl-undo" data-i18n="pl.undo">Undo</button><button class="btn ghost" id="pl-clear" data-i18n="pl.clear">Clear the plan</button><span id="pl-msg" class="dim" role="status"></span></div>
     </div>
     <div class="card" id="rm-card"><h2 data-i18n="rm.title">Location maps</h2>
       <p class="dim" data-i18n-html="rm.note">The insides of contested zones, the Executive Hangar, Pyro's and Nyx's stations, the ASD facilities and Levski, drawn from your game's own files: rooms by the game's names, and where the cards, fuses, relays and locked doors are. Pick two things to see the way between them. <i>Where am I?</i> types /showlocation in the game and marks you on the map. A map takes about fifteen seconds the first time.</p>
@@ -3615,22 +3620,29 @@ function planDraw() {
   $("pl-rows").innerHTML = rows.length ? rows.map((r, i) => {
     const st = r.stop, leg = r.leg;
     let legTxt = "";
-    if (leg && leg.other_system) legTxt = `Through a jump point to ${esc(leg.to)}: not timed`;
+    if (leg && leg.here) legTxt = esc(t("pl.here"));
+    else if (leg && leg.other_system) legTxt = `Through a jump point to ${esc(leg.to)}: not timed`;
     else if (leg && leg.jump) legTxt = `Quantum ${esc(leg.dist)} · ${fmtMin(leg.s)}${leg.fuel != null ? ` · fuel ${(leg.fuel * 100).toFixed(1)}%` : ""}`;
     else if (leg) legTxt = `Flown ${esc(leg.dist)} · ${fmtMin(leg.s)}`;
     const dot = i === 0 || i === rows.length - 1 ? "plan-dot warm" : "plan-dot";
-    return `<div class="plan-row${r.active ? " on" : ""}">
+    const at = r.at_s != null && !st.done ? new Date(Date.now() + r.at_s * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+    return `<div class="plan-row${r.active ? " on" : ""}${st.done ? " done" : ""}">
       ${legTxt ? `<div class="plan-leg dim">${legTxt}</div>` : ""}
       <div class="row" style="gap:8px;align-items:center">
-        <span class="${dot}" aria-hidden="true"></span>
+        <button type="button" class="${dot}${st.done ? " ticked" : ""}" data-pl-tick="${i}" title="${esc(t(st.done ? "pl.untick" : "pl.tick"))}" aria-label="${esc(t(st.done ? "pl.untick" : "pl.tick"))}: ${esc(st.name)}" aria-pressed="${st.done}">${st.done ? "✓" : ""}</button>
         <div class="grow" style="min-width:0"><input type="text" class="plan-what" data-i="${i}" value="${esc(st.what)}" placeholder="What you do there" maxlength="60">
-          <div class="dim" style="font-size:13px">${esc(st.name)}${r.found ? "" : " (not found in StarMap: not timed)"}${st.profit ? ` · ${fmtK(st.profit)} aUEC` : ""}${r.active ? ' · <b class="ok">next stop</b>' : ""}</div></div>
+          <div class="dim" style="font-size:13px">${esc(st.name)}${r.found ? "" : " (not found in StarMap: not timed)"}${st.profit ? ` · ${fmtK(st.profit)} aUEC` : ""}${r.active ? ' · <b class="ok">next stop</b>' : ""}${at ? ` · ${esc(t("pl.at", { time: at }))}` : ""}</div></div></div>
+      <div class="row plan-tools">${st.key && !r.active ? `<button class="btn ghost" data-pl-to="${i}">${esc(t("pl.to"))}</button>` : ""}
         <label class="dim" style="font-size:12px">Stay <input type="number" class="plan-stay" data-i="${i}" value="${Math.round(st.stay_min)}" min="0" max="600" style="width:64px"> min</label>
         <button class="btn ghost" data-pl-up="${i}" title="Earlier" aria-label="Move earlier">↑</button>
         <button class="btn ghost" data-pl-del="${i}" title="Take away" aria-label="Take away">✕</button>
       </div></div>`;
   }).join("") : '<p class="dim">No stops yet: search for a place above and press + Plan, or use the buttons below.</p>';
-  $("pl-time").textContent = fmtMin(PLAN.total_s || 0);
+  $("pl-time").textContent = fmtMin(PLAN.total_s || 0) + (PLAN.untimed ? " +" : "");
+  const open = rows.filter((r) => !r.stop.done).length;
+  $("pl-end").textContent = open && !PLAN.untimed ? t("pl.end", { time: new Date(Date.now() + (PLAN.total_s || 0) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }) : "TRAVEL AND STOPS";
+  $("pl-undo").disabled = !PLAN.undo;
+  $("pl-best").disabled = open < 2;
   $("pl-fuel").textContent = PLAN.fuel_used == null ? "—" : `${(PLAN.fuel_used * 100).toFixed(0)}%`;
   $("pl-profit").textContent = PLAN.profit ? `${fmtK(PLAN.profit)} aUEC` : "—";
   const rb = PLAN.refuel_before;
@@ -3650,6 +3662,8 @@ function planDraw() {
   $("pl-rows").querySelectorAll(".plan-stay").forEach((el) => el.onchange = () => { const st = planStops(); st[+el.dataset.i].stay_min = Math.max(0, +el.value || 0); planSave(st); });
   $("pl-rows").querySelectorAll("[data-pl-del]").forEach((b) => b.onclick = () => { const st = planStops(); st.splice(+b.dataset.plDel, 1); planSave(st); });
   $("pl-rows").querySelectorAll("[data-pl-up]").forEach((b) => b.onclick = () => { const i = +b.dataset.plUp; if (!i) return; const st = planStops(); [st[i - 1], st[i]] = [st[i], st[i - 1]]; planSave(st); });
+  $("pl-rows").querySelectorAll("[data-pl-tick]").forEach((b) => b.onclick = () => { const st = planStops(); st[+b.dataset.plTick].done = !st[+b.dataset.plTick].done; planSave(st); });
+  $("pl-rows").querySelectorAll("[data-pl-to]").forEach((b) => b.onclick = () => { const st = planStops(); st[+b.dataset.plTo].done = false; planSave(st, { do: "go", from: +b.dataset.plTo }); });
   const c = $("pl-add-contract");
   if (c) c.onclick = async () => { const p = await placeKey(sg.contract.place); planAdd({ key: p ? p.key : "", name: p ? p.name : sg.contract.place, what: sg.contract.title, stay_min: sg.contract.minutes || 15, profit: 0 }); };
   $("pl-quick").querySelectorAll("[data-pl-route]").forEach((b) => b.onclick = async () => {
@@ -3661,8 +3675,14 @@ function planDraw() {
 }
 $("pl-go").onclick = () => planSave(planStops(), { do: "go", from: 0 });
 $("pl-stop").onclick = () => planSave(planStops(), { do: "stop" });
+// (Without the stops: these change what the PC has.)
+async function planDo(what) { let r; try { r = await api("/api/plan", { do: what }); } catch (e) { return; } PLAN = r; planDraw(); $("pl-msg").textContent = r.note || ""; setTimeout(() => { $("pl-msg").textContent = ""; }, 6000); }
+$("pl-best").onclick = () => planDo("best");
+$("pl-undo").onclick = () => planDo("undo");
 $("pl-clear").onclick = () => { if (confirm("Clear tonight's plan?")) planSave([], { do: "stop" }); };
 setInterval(navRefresh, 1000);
+// (The plan also changes on the panels, by voice and on arrival: kept in step, but not while you type in it.)
+setInterval(() => { if (!$("navigate").classList.contains("hide") && !$("plan-card").contains(document.activeElement.closest("input"))) planRefresh(); }, 3000);
 
 // ---- Mining ----
 // ---- Storage and crafting ----

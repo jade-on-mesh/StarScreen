@@ -1168,5 +1168,17 @@
   "opt.v_sure": "How sure a command must be",
   "opt.v_sure.note": "Turn it up if ordinary talk sets commands off, down if it misses you. The line under the microphone meter shows how sure it was of the last thing it heard. A command said without the wake word needs 10% more. Applies at once.",
   "opt.v_always": "Always need the wake word",
-  "opt.v_always.note": "Off: once it has heard the wake word, commands work without it until the game closes. On: every command starts with it. Applies at once."
+  "opt.v_always.note": "Off: once it has heard the wake word, commands work without it until the game closes. On: every command starts with it. Applies at once.",
+  "pl.note": "Join your stops into one route: places you search for above (<b>+ Plan</b>), the contract you're tracking, a trade run, a refuel. StarScreen works out each leg from where you are and the whole evening, then takes Navigation to each stop in turn: when you arrive it's ticked off and the next one becomes your destination. The same plan is on the panels' Navigation page, and by voice: <i>add Area 18 to the plan</i>, <i>start the plan</i>, <i>what's my next stop</i>.",
+  "pl.go": "Start the route",
+  "pl.stop": "Stop the route",
+  "pl.best": "Best order",
+  "pl.undo": "Undo",
+  "pl.clear": "Clear the plan",
+  "pl.here": "You're here",
+  "pl.tick": "Tick off",
+  "pl.untick": "Not done yet",
+  "pl.at": "there at {time}",
+  "pl.to": "Set course",
+  "pl.end": "LEFT, DONE BY {time}"
 }

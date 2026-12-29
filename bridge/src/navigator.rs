@@ -344,6 +344,12 @@ impl Navigator {
         }
     }
 
+    /// What a row of the picker is: its key and name.
+    pub fn row(&self, i: usize) -> Option<(String, String)> {
+        let t = self.rows.get(i).copied().and_then(ship_or_place)?;
+        place_pos(&t.key()).map(|p| (t.key(), p.0))
+    }
+
     /// Where it leads now.
     pub fn dest(&self) -> Option<Target> {
         self.dest
@@ -1589,6 +1595,89 @@ pub fn place_named(system: &str, names: &[&str], near: &[&str]) -> Option<(Strin
     near.iter().map(|n| norm(n)).filter(|n| !n.is_empty()).find_map(|n| body(&|c| c == n))
 }
 
+/// Where a place is, for the planner; a planet or moon with its radius.
+pub fn spot(key: &str) -> Option<crate::plan::Spot> {
+    let (_, system, pos) = place_pos(key)?;
+    let r = match Target::parse(key) {
+        Some(Target::Body(n)) => DATA.lock().expect("starmap").container_by_id(n).map_or(0.0, |c| c.body.radius_m),
+        _ => 0.0,
+    };
+    Some((system, pos, r))
+}
+
+/// Where you are, if known.
+pub fn me() -> Option<crate::plan::Spot> {
+    let v = VIEW.lock().expect("nav view");
+    v.pos.filter(|_| !v.system.is_empty()).map(|p| (v.system.clone(), p, 0.0))
+}
+
+/// The place someone means by a name they said ("area 18", "shubin smo ten"): its key and name.
+/// The whole name first, then names that start with it, then ones with all its words; in your
+/// system before others, and the nearest of those.
+pub fn place_said(said: &str) -> Option<(String, String)> {
+    let t = said.trim().to_lowercase();
+    let t = ["the ", "a ", "an "].iter().find_map(|a| t.strip_prefix(a)).unwrap_or(&t).to_owned();
+    // As said, with its numbers in figures ("area 18"), and as the planets are numbered ("pyro v").
+    let figures = crate::voicecat::digits(&t);
+    let roman = figures.rsplit_once(' ').and_then(|(a, n)| Some(format!("{a} {}", ["i", "ii", "iii", "iv", "v", "vi"].get(n.parse::<usize>().ok()?.checked_sub(1)?)?)));
+    let mut tries = vec![t.clone()];
+    tries.extend((figures != t).then_some(figures));
+    tries.extend(roman);
+    if let Some(x) = tries.iter().filter_map(|t| place_like(t)).min_by_key(|x| x.0).filter(|x| x.0 < 4) {
+        return Some((x.1, x.2));
+    }
+    // Not on StarMap by that name ("Everus Harbor"): from UEX's stations and cities, as near as
+    // StarMap can lead you. Then a name that's a letter or two off.
+    let named = tries.iter().find_map(|t| {
+        let q = squash(t);
+        crate::trade::market(|m| {
+            m.terminals.iter().find_map(|x| {
+                let n = ["space_station_name", "city_name", "outpost_name"].iter().filter_map(|k| x[*k].as_str()).find(|n| squash(n) == q || (q.len() > 6 && squash(n).contains(&q)))?;
+                crate::tradeplan::place_of(x).map(|p| (p.0, n.to_owned()))
+            })
+        })
+        .flatten()
+    });
+    named.or_else(|| tries.iter().filter_map(|t| place_like(t)).min_by_key(|x| x.0).map(|x| (x.1, x.2)))
+}
+
+/// A name without what's said or written either way: "Samson & Son's", "samson and sons".
+pub fn squash(s: &str) -> String {
+    s.to_lowercase().replace(" and ", " ").replace("harbour", "harbor").chars().filter(|c| c.is_alphanumeric()).collect()
+}
+
+/// The best match for a name, and how good it is (0 the whole name .. 3 part of it, 4 and 5 off by
+/// as many letters).
+fn place_like(t: &str) -> Option<(u8, String, String)> {
+    let (q, words) = (squash(t), t.split_whitespace().map(str::to_owned).collect::<Vec<_>>());
+    if q.len() < 3 {
+        return None;
+    }
+    let data = DATA.lock().expect("starmap");
+    let view = VIEW.lock().expect("nav view").clone();
+    let class = |name: &str| {
+        let n = squash(name);
+        if n == q { 0 } else if n.starts_with(&q) { 1 } else if words.iter().all(|w| name.to_lowercase().contains(w.as_str())) { 2 } else if n.contains(&q) { 3 } else {
+            // (A letter in five, for names long enough to be no other's.)
+            let most = (q.len() / 5).min(2);
+            if most == 0 || n.len().abs_diff(q.len()) > most { return 9; }
+            match crate::uexask::edits(&n, &q) { e if e <= most => 3 + e as u8, _ => 9 }
+        }
+    };
+    // (Of names that only have it in them, the shortest: "babbage" is New Babbage.)
+    let rank = |c: u8, name: &str, sys: &str, pos: Option<[f64; 3]>| {
+        let away = !view.system.is_empty() && !view.system.eq_ignore_ascii_case(sys);
+        (c, away, if c >= 2 { name.len() } else { 0 }, view.pos.filter(|_| !away).zip(pos).map_or(f64::MAX, |(a, b)| nc::dist(a, b)))
+    };
+    let bodies = data.containers.iter().map(|c| (rank(class(&c.body.name), &c.body.name, &c.body.system, Some(c.body.pos)), Target::Body(c.id), c.body.name.clone()));
+    let places = data.pois.iter().filter(|p| !raw_name(&p.name)).map(|p| {
+        let c = class(&p.name);
+        let pos = if c < 9 { data.container(&p.planet).map(|b| nc::to_system_m(&b.body, p.local_km, view.at)) } else { None };
+        (rank(c, &p.name, &p.system, pos), Target::Poi(p.id), p.name.clone())
+    });
+    places.chain(bodies).filter(|x| x.0 .0 < 9).min_by(|a, b| (a.0 .0, a.0 .1, a.0 .2).cmp(&(b.0 .0, b.0 .1, b.0 .2)).then(a.0 .3.total_cmp(&b.0 .3))).map(|x| (x.0 .0, x.1.key(), x.2))
+}
+
 /// For the app: places and bodies matching the words, nearest first.
 pub fn search(q: &str, limit: usize) -> Vec<J> {
     let words: Vec<String> = q.split_whitespace().map(|w| w.to_lowercase()).filter(|w| !w.is_empty()).collect();
@@ -1881,7 +1970,7 @@ mod tests {
 }
 
 /// "an hour and 10 minutes", "25 minutes", "under a minute".
-fn spoken_span(s: f64) -> String {
+pub fn spoken_span(s: f64) -> String {
     let m = (s / 60.0).round() as i64;
     match (m / 60, m % 60) {
         (0, 0) => "under a minute".into(),

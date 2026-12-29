@@ -1420,7 +1420,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 "ships": crate::tradeplan::ships(),
                 "wallet": crate::tradeplan::WALLET.load(std::sync::atomic::Ordering::Relaxed),
                 "run": run.as_ref().map(|r| json!({"run": r, "made": r.made()})),
-                "plan_stops": crate::plan::worked(&dir, &|_| None)["rows"].as_array().map_or(0, Vec::len),
+                "plan_stops": crate::plan::worked(&dir, &|_| None, None)["rows"].as_array().map_or(0, Vec::len),
                 "book": crate::tradelog::report(&dir),
             }))
         }
@@ -1459,28 +1459,27 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             json_ok(&stream, &crate::belts::report())
         }
         ("GET", "/api/plan") => {
-            let pos = |k: &str| crate::navigator::place_pos(k).map(|(_, sys, p)| (sys, p));
-            json_ok(&stream, &crate::plan::worked(&data_dir(), &pos))
+            json_ok(&stream, &crate::tonight::worked(&data_dir()))
         }
         ("POST", "/api/plan") => {
-            // The stops (replaced whole), then what to do: "go" from a stop, "stop" the route.
+            // The stops (replaced whole), then what to do: "go" from a stop, "stop" the route, "best"
+            // to put them in the shortest order, "undo" the last change.
             let dir = data_dir();
             if let Some(list) = body["stops"].as_array() {
                 let stops: Vec<crate::plan::Stop> = list.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect();
-                crate::plan::set_stops(&dir, stops);
+                crate::tonight::lead(crate::plan::set_stops(&dir, stops));
             }
             match body["do"].as_str() {
                 Some("go") => {
                     let from = body["from"].as_u64().unwrap_or(0) as usize;
-                    if let Some(t) = crate::plan::start(&dir, from).and_then(|k| crate::navigator::Target::parse(&k)) {
-                        crate::navigator::APP_CMDS.lock().expect("nav cmds").push(crate::navigator::Cmd::Set(t));
-                    }
+                    crate::tonight::lead(crate::plan::start(&dir, from));
                 }
                 Some("stop") => crate::plan::stop_route(&dir),
+                Some("best") => crate::tonight::panel(&dir, 25, 0, |_| None, None),
+                Some("undo") => crate::tonight::panel(&dir, 34, 0, |_| None, None),
                 _ => {}
             }
-            let pos = |k: &str| crate::navigator::place_pos(k).map(|(_, sys, p)| (sys, p));
-            json_ok(&stream, &crate::plan::worked(&dir, &pos))
+            json_ok(&stream, &crate::tonight::worked(&dir))
         }
         ("POST", "/api/place") => {
             // Wall layout: where a panel sits. The panel saves it and reports it back.

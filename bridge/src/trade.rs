@@ -355,6 +355,11 @@ pub fn reprice(dir: &std::path::Path) {
 }
 
 /// Does something with the market, when it's here.
+#[cfg(test)]
+pub fn set_market(m: Market) {
+    *MARKET.lock().expect("trade") = Some(m);
+}
+
 pub fn market<R>(f: impl FnOnce(&Market) -> R) -> Option<R> {
     MARKET.lock().expect("trade").as_ref().map(f)
 }

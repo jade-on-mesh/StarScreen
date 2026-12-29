@@ -138,6 +138,7 @@ mod starglance;
 #[cfg_attr(not(feature = "verseguide-dev"), allow(dead_code))]
 mod sure;
 mod timers;
+mod tonight;
 mod verseguide;
 mod versemfd_link;
 mod wikelo;
@@ -1403,6 +1404,8 @@ async fn main() -> Result<()> {
                 wire::PanelCmd::Refinery(_) => {}
                 wire::PanelCmd::Mine(rs) => refinery.ask_rs(rs),
                 wire::PanelCmd::Timer { op, arg } => timers::from_panel(&paths::data_dir(), op, arg),
+                // Tonight's plan, on the Navigation page.
+                wire::PanelCmd::Nav { op, arg } if op >= tonight::FIRST_OP => tonight::panel(&data_dir, op, arg, |i| nav.row(i), nav.dest().map(|t| t.key())),
                 wire::PanelCmd::Nav { op, arg } => {
                     course_set |= op == 2; // a place picked from the list
                     if let Some(c) = navigator::Cmd::from_panel(op, arg) {
@@ -2307,6 +2310,7 @@ async fn main() -> Result<()> {
                             }
                         });
                     }
+                    voice::Cmd::Tonight(a) => answer_with(&companion, tonight::answer(&data_dir, a, nav.dest().map(|t| t.key())), |t| v.say(t)),
                     voice::Cmd::Events(a) => answer_with(&companion, events::answer(a), |t| v.say(t)),
                     voice::Cmd::Finds(a) => {
                         let fix = nav.fix();
@@ -2699,12 +2703,13 @@ async fn main() -> Result<()> {
         published.planet[3] = nav.points();
         published.planet[11] = nav.names();
         // The evening planner: learns quantum jumps, and moves a running route on at each stop.
-        if let Some(next) = plan::tick(&data_dir, &live, &snap, nav.arrived_at().as_deref()) {
-            if let Some(t) = navigator::Target::parse(&next) {
-                tracing::info!("evening plan: on to {next}");
-                nav.command(navigator::Cmd::Set(t));
+        if let Some(r) = plan::tick(&data_dir, &live, &snap, nav.arrived_at().as_deref()) {
+            tracing::info!("evening plan: at {:?}, on to {:?}", r.at.iter().map(|s| &s.name).collect::<Vec<_>>(), r.next.as_ref().map(|s| &s.name));
+            if let Some(line) = tonight::reached(&data_dir, &r).filter(|_| !is_demo) {
+                starglance::SAY.lock().expect("starglance").push_back(line);
             }
         }
+        tonight::publish(&data_dir, &mut snap);
         // Refinery orders, and the rock signature helper.
         if let Some(say) = refinery.tick() {
             tracing::info!("{say}");

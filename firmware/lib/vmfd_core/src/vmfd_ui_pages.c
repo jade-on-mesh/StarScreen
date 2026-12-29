@@ -37,7 +37,7 @@ static struct {
     lv_obj_t *rk_tab[3], *rk_ans[4], *rf_rows[4], *rf_left[4];
     lv_obj_t *v_bars[4], *v_hr, *v_temp, *v_intox, *v_ext, *v_rad, *v_press, *v_grav, *v_breath, *v_arm, *v_cs;
     lv_obj_t *n_sys, *n_body, *n_place, *n_juris, *n_arm, *n_cs, *n_uec, *c_title, *c_giver, *c_obj, *c_prog, *c_time, *c_none;
-    lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_steer, *g_st_title, *g_planet, *g_surf, *g_lat, *g_lon, *g_alt, *g_ltime, *g_sun,
+    lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_plan, *g_row, *pk_clear, *g_steer, *g_st_title, *g_planet, *g_surf, *g_lat, *g_lon, *g_alt, *g_ltime, *g_sun,
         *g_route, *g_src, *g_cs, *g_compass, *g_pic, *g_loc, *g_dst, *g_credit, *g_card, *g_zone, *g_fit, *g_arrive, *g_belt, *g_here, *g_layer, *g_pois, *g_rd;
     lv_obj_t *pk, *g_stat, *g_stat_p, *pk_list, *pk_title, *pk_cats[12], *pk_ships, *pk_finds, *pk_rows[8], *pk_name[8], *pk_dist[8], *pk_fav, *pk_layer, *pk_pois;
     lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off, *p_region, *p_up, *p_cig;
@@ -2867,7 +2867,10 @@ void ui_nav_services(void) {
     vmfd_send_nav(3, 8);
     ui_show_page_later(PG_NAV);
 }
-static void pick_open_cb(lv_event_t *e) { (void)e; pick_show(true); vmfd_send_nav(7, 0); }
+static void show(lv_obj_t *o, bool on);
+static bool s_pk_add;   // it's stops for tonight's plan that are picked, not where to go now
+static void pick_open_cb(lv_event_t *e) { (void)e; s_pk_add = false; pick_show(true); vmfd_send_nav(7, 0); }
+void ui_pick_add(void) { s_pk_add = true; pick_show(true); vmfd_send_nav(7, 0); }
 static void pick_close_cb(lv_event_t *e) { (void)e; pick_show(false); }
 static void pick_cat_cb(lv_event_t *e) { vmfd_send_nav(3, (int16_t)(intptr_t)lv_event_get_user_data(e)); }
 // A finger up or down the list scrolls it, a row at a time, and a flick carries on a little: the
@@ -2921,6 +2924,7 @@ static void pick_row_cb(lv_event_t *e) {
     // A ship left where Navigation can't lead: its row ends in 2.
     const char *row = vmfd_get_s((uint16_t)(VF_NAV_LIST0 + i)), *end = row ? strrchr(row, '|') : NULL;
     if (end && end[1] == '2') { ui_toast("No position for that ship", SEV_NONE); return; }
+    if (s_pk_add) { vmfd_send_nav(28, (int16_t)i); return; }   // (it stays open for the next one)
     vmfd_send_nav(2, (int16_t)i);
     pick_show(false);
     ui_toast("Destination set", SEV_OK);
@@ -3066,9 +3070,11 @@ static void find_row_cb(lv_event_t *e) {
         return;
     }
     if (vmfd_i(VF_NAV_LIST_CAT, 0) != 12 || i >= vmfd_i(VF_NAV_LIST_N, 0)) return;
-    vmfd_send_nav(2, (int16_t)i);
-    pick_show(false);
-    ui_toast("Destination set", SEV_OK);
+    vmfd_send_nav(s_pk_add ? 28 : 2, (int16_t)i);
+    if (!s_pk_add) {
+        pick_show(false);
+        ui_toast("Destination set", SEV_OK);
+    }
     lv_async_call(find_close_now, NULL);
 }
 
@@ -3346,7 +3352,7 @@ static void build_picker(void) {
     lv_obj_set_width(foot, LV_PCT(100));
     small_btn(foot, LV_SYMBOL_LEFT, pick_page_cb, (void *)(intptr_t)-1, 15);
     small_btn(foot, LV_SYMBOL_RIGHT, pick_page_cb, (void *)(intptr_t)1, 15);
-    small_btn(foot, "Clear", pick_clear_cb, NULL, 17);
+    W.pk_clear = small_btn(foot, "Clear", pick_clear_cb, NULL, 17);
     W.pk_fav = small_btn(foot, "Fav", pick_fav_cb, NULL, 15);
     W.pk_layer = small_btn(foot, "Biomes", layer_cb, NULL, 17);
     W.pk_pois = small_btn(foot, "Places", pois_cb, NULL, 15);
@@ -3406,8 +3412,11 @@ static void pick_row_text(int i, char *name, size_t nn, char *dist, size_t dn) {
 static void pick_update(void) {
     if (!W.pk || lv_obj_has_flag(W.pk, LV_OBJ_FLAG_HIDDEN)) return;
     const char *t = vmfd_get_s(VF_NAV_LIST_TITLE);
-    if (strcmp(lv_label_get_text(W.pk_title), ui_up(t && *t ? t : "Destination"))) lv_obj_invalidate(W.pk_list);
-    ui_set_text(W.pk_title, ui_up(t && *t ? t : "Destination"));
+    char ti[80];
+    snprintf(ti, sizeof ti, "%s%s", s_pk_add ? "Add: " : "", t && *t ? t : s_pk_add ? "a stop" : "Destination");
+    if (strcmp(lv_label_get_text(W.pk_title), ui_up(ti))) lv_obj_invalidate(W.pk_list);
+    ui_set_text(W.pk_title, ui_up(ti));
+    show(W.pk_clear, !s_pk_add);
     int cat = vmfd_i(VF_NAV_LIST_CAT, 0), n = vmfd_i(VF_NAV_LIST_N, 0);
     for (int i = 0; i < 12; i++) btn_sel(W.pk_cats[i], i == cat);
     btn_sel(W.pk_ships, cat == 13 || (cat == 14 && !W.pk_finds));
@@ -3533,6 +3542,11 @@ static lv_obj_t *compass_make(lv_obj_t *parent, int side) {
 }
 
 static void build_nav(void) {
+    if (tonight_on()) {
+        tonight_build(s_content, s_rail);
+        build_picker();
+        return;
+    }
     int gap = UI_PAD;
     int cw = content_w(), ch = content_h();
     lv_obj_t *col = ui_col(s_content, gap);
@@ -3579,6 +3593,8 @@ static void build_nav(void) {
     W.g_to = ui_label(words, F.body, T->text, "");
     lv_label_set_long_mode(W.g_to, LV_LABEL_LONG_DOT);
     lv_obj_set_width(W.g_to, LV_PCT(100));
+    lv_obj_add_flag(words, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(words, ui_tonight_cb, LV_EVENT_CLICKED, NULL);
     if (g_compact) {
         // No room for a row of its own: the numbers sit beside the instruction.
         lv_obj_t *nums = ui_col(mid, 0);
@@ -3595,8 +3611,10 @@ static void build_nav(void) {
         for (int k = 0; k < 3; k++) lv_obj_set_flex_grow(lv_obj_get_child(nums, k), 1);
     }
 
+    W.g_plan = ui_tonight_strip(st);
+
     // The body you're on, and where you are.
-    lv_obj_t *row = ui_row(col, gap);
+    lv_obj_t *row = W.g_row = ui_row(col, gap);
     lv_obj_set_width(row, LV_PCT(100));
     lv_obj_set_flex_grow(row, 1);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
@@ -3772,6 +3790,12 @@ static void fmt_latlon(char *b, size_t n, float v, char pos, char neg) {
 
 static void update_nav(void) {
     char b[96];
+    if (tonight_on()) {
+        tonight_update();
+        layer_texts();
+        pick_update();
+        return;
+    }
     if (W.g_compass) {   // redrawn when what it shows changes
         static int32_t last;
         int32_t k = (int32_t)lroundf(vmfd_f(VF_NAV_COURSE, -1) * 2) * 16 + vmfd_i(VF_NAV_COURSE_SRC, 0) * 4
@@ -3788,6 +3812,20 @@ static void update_nav(void) {
     bool arrived = vmfd_b(VF_VG_ARRIVED);
     show(W.g_steer, route || warn);
     show(W.g_msg, !(route || warn));
+    // Tonight's plan has a line of its own while that leaves the cards below their room (a compass
+    // cut in half says less); else it's told behind where you're going, and a touch there opens it.
+    static int tight;            // 0 not known, 1 there's room, 2 there isn't
+    static lv_obj_t *tight_of;
+    bool steer = route || warn, plan = vmfd_get_s(VF_PLAN_NEXT) != NULL;
+    if (tight_of != W.g_plan) { tight_of = W.g_plan; tight = 0; }
+    if (steer && plan && !tight) {
+        ui_tonight_strip_update(W.g_plan, true);
+        lv_obj_update_layout(s_content);
+        int need = W.g_compass && lv_obj_is_visible(W.g_compass) && lv_obj_get_parent(lv_obj_get_parent(W.g_compass)) == W.g_row ? lv_obj_get_height(W.g_compass) : g_compact ? 90 : 130;
+        tight = lv_obj_get_height(W.g_row) < need ? 2 : 1;
+    }
+    bool folded = steer && tight == 2;
+    if (folded) show(W.g_plan, false); else ui_tonight_strip_update(W.g_plan, !steer || !g_compact);
     if (W.g_st_title) ui_set_text(W.g_st_title, ui_up(route ? "Steering" : warn ? "Ground" : "Route"));
     {
         const char *m = vmfd_get_s(VF_VG_MSG);
@@ -3800,7 +3838,13 @@ static void update_nav(void) {
     ui_set_text(W.g_instr, ui_up(it));
     if (warn || arrived) ui_set_color(W.g_instr, (vmfd_millis() / 400) & 1 ? T->dim : (warn == 3 ? T->warning : warn ? T->caution : T->ok));
     else ui_set_color(W.g_instr, gs == 2 ? T->caution : T->dim);
-    if (route) { snprintf(b, sizeof b, "to %s", to); ui_set_text(W.g_to, b); }
+    if (route) {
+        int at = 0, of = 0;
+        const char *pn = folded ? vmfd_get_s(VF_PLAN_NEXT) : NULL;
+        if (pn && sscanf(pn, "%d|%d", &at, &of) == 2) snprintf(b, sizeof b, "%d/%d  to %s", at, of, to);
+        else snprintf(b, sizeof b, "to %s", to);
+        ui_set_text(W.g_to, b);
+    }
     else ui_set_text(W.g_to, "");
     const char *d = vmfd_get_s(VF_VG_GUIDE_DIST);
     if (!(d && *d)) d = vmfd_get_s(VF_VG_ROUTE_DIST);

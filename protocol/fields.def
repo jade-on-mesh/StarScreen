@@ -894,3 +894,26 @@
 0x1BA5  cal_about_21         str     See cal_about_0
 0x1BA6  cal_about_22         str     See cal_about_0
 0x1BA7  cal_about_23         str     See cal_about_0
+
+# Tonight's plan: the evening's stops, on the Navigation page.
+0x1BA8  plan_sum             str     Tonight's plan: "running|stops|done|time left|when it ends|fuel it takes, % (-1 not known)|fuel now, % (-1)|aUEC|first stop listed (from 0)|1 a change can be taken back|1 a trade run"
+0x1BA9  plan_next            str     The next stop: "2|5|place|21:40|what you do there"
+0x1BAA  plan_warn            str     What to look out for ("Quantum fuel runs out before Area18")
+0x1BAB  plan_note            str     What the last thing asked of the plan did ("Saves 6 min"), shown once
+0x1BAC  plan_said            i32     Goes up with each plan_note
+0x1BAD  plan_row_0           str     A stop: "number (from 0)|0 open, 1 going there, 2 done, 3 the fuel runs out first, 4 not on the map|the way there: Q jump, F flown, G gate, H here, then distance and time|21:40|minutes there|place"
+0x1BAE  plan_row_1           str     See plan_row_0
+0x1BAF  plan_row_2           str     See plan_row_0
+0x1BB0  plan_row_3           str     See plan_row_0
+0x1BB1  plan_row_4           str     See plan_row_0
+0x1BB2  plan_row_5           str     See plan_row_0
+0x1BB3  plan_row_6           str     See plan_row_0
+0x1BB4  plan_row_7           str     See plan_row_0
+0x1BB5  plan_what_0          str     What you do at the stop in plan_row_0
+0x1BB6  plan_what_1          str     See plan_what_0
+0x1BB7  plan_what_2          str     See plan_what_0
+0x1BB8  plan_what_3          str     See plan_what_0
+0x1BB9  plan_what_4          str     See plan_what_0
+0x1BBA  plan_what_5          str     See plan_what_0
+0x1BBB  plan_what_6          str     See plan_what_0
+0x1BBC  plan_what_7          str     See plan_what_0

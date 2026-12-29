@@ -7873,6 +7873,14 @@ void vmfd_ui_on_page(const char *name) {
         else { ui_rebuild_soon(); vmfd_send_page_shown(PAGE_NAMES[PG_TIMERS]); }
         return;
     }
+    // Tonight's plan is a view of the NAV page.
+    bool plan = !strcmp(name, "TONIGHT");
+    if (plan || (!strcmp(name, "NAV") && tonight_on())) {
+        tonight_show(plan);
+        if (s_page != PG_NAV || !s_content) vmfd_ui_show_page(PG_NAV);
+        else { ui_rebuild_soon(); vmfd_send_page_shown(PAGE_NAMES[PG_NAV]); }
+        return;
+    }
 #ifndef VMFD_LV_BUILTIN_MEM
     // The location maps are a view of the star map's page ("show the location map").
     if (!strcmp(name, "PLAN")) {
@@ -7908,6 +7916,11 @@ void vmfd_ui_on_page_auto(const char *name, const char *why) {
     }
     if (s_page == PG_SET) {
         vmfd_send_page_shown(PAGE_NAMES[s_page]);  // never pull someone out of Settings
+        return;
+    }
+    // (Already looking at tonight's plan: it stays.)
+    if (s_page == PG_NAV && tonight_on() && !strcmp(name, "NAV")) {
+        vmfd_send_page_shown(PAGE_NAMES[PG_NAV]);
         return;
     }
     vmfd_ui_on_page(name);

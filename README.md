@@ -98,6 +98,11 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 - **Racing standings.** Ask your companion *"what are the racing standings"*, *"who's fastest at Old
   Vanderval"* or *"where do I rank in racing"*. She reads the Murray Cup times from RSI's leaderboards and puts
   them on your panel. Your handle isn't sent: your place is found in the list on your PC.
+- **Tonight's plan on the panels.** The evening planner is now on the Navigation page: your stops in order with
+  arrival times, touch one to set a course, and each is ticked off as you arrive while your companion says what's
+  next. Add stops from the list of places or by voice (*"add Area 18 to the plan"*), let **Best order** find the
+  shortest way round, and undo what you didn't mean. It now counts from where you are, warns when the quantum fuel
+  won't last, and knows when a refuel fixes that.
 
 ## New in 2.0.20
 

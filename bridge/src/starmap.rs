@@ -375,6 +375,16 @@ fn get_json(path: &str) -> Result<J> {
     Ok(serde_json::from_slice(&bytes).context("StarMap's answer isn't JSON")?)
 }
 
+/// The places in a folder (for tests with StarMap's real files).
+#[cfg(test)]
+pub fn from_folder(dir: &std::path::Path) {
+    let load = |f: &str| serde_json::from_slice::<J>(&std::fs::read(dir.join(f)).expect(f)).expect(f);
+    let mut d = DATA.lock().expect("starmap");
+    d.containers = parse_containers(&load("containers.json"));
+    d.pois = parse_pois(&load("pois.json"));
+    d.index();
+}
+
 /// Loads the saved copy, then keeps it fresh (at most one download a day).
 pub fn start() {
     static ONCE: std::sync::Once = std::sync::Once::new();

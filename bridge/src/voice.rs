@@ -106,12 +106,14 @@ pub enum Cmd {
     Events(crate::events::Ask),
     /// The Murray Cup's leaders, from RSI's leaderboards.
     Racing(crate::racing::Ask),
+    /// Tonight's plan (tonight.rs): what's next on it, a stop added, the route started.
+    Tonight(crate::tonight::Ask),
 }
 
 impl Cmd {
     /// Whether it's a question, whose answer is said out loud.
     pub fn answers(&self) -> bool {
-        matches!(self, Cmd::Status | Cmd::WhereAmI | Cmd::Ask(_) | Cmd::Parked(_) | Cmd::Load(_) | Cmd::Finds(_) | Cmd::Events(_) | Cmd::Racing(_) | Cmd::TradeFrom(_) | Cmd::ListWatches | Cmd::Timers(_))
+        matches!(self, Cmd::Status | Cmd::WhereAmI | Cmd::Ask(_) | Cmd::Parked(_) | Cmd::Load(_) | Cmd::Finds(_) | Cmd::Events(_) | Cmd::Racing(_) | Cmd::Tonight(_) | Cmd::TradeFrom(_) | Cmd::ListWatches | Cmd::Timers(_))
     }
 }
 
@@ -422,6 +424,30 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         ("what are the racing standings", Racing(RACES)),
         ("murray cup standings", Racing(RACES)),
         ("who's leading the murray cup", Racing(RACES)),
+        ("show tonight's plan", Page("TONIGHT")),
+        ("open tonight's plan", Page("TONIGHT")),
+        ("show the evening plan", Page("TONIGHT")),
+        ("show my plan", Page("TONIGHT")),
+        ("what's on tonight's plan", Tonight(crate::tonight::Ask::What)),
+        ("what's on the plan", Tonight(crate::tonight::Ask::What)),
+        ("what's next on the plan", Tonight(crate::tonight::Ask::Next)),
+        ("what's my next stop", Tonight(crate::tonight::Ask::Next)),
+        ("where to next", Tonight(crate::tonight::Ask::Next)),
+        ("start tonight's plan", Tonight(crate::tonight::Ask::Start)),
+        ("start the plan", Tonight(crate::tonight::Ask::Start)),
+        ("resume the plan", Tonight(crate::tonight::Ask::Start)),
+        ("stop the plan", Tonight(crate::tonight::Ask::Stop)),
+        ("skip this stop", Tonight(crate::tonight::Ask::Skip)),
+        ("i'm done here", Tonight(crate::tonight::Ask::Done)),
+        ("we're done here", Tonight(crate::tonight::Ask::Done)),
+        ("how long will the evening take", Tonight(crate::tonight::Ask::HowLong)),
+        ("how long is the plan", Tonight(crate::tonight::Ask::HowLong)),
+        ("put the plan in the best order", Tonight(crate::tonight::Ask::Best)),
+        ("add the contract to the plan", Tonight(crate::tonight::Ask::Contract)),
+        ("add a refuel to the plan", Tonight(crate::tonight::Ask::Refuel)),
+        ("add my destination to the plan", Tonight(crate::tonight::Ask::Here)),
+        ("clear the plan", Tonight(crate::tonight::Ask::Clear)),
+        ("bring back the plan", Tonight(crate::tonight::Ask::Undo)),
         ("what events are on", Events(crate::events::Ask::What)),
         ("when's the next event", Events(crate::events::Ask::What)),
         ("where did my money go", Ask(Question::Spent)),
@@ -438,7 +464,6 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         ("find me a trade route", Ask(Question::TradePlan)),
         ("plan a trade run", Ask(Question::TradePlan)),
         ("what's next on the trade run", Ask(Question::TradeNext)),
-        ("what's my next stop", Ask(Question::TradeNext)),
         ("what do i buy here", Ask(Question::TradeNext)),
         ("what do i sell here", Ask(Question::TradeNext)),
         ("start the trade run", TradeRun(1)),
@@ -446,7 +471,6 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         ("stop the trade run", TradeRun(0)),
         ("cancel the trade run", TradeRun(0)),
         ("that's all they have", TradeRun(2)),
-        ("skip this stop", TradeRun(2)),
         ("how do i get to the aaron halo", Ask(Question::Belt)),
         ("how do i get into the belt", Ask(Question::Belt)),
         ("take me to the asteroid belt", Ask(Question::Belt)),
@@ -709,6 +733,9 @@ pub fn command_by_text(text: &str, wake: &str) -> Option<(&'static str, Cmd)> {
     if let Some(a) = crate::racing::ask(&t) {
         return Some(("the racing standings", Cmd::Racing(a)));
     }
+    if let Some(a) = crate::tonight::ask(&t) {
+        return Some(("tonight's plan", if a == crate::tonight::Ask::Show { Cmd::Page("TONIGHT") } else { Cmd::Tonight(a) }));
+    }
     if let Some(a) = crate::events::ask(&t) {
         return Some(("the event calendar", Cmd::Events(a)));
     }
@@ -821,7 +848,7 @@ pub fn companion_commands() -> Vec<&'static str> {
     let mut seen: Vec<Cmd> = Vec::new();
     let mut out = Vec::new();
     for (p, c) in phrases() {
-        let ok = matches!(c, Cmd::Radio(_) | Cmd::Station(_) | Cmd::RadioRequest(_) | Cmd::Action { .. } | Cmd::Page(_) | Cmd::BattleStations | Cmd::Locate | Cmd::LaunchMissile | Cmd::StayAlive(_) | Cmd::Panic | Cmd::Hold { .. } | Cmd::AbortJump | Cmd::Jump | Cmd::Takeoff | Cmd::TradeRun(_) | Cmd::BeltCall | Cmd::BeltArm);
+        let ok = matches!(c, Cmd::Radio(_) | Cmd::Station(_) | Cmd::RadioRequest(_) | Cmd::Action { .. } | Cmd::Page(_) | Cmd::BattleStations | Cmd::Locate | Cmd::LaunchMissile | Cmd::StayAlive(_) | Cmd::Panic | Cmd::Hold { .. } | Cmd::AbortJump | Cmd::Jump | Cmd::Takeoff | Cmd::TradeRun(_) | Cmd::BeltCall | Cmd::BeltArm) || matches!(c, Cmd::Tonight(a) if a != crate::tonight::Ask::Clear);
         if ok && crate::sure::about(&c).is_none() && !seen.contains(&c) {
             seen.push(c);
             out.push(p);

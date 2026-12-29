@@ -45,9 +45,9 @@ static void str_pool_init(void) {
     for (int i = 0; i < VMFD_FIELD_COUNT; i++) {
         bool here = VMFD_FIELDS[i].type == VT_STR;
 #ifdef VMFD_LV_BUILTIN_MEM
-        // The boards with the least memory go without a flight's path, the song search and what each event is about.
+        // The boards with the least memory go without a flight's path, the song search, what each event is about and what you do at each of tonight's stops.
         uint16_t f = VMFD_FIELDS[i].id;
-        if ((f >= VF_PATH_0 && f <= VF_PATH_INFO) || (f >= VF_SONG_FIND && f <= VF_SONG_NOTE) || (f >= VF_CAL_ABOUT_0 && f <= VF_CAL_ABOUT_23)) here = false;
+        if ((f >= VF_PATH_0 && f <= VF_PATH_INFO) || (f >= VF_SONG_FIND && f <= VF_SONG_NOTE) || (f >= VF_CAL_ABOUT_0 && f <= VF_CAL_ABOUT_23) || (f >= VF_PLAN_WHAT_0 && f <= VF_PLAN_WHAT_7)) here = false;
 #endif
         s_str_slot[i] = (int16_t)(here ? n++ : -1);
     }

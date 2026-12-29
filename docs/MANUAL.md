@@ -241,6 +241,7 @@ Where you are, which way to turn, how far it is, and when the sun rises or sets.
 |---|---|
 | **Locate** | Finds you. It types `/showlocation` in the game's chat for you. Do this first. |
 | **Destination** | Opens the list of places. |
+| **Tonight's plan** | The line that says which stop is next. Opens the whole plan. On small screens touch where you're going instead. |
 | **Biomes**, **Places** | What's drawn on the globe. |
 | **Drag the globe** | Turns it. Touch it to put it back or change the view. |
 | **QT mode**, **NAV/SCM**, **Star map**, **ATC** | The same as elsewhere. |
@@ -273,6 +274,35 @@ Where you are, which way to turn, how far it is, and when the sun rises or sets.
 | Ask your companion | What happens |
 |---|---|
 | *where can I refuel* · *where's the nearest refinery* · *where can I get healed* | The nearest, and sets a course if you say yes. |
+
+![Tonight's plan](manual/tonight.webp)
+
+**Tonight's plan** is your evening as a list of stops. Each says when you'd get there, how far it is from the one before, and what you do there. When you arrive, the stop is ticked off, the course is set to the next one, and you're told what there is to do. Times and fuel come from your own jumps in that ship. Going through a jump point can't be timed, so a **+** stands for it.
+
+| Touch | What happens |
+|---|---|
+| **+ Stop** | The list of places. Touch as many as you like, in the order you want them, then **Close**. |
+| **+ Contract**, **+ Refuel**, **+ Destination** | The contract you're tracking, the nearest place with fuel, or where you're heading now. |
+| **Start**, **Hold** | Sets a course to the first open stop and keeps going from there; or leaves your destination alone. |
+| **A stop** | Its buttons: **Set course**, **Done**, **Remove**, earlier or later, and 5 minutes more or less there. |
+| **The ring with its number** | Ticks it off, or opens it again. |
+| **Best order** | The shortest way round what's left, starting where you are. It doesn't know that a pick-up comes before its delivery, so look it over. |
+| **Undo** | Takes back the last change. |
+| **Steering** | Back to the directions. |
+
+| Say | What happens |
+|---|---|
+| *show tonight's plan* | Opens it. |
+| *add Area 18 to the plan* · *add the contract to the plan* · *add a refuel to the plan* | Adds a stop. |
+| *take Orison off the plan* | Takes it away. |
+| *start the plan* · *stop the plan* | Starts the route, or puts it on hold. |
+| *what's my next stop* · *what's on the plan* | Where to next, or all of it. |
+| *skip this stop* · *I'm done here* | On to the next. A skipped stop stays open. |
+| *how long will the evening take* | The time left, and when you'd be done. |
+| *put the plan in the best order* | The shortest way round. |
+| *clear the plan* · *bring back the plan* | Empties it, or puts back what you had. |
+
+The same plan is in the app under **Navigate**, where you can also type what you do at each stop. A trade run puts its own stops here.
 
 ## Star map and location maps
 

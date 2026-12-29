@@ -34,6 +34,7 @@ const PICTURES: &[(&str, &[u8])] = &[
     ("side.webp", include_bytes!("../../../docs/manual/side.webp")),
     ("songs.webp", include_bytes!("../../../docs/manual/songs.webp")),
     ("timers.webp", include_bytes!("../../../docs/manual/timers.webp")),
+    ("tonight.webp", include_bytes!("../../../docs/manual/tonight.webp")),
     ("vitals.webp", include_bytes!("../../../docs/manual/vitals.webp")),
     ("weapons.webp", include_bytes!("../../../docs/manual/weapons.webp")),
     ("wikelo.webp", include_bytes!("../../../docs/manual/wikelo.webp")),

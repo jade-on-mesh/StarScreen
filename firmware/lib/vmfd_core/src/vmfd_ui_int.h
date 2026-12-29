@@ -149,6 +149,14 @@ void ui_plan_show_route(void);
 void ui_rock_show(int mass, int res);
 void timers_build(lv_obj_t *content, lv_obj_t *rail);   // timers and the Executive Hangar (vmfd_ui_timers.c)
 void timers_update(void);
+void tonight_build(lv_obj_t *content, lv_obj_t *rail);  // tonight's plan, a view of the NAV page (vmfd_ui_tonight.c)
+void tonight_update(void);
+void ui_tonight_cb(lv_event_t *e);                       // opens it
+bool tonight_on(void);
+void tonight_show(bool on);
+lv_obj_t *ui_tonight_strip(lv_obj_t *parent);            // the line about it on the steering view
+void ui_tonight_strip_update(lv_obj_t *b, bool room);
+void ui_pick_add(void);                                  // the list of places, to add stops from
 void alerts_build(lv_obj_t *content, lv_obj_t *rail);   // what needs your attention (vmfd_ui_alerts.c)
 void alerts_update(void);
 void ui_list_open(int list);                 // one of the bridge's lists, over the page

@@ -830,6 +830,27 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_CAL_ABOUT_21           0x1BA5  /* str: See cal_about_0 */
 #define VF_CAL_ABOUT_22           0x1BA6  /* str: See cal_about_0 */
 #define VF_CAL_ABOUT_23           0x1BA7  /* str: See cal_about_0 */
+#define VF_PLAN_SUM               0x1BA8  /* str: Tonight's plan: "running|stops|done|time left|when it ends|fuel it takes, % (-1 not known)|fuel now, % (-1)|aUEC|first stop listed (from 0)|1 a change can be taken back|1 a trade run" */
+#define VF_PLAN_NEXT              0x1BA9  /* str: The next stop: "2|5|place|21:40|what you do there" */
+#define VF_PLAN_WARN              0x1BAA  /* str: What to look out for ("Quantum fuel runs out before Area18") */
+#define VF_PLAN_NOTE              0x1BAB  /* str: What the last thing asked of the plan did ("Saves 6 min"), shown once */
+#define VF_PLAN_SAID              0x1BAC  /* i32: Goes up with each plan_note */
+#define VF_PLAN_ROW_0             0x1BAD  /* str: A stop: "number (from 0)|0 open, 1 going there, 2 done, 3 the fuel runs out first, 4 not on the map|the way there: Q jump, F flown, G gate, H here, then distance and time|21:40|minutes there|place" */
+#define VF_PLAN_ROW_1             0x1BAE  /* str: See plan_row_0 */
+#define VF_PLAN_ROW_2             0x1BAF  /* str: See plan_row_0 */
+#define VF_PLAN_ROW_3             0x1BB0  /* str: See plan_row_0 */
+#define VF_PLAN_ROW_4             0x1BB1  /* str: See plan_row_0 */
+#define VF_PLAN_ROW_5             0x1BB2  /* str: See plan_row_0 */
+#define VF_PLAN_ROW_6             0x1BB3  /* str: See plan_row_0 */
+#define VF_PLAN_ROW_7             0x1BB4  /* str: See plan_row_0 */
+#define VF_PLAN_WHAT_0            0x1BB5  /* str: What you do at the stop in plan_row_0 */
+#define VF_PLAN_WHAT_1            0x1BB6  /* str: See plan_what_0 */
+#define VF_PLAN_WHAT_2            0x1BB7  /* str: See plan_what_0 */
+#define VF_PLAN_WHAT_3            0x1BB8  /* str: See plan_what_0 */
+#define VF_PLAN_WHAT_4            0x1BB9  /* str: See plan_what_0 */
+#define VF_PLAN_WHAT_5            0x1BBA  /* str: See plan_what_0 */
+#define VF_PLAN_WHAT_6            0x1BBB  /* str: See plan_what_0 */
+#define VF_PLAN_WHAT_7            0x1BBC  /* str: See plan_what_0 */
 
-#define VMFD_FIELD_COUNT 824
+#define VMFD_FIELD_COUNT 845
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

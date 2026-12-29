@@ -1653,6 +1653,48 @@ pub mod id {
     pub const CAL_ABOUT_22: u16 = 0x1BA6;
     /// See cal_about_0
     pub const CAL_ABOUT_23: u16 = 0x1BA7;
+    /// Tonight's plan: "running|stops|done|time left|when it ends|fuel it takes, % (-1 not known)|fuel now, % (-1)|aUEC|first stop listed (from 0)|1 a change can be taken back|1 a trade run"
+    pub const PLAN_SUM: u16 = 0x1BA8;
+    /// The next stop: "2|5|place|21:40|what you do there"
+    pub const PLAN_NEXT: u16 = 0x1BA9;
+    /// What to look out for ("Quantum fuel runs out before Area18")
+    pub const PLAN_WARN: u16 = 0x1BAA;
+    /// What the last thing asked of the plan did ("Saves 6 min"), shown once
+    pub const PLAN_NOTE: u16 = 0x1BAB;
+    /// Goes up with each plan_note
+    pub const PLAN_SAID: u16 = 0x1BAC;
+    /// A stop: "number (from 0)|0 open, 1 going there, 2 done, 3 the fuel runs out first, 4 not on the map|the way there: Q jump, F flown, G gate, H here, then distance and time|21:40|minutes there|place"
+    pub const PLAN_ROW_0: u16 = 0x1BAD;
+    /// See plan_row_0
+    pub const PLAN_ROW_1: u16 = 0x1BAE;
+    /// See plan_row_0
+    pub const PLAN_ROW_2: u16 = 0x1BAF;
+    /// See plan_row_0
+    pub const PLAN_ROW_3: u16 = 0x1BB0;
+    /// See plan_row_0
+    pub const PLAN_ROW_4: u16 = 0x1BB1;
+    /// See plan_row_0
+    pub const PLAN_ROW_5: u16 = 0x1BB2;
+    /// See plan_row_0
+    pub const PLAN_ROW_6: u16 = 0x1BB3;
+    /// See plan_row_0
+    pub const PLAN_ROW_7: u16 = 0x1BB4;
+    /// What you do at the stop in plan_row_0
+    pub const PLAN_WHAT_0: u16 = 0x1BB5;
+    /// See plan_what_0
+    pub const PLAN_WHAT_1: u16 = 0x1BB6;
+    /// See plan_what_0
+    pub const PLAN_WHAT_2: u16 = 0x1BB7;
+    /// See plan_what_0
+    pub const PLAN_WHAT_3: u16 = 0x1BB8;
+    /// See plan_what_0
+    pub const PLAN_WHAT_4: u16 = 0x1BB9;
+    /// See plan_what_0
+    pub const PLAN_WHAT_5: u16 = 0x1BBA;
+    /// See plan_what_0
+    pub const PLAN_WHAT_6: u16 = 0x1BBB;
+    /// See plan_what_0
+    pub const PLAN_WHAT_7: u16 = 0x1BBC;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -2480,4 +2522,25 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1BA5, "cal_about_21", Ty::Str),
     (0x1BA6, "cal_about_22", Ty::Str),
     (0x1BA7, "cal_about_23", Ty::Str),
+    (0x1BA8, "plan_sum", Ty::Str),
+    (0x1BA9, "plan_next", Ty::Str),
+    (0x1BAA, "plan_warn", Ty::Str),
+    (0x1BAB, "plan_note", Ty::Str),
+    (0x1BAC, "plan_said", Ty::I32),
+    (0x1BAD, "plan_row_0", Ty::Str),
+    (0x1BAE, "plan_row_1", Ty::Str),
+    (0x1BAF, "plan_row_2", Ty::Str),
+    (0x1BB0, "plan_row_3", Ty::Str),
+    (0x1BB1, "plan_row_4", Ty::Str),
+    (0x1BB2, "plan_row_5", Ty::Str),
+    (0x1BB3, "plan_row_6", Ty::Str),
+    (0x1BB4, "plan_row_7", Ty::Str),
+    (0x1BB5, "plan_what_0", Ty::Str),
+    (0x1BB6, "plan_what_1", Ty::Str),
+    (0x1BB7, "plan_what_2", Ty::Str),
+    (0x1BB8, "plan_what_3", Ty::Str),
+    (0x1BB9, "plan_what_4", Ty::Str),
+    (0x1BBA, "plan_what_5", Ty::Str),
+    (0x1BBB, "plan_what_6", Ty::Str),
+    (0x1BBC, "plan_what_7", Ty::Str),
 ];

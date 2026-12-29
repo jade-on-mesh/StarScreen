@@ -255,6 +255,7 @@ mark { background: var(--mark); color: var(--mark-text); border-radius: 3px; }
 <table class="t"><thead><tr><th>Touch</th><th>What happens</th></tr></thead><tbody>
 <tr><td><b>Locate</b></td><td>Finds you. It types <code>/showlocation</code> in the game's chat for you. Do this first.</td></tr>
 <tr><td><b>Destination</b></td><td>Opens the list of places.</td></tr>
+<tr><td><b>Tonight's plan</b></td><td>The line that says which stop is next. Opens the whole plan. On small screens touch where you're going instead.</td></tr>
 <tr><td><b>Biomes</b>, <b>Places</b></td><td>What's drawn on the globe.</td></tr>
 <tr><td><b>Drag the globe</b></td><td>Turns it. Touch it to put it back or change the view.</td></tr>
 <tr><td><b>QT mode</b>, <b>NAV/SCM</b>, <b>Star map</b>, <b>ATC</b></td><td>The same as elsewhere.</td></tr>
@@ -283,6 +284,30 @@ mark { background: var(--mark); color: var(--mark-text); border-radius: 3px; }
 <table class="t-say"><thead><tr><th>Ask your companion</th><th>What happens</th></tr></thead><tbody>
 <tr><td><q class="say">where can I refuel</q> <q class="say">where's the nearest refinery</q> <q class="say">where can I get healed</q></td><td>The nearest, and sets a course if you say yes.</td></tr>
 </tbody></table>
+<figure><img src="manual/tonight.webp" alt="Tonight&#x27;s plan" width="800" height="480" loading="lazy"></figure>
+<p><b>Tonight's plan</b> is your evening as a list of stops. Each says when you'd get there, how far it is from the one before, and what you do there. When you arrive, the stop is ticked off, the course is set to the next one, and you're told what there is to do. Times and fuel come from your own jumps in that ship. Going through a jump point can't be timed, so a <b>+</b> stands for it.</p>
+<table class="t"><thead><tr><th>Touch</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>+ Stop</b></td><td>The list of places. Touch as many as you like, in the order you want them, then <b>Close</b>.</td></tr>
+<tr><td><b>+ Contract</b>, <b>+ Refuel</b>, <b>+ Destination</b></td><td>The contract you're tracking, the nearest place with fuel, or where you're heading now.</td></tr>
+<tr><td><b>Start</b>, <b>Hold</b></td><td>Sets a course to the first open stop and keeps going from there; or leaves your destination alone.</td></tr>
+<tr><td><b>A stop</b></td><td>Its buttons: <b>Set course</b>, <b>Done</b>, <b>Remove</b>, earlier or later, and 5 minutes more or less there.</td></tr>
+<tr><td><b>The ring with its number</b></td><td>Ticks it off, or opens it again.</td></tr>
+<tr><td><b>Best order</b></td><td>The shortest way round what's left, starting where you are. It doesn't know that a pick-up comes before its delivery, so look it over.</td></tr>
+<tr><td><b>Undo</b></td><td>Takes back the last change.</td></tr>
+<tr><td><b>Steering</b></td><td>Back to the directions.</td></tr>
+</tbody></table>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">show tonight's plan</q></td><td>Opens it.</td></tr>
+<tr><td><q class="say">add Area 18 to the plan</q> <q class="say">add the contract to the plan</q> <q class="say">add a refuel to the plan</q></td><td>Adds a stop.</td></tr>
+<tr><td><q class="say">take Orison off the plan</q></td><td>Takes it away.</td></tr>
+<tr><td><q class="say">start the plan</q> <q class="say">stop the plan</q></td><td>Starts the route, or puts it on hold.</td></tr>
+<tr><td><q class="say">what's my next stop</q> <q class="say">what's on the plan</q></td><td>Where to next, or all of it.</td></tr>
+<tr><td><q class="say">skip this stop</q> <q class="say">I'm done here</q></td><td>On to the next. A skipped stop stays open.</td></tr>
+<tr><td><q class="say">how long will the evening take</q></td><td>The time left, and when you'd be done.</td></tr>
+<tr><td><q class="say">put the plan in the best order</q></td><td>The shortest way round.</td></tr>
+<tr><td><q class="say">clear the plan</q> <q class="say">bring back the plan</q></td><td>Empties it, or puts back what you had.</td></tr>
+</tbody></table>
+<p>The same plan is in the app under <b>Navigate</b>, where you can also type what you do at each stop. A trade run puts its own stops here.</p>
 </section><section id="star-map-and-location-maps">
 <h2>Star map and location maps</h2>
 <figure><img src="manual/map.webp" alt="The Star Map page" width="800" height="480" loading="lazy"></figure>

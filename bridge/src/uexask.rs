@@ -76,7 +76,7 @@ fn words(s: &str) -> Vec<String> {
 }
 
 /// Edits between two words (spoken names come out spelled every which way: "quantanium").
-fn edits(a: &str, b: &str) -> usize {
+pub fn edits(a: &str, b: &str) -> usize {
     let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
     let mut prev: Vec<usize> = (0..=b.len()).collect();
     for i in 1..=a.len() {

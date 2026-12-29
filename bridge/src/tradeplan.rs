@@ -532,7 +532,7 @@ pub fn start(dir: &Path, r: &Route) -> bool {
     let Some(stops) = crate::trade::market(|m| stops(r, m)).filter(|s| !s.is_empty()) else { return false };
     let profit = |s: &Stop| s.todo.iter().map(|t| if t.sell { t.scu * t.price } else { -t.scu * t.price }).sum::<f64>();
     crate::plan::stop_route(dir);
-    crate::plan::set_stops(dir, stops.iter().map(|s| crate::plan::Stop { key: s.key.clone(), name: s.name.clone(), what: what(s), stay_min: 8.0, profit: profit(s) }).collect());
+    crate::plan::set_stops(dir, stops.iter().map(|s| crate::plan::Stop { key: s.key.clone(), name: s.name.clone(), what: what(s), stay_min: 8.0, profit: profit(s), done: false }).collect());
     let here = crate::trade::here().map(|h| h.0);
     // Already at the first stop: Navigation goes for the one after.
     let first = usize::from(here == Some(stops[0].term));
@@ -542,7 +542,7 @@ pub fn start(dir: &Path, r: &Route) -> bool {
 }
 
 fn go(dir: &Path, stop: usize) {
-    if let Some(t) = crate::plan::start(dir, stop).and_then(|k| crate::navigator::Target::parse(&k)) {
+    if let Some(t) = crate::plan::run_to(dir, stop).and_then(|k| crate::navigator::Target::parse(&k)) {
         crate::navigator::APP_CMDS.lock().expect("nav cmds").push(crate::navigator::Cmd::Set(t));
     }
 }

@@ -287,6 +287,35 @@ pub fn spoken_number(s: &str) -> Option<f32> {
     any.then_some((total + cur) as f32)
 }
 
+/// The numbers in what was said, in figures: "area eighteen" -> "area 18".
+pub fn digits(t: &str) -> String {
+    let number = |w: &str| w.len() > 2 && !matches!(w, "and" | "half") && spoken_number(w).is_some();
+    let mut out: Vec<String> = Vec::new();
+    let mut run: Vec<&str> = Vec::new();
+    for w in t.split_whitespace().chain([""]) {
+        if number(w) {
+            run.push(w);
+            continue;
+        }
+        if !run.is_empty() {
+            // ("one two" is two numbers, "twenty one" is one.)
+            let tens = |w: &str| spoken_number(w).is_some_and(|n| n >= 20.0) || matches!(w, "hundred" | "thousand");
+            let mut parts: Vec<Vec<&str>> = Vec::new();
+            for r in run.drain(..) {
+                match parts.last_mut() {
+                    Some(p) if p.last().is_some_and(|l| tens(l)) || matches!(r, "hundred" | "thousand") => p.push(r),
+                    _ => parts.push(vec![r]),
+                }
+            }
+            out.extend(parts.iter().filter_map(|p| spoken_number(&p.join(" "))).map(|n| format!("{n:.0}")));
+        }
+        if !w.is_empty() {
+            out.push(w.to_owned());
+        }
+    }
+    out.join(" ")
+}
+
 /// A sentence that is a numbered watch ("gear up above two hundred meters"), with the number in
 /// the watch's own unit (metres, seconds, minutes, percent).
 pub fn numbered(text: &str) -> Option<Cmd> {
