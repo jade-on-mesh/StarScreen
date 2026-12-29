@@ -93,7 +93,7 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
-## Coming next (not in a release yet)
+## New in 2.0.21
 
 - **Racing standings.** Ask your companion *"what are the racing standings"*, *"who's fastest at Old
   Vanderval"* or *"where do I rank in racing"*. She reads the Murray Cup times from RSI's leaderboards and puts
@@ -112,7 +112,7 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
   styles, or pick one in Options › Radio.
 - **Speakers on the 2.8" and 4.0" CYDs.** The start-up sound only buzzed on the small speakers these boards take:
   its low notes are out of their reach. Low notes are now played octaves higher there, quiet sounds are cleaner,
-  and the sound no longer waits on the serial port.
+  and the sound no longer waits on the serial port. If yours still buzzes, please open an issue.
 - **Landing at Levski as a passenger.** With *Let The People's Radio know when I land at Levski* on, you can be
   welcomed when someone else flew you in too: it counts from the first thing you buy, or the first ship you call
   up, within half an hour of coming in.
