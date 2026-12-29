@@ -1256,7 +1256,8 @@ static void update_qt(void) {
     if (s == 4 ? vmfd_get_f(VF_QT_SPEED, &v) : vmfd_get_f(VF_SPEED, &v)) {
         const char *unit;
         char n[24];
-        ui_fmt_speed(n, sizeof n, v, &unit);
+        if (s == 4 && v < 100000.0f) { snprintf(n, sizeof n, "%.1f", v / 1000.0f); unit = "km/s"; }
+        else ui_fmt_speed(n, sizeof n, v, &unit);
         snprintf(b, sizeof b, "%s %s", n, unit);
         ui_readout_set(W.qt_speed, b, SEV_OK);
     } else ui_readout_set(W.qt_speed, "--", SEV_NONE);

@@ -1008,8 +1008,8 @@ void ui_fmt_duration(char *out, size_t n, float s) {
 }
 
 void ui_fmt_speed(char *out, size_t n, float mps, const char **unit) {
-    if (mps >= 10000000.0f) {
-        // Quantum speeds: thousands of km/s read better as a fraction of light speed.
+    if (mps >= 0.25f * 299792458.0f) {
+        // Quantum speeds: from a quarter of light speed on, as a fraction of it.
         snprintf(out, n, "%.2f", mps / 299792458.0f);
         *unit = "c";
     } else if (mps >= 100000.0f) {

@@ -84,6 +84,7 @@ mod voiceaudio;
 mod vosk;
 mod companion;
 mod crew;
+mod did;
 mod instructor;
 mod inventory;
 mod itemfinder;
@@ -814,6 +815,23 @@ async fn main() -> Result<()> {
                     (req.reply)(1);
                     continue;
                 }
+                // A key pressed on purpose, where the game takes the action and does nothing.
+                if let Some(a) = req.action.strip_prefix("key:") {
+                    let a = a.to_owned();
+                    let ok = match tokio::task::spawn_blocking(move || keybinds::press_action(&a, 0)).await {
+                        Ok(Ok(input)) => {
+                            tracing::info!(action = req.action, input, "pressed the action's key");
+                            true
+                        }
+                        Ok(Err(e)) => {
+                            tracing::info!(action = req.action, "no key to press: {e}");
+                            false
+                        }
+                        Err(_) => false,
+                    };
+                    (req.reply)(if ok { 1 } else { status::NOT_ALLOWED });
+                    continue;
+                }
                 let (channel, allow) = game_links.read().expect("links").clone();
                 let link = channel.borrow().clone();
                 let Some(link) = link else {
@@ -1044,6 +1062,7 @@ async fn main() -> Result<()> {
     let mut takeoff = takeoff::Takeoff::new(std::time::Instant::now());
     let mut flightcalc = flightcalc::FlightCalc::new(&paths::data_dir());
     let mut qt_stages = qtstage::Stages::default();
+    let mut did = did::Did::default();
     let mut qt_calls = qtstage::Caller::default();
     let mut threat = threat::Threat::default();
     let mut comms = comms::Comms::default();
@@ -1570,6 +1589,7 @@ async fn main() -> Result<()> {
                 logbook.publish(&mut snap);
                 flightcalc.apply(&mut snap, now);
                 qt_stages.apply(&mut snap, now);
+                did::settle_coupled(&mut snap);
                 combat.apply(&mut snap, now);
                 threat.apply(&mut snap, now);
                 comms.apply(&mut snap, now);
@@ -2295,16 +2315,25 @@ async fn main() -> Result<()> {
                     voice::Cmd::Action { action, field, want } => {
                         // Said one way ("gear down"): the action that sets it, whatever it is now.
                         // Only where the game can't, it's flipped, if it isn't that way already.
-                        let set = want.and_then(|w| actions::set_to(action, w));
-                        if set.is_none() && want.is_some_and(|w| field != 0 && voice::already(&live, field, w)) {
+                        // Then it's watched, and tried another way if the ship doesn't change.
+                        if want.is_some_and(|w| actions::set_to(action, w).is_none() && field != 0 && voice::already(&live, field, w)) {
                             continue;
                         }
-                        let req = ActionRequest { panel: "voice".into(), action: set.unwrap_or(action).to_owned(), hold_ms: 0, reply: Box::new(|_| {}) };
-                        let _ = act_tx.try_send(req);
+                        match did.ask(&live, action, want, now) {
+                            Some(d) => do_it(d, &act_tx),
+                            None => tracing::info!("voice: {phrase}: it's that way already"),
+                        }
                     }
                 }
                 }
             }
+        }
+        // Did what was said happen?
+        for a in std::mem::take(&mut *did::REFUSED.lock().expect("refused")) {
+            did.refused(a);
+        }
+        for d in did.tick(&live, now) {
+            do_it(d, &act_tx);
         }
         // The armed gear: down once the ground is close enough (radar altitude), in a ship.
         if let Some(h) = gear_armed {
@@ -3183,6 +3212,27 @@ fn tell(panel: &str, code: u8) {
             *voice::SAY_LATER.lock().expect("say later") = Some(line.to_owned());
         }
     }
+}
+
+/// Asks the game for a spoken command, over telemetry or by its key.
+fn do_it(d: did::Do, act_tx: &tokio::sync::mpsc::Sender<ActionRequest>) {
+    let (action, name) = match d {
+        did::Do::Act(a) => (a.to_owned(), a),
+        did::Do::Key(a) => (format!("key:{a}"), a),
+        did::Do::Say(line) => {
+            *voice::SAY_LATER.lock().expect("say later") = Some(line.to_owned());
+            return;
+        }
+    };
+    let by_key = matches!(d, did::Do::Key(_));
+    let reply = Box::new(move |code: u8| {
+        if code == 1 {
+            tracing::info!("voice: the game took {name}{}", if by_key { " (its key)" } else { "" });
+        } else if !by_key {
+            did::REFUSED.lock().expect("refused").push(name);
+        }
+    });
+    let _ = act_tx.try_send(ActionRequest { panel: "voice".into(), action, hold_ms: 0, reply });
 }
 
 /// Carries out what the take-off asks for. What it says goes out as an answer that came back.

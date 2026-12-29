@@ -67,6 +67,7 @@ Good to know:
 
 - Politeness is fine: "Computer, could you put the lights on please" works.
 - If the ship is already the way you asked for, nothing happens. "Gear down" never raises it.
+- After a command that sets something, StarScreen checks that the ship changed. If it didn't, it tries another way, and tells you if none worked.
 - **"Are you sure?"** Ejecting, self destruct and dumping volatile cargo ask first. Answer *yes*, *confirm*, *affirmative* or *do it*. To back out: *no*, *negative*, *cancel* or *belay that*.
 - **Commands you never gave?** After the first *computer*, commands work without it until the game closes, so talk that sounds like one can set it off. Turn up **How sure a command must be** under **Options › Voice and companion**, or switch on **Always need the wake word** there.
 - If it keeps mishearing one command, use **Teach** beside it in Options: say it three times and it learns how you say it. (With the Vosk speech engine.)

@@ -102,6 +102,11 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
   work without it, a command without it has to be heard more clearly, and nothing chimes unless it counts. Two
   new settings under Options › Voice and companion: *How sure a command must be*, and *Always need the wake
   word*. Turning *Microphone sensitivity* below 100% now really shuts out sound that's too quiet to be you.
+- **"Couple" and "decouple" work.** The game says yes to the actions StarScreen used for them and then does
+  nothing. Spoken commands that set something now get checked: if the ship doesn't change within a few seconds,
+  StarScreen tries another way (the toggle, then your key), and tells you if none of them worked. The panels
+  also show when you're flying decoupled; the game's own reading left that blank.
+- **Quantum speed in km/s** until you reach a quarter of light speed, then as a fraction of it (c).
 
 ## New in 2.0.19
 

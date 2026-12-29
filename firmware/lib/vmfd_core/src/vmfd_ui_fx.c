@@ -893,8 +893,11 @@ static void draw_tunnel(lv_layer_t *layer) {
         int g = vmfd_i(VF_QT_STAGE, 0), sh = lv_font_get_line_height(F.value);
         char n[24], line[64];
         const char *unit = "";
-        if (isfinite(qs) && qs > 0) { ui_fmt_speed(n, sizeof n, qs, &unit); snprintf(line, sizeof line, "%s   %s %s", ui_up(stage), n, unit); }
-        else snprintf(line, sizeof line, "%s", ui_up(stage));
+        if (isfinite(qs) && qs > 0) {
+            if (qs < 100000.0f) { snprintf(n, sizeof n, "%.1f", qs / 1000.0f); unit = "km/s"; }
+            else ui_fmt_speed(n, sizeof n, qs, &unit);
+            snprintf(line, sizeof line, "%s   %s %s", ui_up(stage), n, unit);
+        } else snprintf(line, sizeof line, "%s", ui_up(stage));
         int top = cy + 4 + lv_font_get_line_height(F.huge), room = by - top;
         if (room >= sh) {
             int y = top + (room - sh) / 2;
