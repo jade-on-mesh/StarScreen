@@ -1213,6 +1213,8 @@ pub enum Heard {
     Level(u8),
     /// The wake word was heard (the tone has played).
     Wake,
+    /// It may be the wake word (heard so far, not settled): for the app's light only.
+    MaybeWake,
 }
 
 /// What the app shows about voice commands, to find out why they don't work.
@@ -1248,6 +1250,35 @@ pub struct Voice {
     pub rx: mpsc::Receiver<Heard>,
     pub wake: String,
     pub list: Vec<(&'static str, Cmd)>,
+    /// The wake word has been heard this play session.
+    session: bool,
+    /// What the helper was last told to be sure of, percent.
+    told_sure: u8,
+}
+
+/// How sure the recogniser must be before a command counts, percent (Options).
+pub static SURE_PC: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(SURE_DEFAULT);
+pub const SURE_DEFAULT: u8 = 45;
+/// Every command needs the wake word, also after it's been heard once (Options).
+pub static ALWAYS_WAKE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// How sure it must be, 0..1. Without the wake word, talk that only sounds like a command gets this
+/// far too, so it has to be surer; not for an answer or a call for help.
+pub fn needed(phrase: &str, alone: bool) -> f32 {
+    let base = f32::from(SURE_PC.load(std::sync::atomic::Ordering::Relaxed).clamp(30, 95)) / 100.0;
+    if alone && !urgent(phrase) {
+        (base + ALONE_MORE).min(0.95)
+    } else {
+        base
+    }
+}
+const ALONE_MORE: f32 = 0.1;
+fn urgent(phrase: &str) -> bool {
+    static LIST: std::sync::LazyLock<Vec<&'static str>> = std::sync::LazyLock::new(urgent_phrases);
+    LIST.contains(&phrase)
+}
+fn urgent_phrases() -> Vec<&'static str> {
+    grammar_phrases().into_iter().filter(|(_, c)| matches!(c, Cmd::Sure(_) | Cmd::Panic | Cmd::Evade)).map(|(p, _)| p).collect()
 }
 
 impl Voice {
@@ -1317,6 +1348,8 @@ impl Voice {
                     }
                 } else if line == "WAKE" {
                     Heard::Wake
+                } else if line == "HYP" {
+                    Heard::MaybeWake
                 } else if let Some(p) = line.strip_prefix("PROBLEM ") {
                     Heard::Problem(p.to_owned())
                 } else if let Some(l) = line.strip_prefix("LEVEL ") {
@@ -1364,6 +1397,7 @@ impl Voice {
             let all: Vec<&str> = list.iter().map(|(p, _)| *p).collect();
             let quiet: Vec<&str> = list.iter().filter(|(_, c)| matches!(c, Cmd::Talk | Cmd::StopListening | Cmd::SongAsk)).map(|(p, _)| *p).collect();
             writeln!(stdin, "QUIET {}", quiet.join("|"))?;
+            writeln!(stdin, "URGENT {}", urgent_phrases().join("|"))?;
             let calls = call_phrases();
             if !calls.is_empty() {
                 writeln!(stdin, "CALL {}", calls.join("|"))?;
@@ -1371,7 +1405,7 @@ impl Voice {
             writeln!(stdin, "PHRASES {}|{}", wake, all.join("|"))?;
         }
         stdin.flush()?;
-        Ok(Voice { child, stdin, vosk_stop, rx, wake: wake.to_owned(), list })
+        Ok(Voice { child, stdin, vosk_stop, rx, wake: wake.to_owned(), list, session: false, told_sure: 0 })
     }
 
     /// Tell the helper to stay silent (no chime) for everything but the resume phrase, or not.
@@ -1384,6 +1418,18 @@ impl Voice {
 
     /// Commands without the wake word, for the rest of the play session (or not).
     pub fn set_awake(&mut self, on: bool) {
+        self.session = on;
+    }
+
+    /// Keeps the recogniser to the settings. `asking`: "Are you sure?" waits for a plain yes or no.
+    pub fn tune(&mut self, asking: bool) {
+        let sure = SURE_PC.load(std::sync::atomic::Ordering::Relaxed);
+        if sure != self.told_sure {
+            self.told_sure = sure;
+            let _ = writeln!(self.stdin, "SURE {:.0} {:.0}", needed("", false) * 100.0, needed("", true) * 100.0);
+            let _ = self.stdin.flush();
+        }
+        let on = self.session && (asking || !ALWAYS_WAKE.load(std::sync::atomic::Ordering::Relaxed));
         if AWAKE.swap(on, std::sync::atomic::Ordering::Relaxed) == on {
             return;
         }
@@ -1467,6 +1513,18 @@ mod tests {
         ] {
             assert_eq!(command_by_text(t, "computer").map(|x| x.1), Some(c), "{t}");
         }
+    }
+
+    #[test]
+    fn surer_without_the_wake_word() {
+        assert!((needed("gear down", false) - 0.45).abs() < 1e-6 && (needed("gear down", true) - 0.55).abs() < 1e-6);
+        // An answer and a call for help never need more.
+        for (p, c) in grammar_phrases() {
+            if matches!(c, Cmd::Sure(_) | Cmd::Evade | Cmd::Panic) {
+                assert!((needed(p, true) - 0.45).abs() < 1e-6, "{p}");
+            }
+        }
+        assert!(urgent("yes") && urgent("no"));
     }
 
     #[test]

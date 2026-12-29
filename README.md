@@ -93,6 +93,16 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## Coming next (not in a release yet)
+
+- **Your companion can call out a quantum jump**: spooling, calibrating, ready, speeding up, cruising, slowing
+  down. Switch it on under Options › Voice and companion (*Calls out quantum travel*, off by default). Jumps
+  under 25 seconds are left alone.
+- **Voice commands are set off less by ordinary talk.** The wake word has to be heard properly before commands
+  work without it, a command without it has to be heard more clearly, and nothing chimes unless it counts. Two
+  new settings under Options › Voice and companion: *How sure a command must be*, and *Always need the wake
+  word*. Turning *Microphone sensitivity* below 100% now really shuts out sound that's too quiet to be you.
+
 ## New in 2.0.19
 
 - **A new look for The People's Radio's logo**, drawn to sit beside the other stations' covers and stay

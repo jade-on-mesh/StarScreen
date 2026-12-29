@@ -154,9 +154,151 @@ impl Stages {
     }
 }
 
+/// What your companion says as each part begins (fixed lines, made once in the voice).
+type Lines = (&'static str, &'static [&'static str]);
+fn lines(stage: u8) -> Option<Lines> {
+    Some(match stage {
+        SPOOLING => ("qt_spooling", &["Spooling the quantum drive.", "Quantum drive's spooling up.", "Drive's charging."]),
+        SPOOLED => ("qt_spooled", &["Drive's spooled. Line us up.", "Spooled. Point us at it.", "We're charged. Line up the jump."]),
+        CALIBRATING => ("qt_calibrating", &["Calibrating.", "Calibrating. Hold her steady.", "Locking on."]),
+        READY => ("qt_ready", &["Ready to jump.", "Calibrated. Ready when you are.", "We're good to jump."]),
+        SPEEDING_UP => ("qt_speeding", &["Engaged. Speeding up.", "We're off. Picking up speed.", "In quantum, and speeding up."]),
+        CRUISING => ("qt_cruising", &["Cruising.", "Top speed. We're cruising.", "At cruise."]),
+        SLOWING => ("qt_slowing", &["Slowing down.", "Coming off cruise. Slowing down.", "Slowing for arrival."]),
+        DROPPED => ("qt_dropped", &["We've dropped out early.", "Out of quantum, and short of it.", "That's us out early."]),
+        COOLING => ("qt_cooling", &["Drive's cooling down.", "Letting the drive cool.", "Quantum drive cooling."]),
+        _ => return None,
+    })
+}
+
+/// When to call a part out. The drive goes back and forth between lining up and calibrating as the
+/// nose swings about, so what comes before a jump is said once for each jump. A short hop is over
+/// before three calls would be.
+#[derive(Default)]
+pub struct Caller {
+    stage: u8,
+    since: Option<Instant>,
+    /// This part has been called, or isn't going to be.
+    done: bool,
+    /// Parts said since the last jump, a bit each.
+    said: u16,
+    short: bool,
+    last: Option<Instant>,
+    out_at: Option<Instant>,
+}
+
+const SHORT_S: f32 = 25.0;
+
+impl Caller {
+    /// `idle`: she isn't busy talking or listening.
+    pub fn tick(&mut self, snap: &Snapshot, idle: bool, now: Instant) -> Option<Lines> {
+        let stage = match snap.get(id::QT_STAGE) {
+            Value::U8(v) => *v,
+            _ => 0,
+        };
+        let secs = |t: Option<Instant>| t.map_or(f32::MAX, |t| now.duration_since(t).as_secs_f32());
+        if stage != self.stage || self.since.is_none() {
+            let first = self.since.is_none();
+            let was = std::mem::replace(&mut self.stage, stage);
+            self.since = Some(now);
+            // (Already under way when StarScreen started: nothing to announce.)
+            self.done = first || (stage < ENGAGING && self.said & 1 << stage != 0);
+            if (SPEEDING_UP..=TRAVELLING).contains(&stage) && !(SPEEDING_UP..=TRAVELLING).contains(&was) {
+                self.said = 0;
+                self.short = f(snap, id::QT_ETA).is_some_and(|e| e < SHORT_S);
+            }
+            // Charging again after a jump: all of it is news again.
+            if stage == SPOOLING && self.said >> SPEEDING_UP != 0 {
+                self.said = 0;
+                self.done = first;
+            }
+            if matches!(stage, ARRIVED | DROPPED) {
+                self.out_at = Some(now);
+            }
+        }
+        let held = secs(self.since);
+        // The drive has been off for a while: the next jump starts afresh.
+        if stage == 0 && held > 30.0 {
+            self.said = 0;
+        }
+        if self.done {
+            return None;
+        }
+        let (after, skip) = match stage {
+            SPOOLING => (1.0, secs(self.out_at) < 20.0),
+            // Only as news of a charge just finished, not each time the nose leaves the mark.
+            SPOOLED => (2.0, self.said >> SPOOLING & 1 == 0 || self.said >> CALIBRATING != 0),
+            CALIBRATING => (1.0, secs(self.out_at) < 20.0 || self.said >> READY != 0),
+            READY => (0.5, secs(self.out_at) < 20.0),
+            SPEEDING_UP => (0.8, self.short),
+            CRUISING | SLOWING => (0.2, self.short),
+            _ => (0.3, false),
+        };
+        // Too late to be news.
+        if skip || held > after + 4.0 {
+            self.done = true;
+            return None;
+        }
+        if held < after || !idle || secs(self.last) < 2.5 {
+            return None;
+        }
+        let l = lines(stage)?;
+        self.done = true;
+        self.said |= 1 << stage;
+        self.last = Some(now);
+        Some(l)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Runs through (stage, seconds) and gives the parts called out.
+    fn calls(c: &mut Caller, t0: Instant, at: &mut f64, eta: f32, run: &[(u8, f64)], idle: bool) -> Vec<&'static str> {
+        let mut said = Vec::new();
+        for (stage, secs) in run {
+            let end = *at + secs;
+            while *at < end {
+                let mut s = Snapshot::empty();
+                s.put(id::QT_STAGE, Value::U8(*stage));
+                s.put(id::QT_ETA, Value::F32(eta));
+                said.extend(c.tick(&s, idle, t0 + Duration::from_secs_f64(*at)).map(|l| l.0));
+                *at += 0.1;
+            }
+        }
+        said
+    }
+
+    #[test]
+    fn each_part_is_called_once_a_jump() {
+        let (t0, mut at) = (Instant::now(), 0.0);
+        let mut c = Caller::default();
+        // The nose swings on and off the mark: said once.
+        let before = [(0, 5.0), (SPOOLING, 9.0), (SPOOLED, 20.0), (CALIBRATING, 2.0), (SPOOLED, 6.0), (CALIBRATING, 5.0), (READY, 4.0), (SPOOLED, 3.0), (CALIBRATING, 5.0), (READY, 3.0), (ENGAGING, 0.6)];
+        assert_eq!(calls(&mut c, t0, &mut at, 0.0, &before, true), ["qt_spooling", "qt_spooled", "qt_calibrating", "qt_ready"]);
+        let trip = [(SPEEDING_UP, 40.0), (CRUISING, 300.0), (SLOWING, 38.0), (ARRIVED, 4.0), (COOLING, 9.0), (SPOOLED, 5.0)];
+        assert_eq!(calls(&mut c, t0, &mut at, 400.0, &trip, true), ["qt_speeding", "qt_cruising", "qt_slowing", "qt_cooling"]);
+        // Still charged after it: only that it's ready. A short hop isn't talked through.
+        assert_eq!(calls(&mut c, t0, &mut at, 0.0, &[(SPOOLED, 20.0), (CALIBRATING, 5.0), (READY, 4.0), (ENGAGING, 0.6)], true), ["qt_ready"]);
+        assert_eq!(calls(&mut c, t0, &mut at, 16.0, &[(SPEEDING_UP, 9.0), (SLOWING, 8.0), (ARRIVED, 4.0)], true), [] as [&str; 0]);
+        // Charging again: from the start.
+        assert_eq!(calls(&mut c, t0, &mut at, 0.0, &[(0, 25.0), (SPOOLING, 6.0), (SPOOLED, 6.0), (CALIBRATING, 4.0)], true), ["qt_spooling", "qt_spooled", "qt_calibrating"]);
+    }
+
+    #[test]
+    fn not_over_her_own_words_nor_late() {
+        let (t0, mut at) = (Instant::now(), 0.0);
+        let mut c = Caller::default();
+        assert_eq!(calls(&mut c, t0, &mut at, 0.0, &[(0, 3.0), (READY, 10.0)], false), [] as [&str; 0]);
+        assert_eq!(calls(&mut c, t0, &mut at, 0.0, &[(READY, 10.0)], true), [] as [&str; 0]);
+        // StarScreen started mid-jump.
+        let mut c = Caller::default();
+        assert_eq!(calls(&mut c, t0, &mut at, 100.0, &[(CRUISING, 10.0), (SLOWING, 10.0)], true), ["qt_slowing"]);
+        for s in 0..=12 {
+            assert!(lines(s).is_none_or(|l| l.1.len() == 3));
+        }
+    }
     use std::time::Duration;
 
     fn snap(state: u8, spool: f32, calib: f32, left: Option<f64>, eta: f32) -> Snapshot {

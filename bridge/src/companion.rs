@@ -58,6 +58,8 @@ pub struct Config {
     pub quiet_radio: bool,
     /// Talking over her stops her, and she listens.
     pub talk_over: bool,
+    /// Calls out each part of a quantum jump.
+    pub quantum: bool,
     /// How the voice sounds: "" as it is, "radio" or "helmet".
     pub effect: String,
     /// The voice and ears on this PC instead of ElevenLabs (voice_id is then "piper:<voice>").
@@ -344,6 +346,11 @@ impl Companion {
             let _ = self.tx.send(Req::Listen { ptt: true });
         }
         self.ptt_was = down;
+    }
+
+    /// Whether she calls out the parts of a quantum jump.
+    pub fn calls_quantum(&self) -> bool {
+        self.cfg.quantum
     }
 
     /// Whether a warning should go to the ElevenLabs voice.
@@ -2208,6 +2215,9 @@ pub struct Settings {
     /// Talking over her stops her (on unless turned off).
     #[serde(default)]
     pub talk_over: Option<bool>,
+    /// Calls out each part of a quantum jump (absent: off).
+    #[serde(default)]
+    pub quantum: bool,
     /// A cloud brain hears about the pilot's flying too (absent: off; the pilot turns it on).
     #[serde(default)]
     pub share_flying: Option<bool>,
@@ -2299,6 +2309,7 @@ impl Settings {
             strict_lore: self.strict_lore,
             quiet_radio: self.quiet_radio,
             talk_over: self.talk_over.unwrap_or(true),
+            quantum: self.quantum,
             share_flying: self.share_flying.unwrap_or(false),
             effect: self.effect.trim().to_owned(),
             offline,
@@ -2406,7 +2417,7 @@ mod tests {
         let cfg = super::Config {
             eleven_key: String::new(), voice_id: String::new(), brain: super::Brain::Agent { agent_id: String::new() },
             ptt: None, name: "Nova".into(), warnings: true, reactions: true, chatter: true, strict_lore: false,
-            quiet_radio: false, talk_over: true, effect: String::new(), offline: None, share_flying: false,
+            quiet_radio: false, talk_over: true, quantum: false, effect: String::new(), offline: None, share_flying: false,
         };
         let ok = crate::radio::Outcome { queued: true, asked: "prodigy".into(), song: "The Prodigy - Voodoo People".into(), reply: "Request submitted.".into() };
         let mut said: Vec<String> = Vec::new();

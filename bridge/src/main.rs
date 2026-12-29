@@ -332,6 +332,12 @@ struct Args {
     /// Microphone sensitivity, percent (25-400; 100 as the microphone gives it).
     #[arg(long, value_name = "PERCENT", default_value_t = 100)]
     mic_gain: u16,
+    /// How sure a voice command must be heard before it counts, percent (30-95).
+    #[arg(long, value_name = "PERCENT", default_value_t = voice::SURE_DEFAULT)]
+    voice_sure: u8,
+    /// Every voice command needs the wake word, also after it's been heard once.
+    #[arg(long)]
+    voice_always_wake: bool,
     /// How loud the Windows (or Linux) voice speaks, 0-100.
     #[arg(long, value_name = "PERCENT", default_value_t = 100)]
     tts_volume: u8,
@@ -1038,6 +1044,7 @@ async fn main() -> Result<()> {
     let mut takeoff = takeoff::Takeoff::new(std::time::Instant::now());
     let mut flightcalc = flightcalc::FlightCalc::new(&paths::data_dir());
     let mut qt_stages = qtstage::Stages::default();
+    let mut qt_calls = qtstage::Caller::default();
     let mut threat = threat::Threat::default();
     let mut comms = comms::Comms::default();
     let mut room_lights = lights::Lights::start(&paths::data_dir());
@@ -1165,6 +1172,8 @@ async fn main() -> Result<()> {
         _ => None,
     };
     *voiceaudio::MIC.lock().expect("mic") = args.mic.clone().unwrap_or_default();
+    voice::SURE_PC.store(args.voice_sure.clamp(30, 95), std::sync::atomic::Ordering::Relaxed);
+    voice::ALWAYS_WAKE.store(args.voice_always_wake, std::sync::atomic::Ordering::Relaxed);
     voiceaudio::MIC_GAIN.store(args.mic_gain.clamp(25, 400), std::sync::atomic::Ordering::Relaxed);
     // The companion's name works as a call ("Nova?" → "Yes?") when the companion is set up.
     *voice::CALL_NAME.lock().expect("call name") = companion::load_settings(&paths::data_dir()).config().map(|c| c.name).unwrap_or_default();
@@ -1661,10 +1670,12 @@ async fn main() -> Result<()> {
                         }
                     }
                 }
+                let mut reacted = false;
                 let course = std::mem::take(&mut course_set).then(|| crew_watch.course_set(now)).flatten();
                 if let Some(ev) = crew_watch.tick(&snap, now).or(course) {
                     if let Some(c) = &companion {
                         if companion::STATUS.lock().expect("companion").state == 1 && alerts::quiet_left(now).is_none() {
+                            reacted = true;
                             let _ = c.tx.send(companion::Req::React(ev));
                         }
                     }
@@ -1686,7 +1697,15 @@ async fn main() -> Result<()> {
                         tracing::info!("alerts: \"{what}\", shown for two minutes");
                     }
                 }
-                if let Some(a) = announcer.check(&snap, now).or(warn).filter(|a| alerts::may_say(a, now) && a != "Warning. Incoming missile.").or_else(|| comms_say.take()).or_else(|| if alerts::quiet_left(now).is_none() { starglance::SAY.lock().expect("starglance").pop_front() } else { None }) {
+                // The parts of a quantum jump, called out if you've switched that on.
+                let calls = companion.as_ref().is_some_and(companion::Companion::calls_quantum);
+                if let (Some(c), true) = (&companion, calls) {
+                    let idle = !reacted && companion::STATUS.lock().expect("companion").state == 1 && alerts::quiet_left(now).is_none();
+                    if let Some((key, lines)) = qt_calls.tick(&snap, idle, now) {
+                        let _ = c.tx.send(companion::Req::Line(crew::pick(&data_dir, key, lines)));
+                    }
+                }
+                if let Some(a) = announcer.check(&snap, now).filter(|a| !(calls && a == "Quantum drive calibrated.")).or(warn).filter(|a| alerts::may_say(a, now) && a != "Warning. Incoming missile.").or_else(|| comms_say.take()).or_else(|| if alerts::quiet_left(now).is_none() { starglance::SAY.lock().expect("starglance").pop_front() } else { None }) {
                     match &companion {
                         Some(c) if c.takes_warning(&a) => {
                             let _ = c.tx.send(companion::Req::Fixed(a));
@@ -1806,6 +1825,7 @@ async fn main() -> Result<()> {
 
         // Voice commands.
         if let Some(v) = &mut voice {
+            v.tune(sure::SURE.lock().expect("sure").waiting(now));
             while let Ok(h) = v.rx.try_recv() {
                 match h {
                     voice::Heard::Ready => {
@@ -1839,23 +1859,30 @@ async fn main() -> Result<()> {
                         tracing::info!("voice: microphone {}", if p == "NoSignal" { "gives no sound" } else { "is very quiet" });
                     }
                     voice::Heard::Level(l) => voice::DIAG.lock().expect("voice diag").level = l,
+                    voice::Heard::MaybeWake => {
+                        let mut d = voice::DIAG.lock().expect("voice diag");
+                        d.wake_seq = d.wake_seq.wrapping_add(1);
+                    }
                     voice::Heard::Wake => {
                         {
                             let mut d = voice::DIAG.lock().expect("voice diag");
                             d.wake_seq = d.wake_seq.wrapping_add(1);
                         }
                         if !voice::AWAKE.load(std::sync::atomic::Ordering::Relaxed) {
-                            tracing::info!("voice: wake word heard; commands work without it until the game closes");
+                            if !voice::ALWAYS_WAKE.load(std::sync::atomic::Ordering::Relaxed) {
+                                tracing::info!("voice: wake word heard; commands work without it until the game closes");
+                            }
                             v.set_awake(true);
                         }
                     }
                     voice::Heard::Phrase(text, conf) => {
                         voice::DIAG.lock().expect("voice diag").last = format!("\"{text}\" ({:.0}%)", conf * 100.0);
                         let Some((phrase, cmd)) = v.command_for(&text) else { continue };
-                        if conf < if voice::is_call(&text) { voice::CALL_MIN_CONF } else { 0.45 } {
+                        if conf < if voice::is_call(&text) { voice::CALL_MIN_CONF } else { voice::needed(phrase, false) } {
                             tracing::info!("voice: heard \"{text}\" but not clearly enough ({conf:.2})");
                             continue;
                         }
+                        tracing::info!("voice: heard \"{text}\" ({conf:.2})");
                         // The yes to a missile: at once, whoever hears it first, and "flares!" is one too.
                         if sure::SURE.lock().expect("sure").evading(now) {
                             // (While she's still saying it, only a plain yes or no: the rest are her own words.)

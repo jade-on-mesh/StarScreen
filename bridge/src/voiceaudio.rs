@@ -567,10 +567,50 @@ fn tap_push(s: &[i16]) {
 
 /// `stream` for whatever listens all the time: others can listen in (`listen`, `talking`).
 pub fn stream_shared(mic: Option<&str>, f: &mut dyn FnMut(&[i16]) -> bool) -> Result<()> {
+    let mut gate = Gate::default();
     stream(TAP_RATE, mic, &mut |s| {
         tap_push(s);
-        f(s)
+        f(&gate.feed(s, MIC_GAIN.load(std::sync::atomic::Ordering::Relaxed)))
     })
+}
+
+/// With the sensitivity turned down, sound too quiet to be you becomes silence for whatever listens
+/// for commands. (Making it all quieter isn't enough: recognisers even out loudness themselves.)
+/// A little of what came before is kept, so the first word isn't cut.
+#[derive(Default)]
+struct Gate {
+    held: std::collections::VecDeque<i16>,
+    block: Vec<i16>,
+    /// Samples still let through.
+    open: usize,
+}
+const GATE_BLOCK: usize = TAP_RATE as usize / 50;
+const GATE_BEFORE: usize = TAP_RATE as usize * 3 / 20;
+const GATE_AFTER: usize = TAP_RATE as usize * 9 / 10;
+impl Gate {
+    fn feed<'a>(&mut self, s: &'a [i16], gain: u16) -> std::borrow::Cow<'a, [i16]> {
+        if gain >= 100 {
+            *self = Gate::default();
+            return std::borrow::Cow::Borrowed(s);
+        }
+        let floor = SPEECH * 1.5 * f32::from(100 - gain) / 100.0;
+        let mut out = Vec::with_capacity(s.len());
+        for &v in s {
+            self.block.push(v);
+            if self.block.len() == GATE_BLOCK {
+                if level(&self.block, GATE_BLOCK) > floor {
+                    self.open = GATE_AFTER + GATE_BEFORE;
+                }
+                self.held.extend(self.block.drain(..));
+                while self.held.len() > GATE_BEFORE {
+                    let v = self.held.pop_front().unwrap_or(0);
+                    out.push(if self.open > 0 { v } else { 0 });
+                    self.open = self.open.saturating_sub(1);
+                }
+            }
+        }
+        std::borrow::Cow::Owned(out)
+    }
 }
 
 /// Whether someone has been talking in the last `ms` milliseconds.
@@ -737,6 +777,23 @@ pub fn level(samples: &[i16], n: usize) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn turned_down_it_stops_hearing_the_room() {
+        let tone = |amp: f32, secs: f32| -> Vec<i16> { (0..(TAP_RATE as f32 * secs) as usize).map(|i| ((i as f32 * 0.17).sin() * amp * 32767.0) as i16).collect() };
+        // At 55%: a voice in the room is silence, yours comes through whole, first word and all.
+        let mut g = Gate::default();
+        let mut run = |s: Vec<i16>| -> Vec<i16> { s.chunks(441).flat_map(|c| g.feed(c, 55).into_owned()).collect() };
+        assert!(run(tone(0.006, 2.0)).iter().all(|v| *v == 0));
+        let you = run(tone(0.06, 1.0));
+        assert!(level(&you[you.len() - 1600..], 1600) > 0.03);
+        let after = run(vec![0; 16000 * 2]);
+        assert!(level(&after[..2000], 2000) > 0.03, "the end isn't cut");
+        assert!(run(tone(0.006, 1.0)).iter().all(|v| *v == 0));
+        // Not turned down: everything, as it was.
+        let quiet = tone(0.002, 0.1);
+        assert_eq!(Gate::default().feed(&quiet, 100).as_ref(), &quiet[..]);
+    }
 
     #[test]
     fn talking_over_her_is_told_from_her_own_voice() {

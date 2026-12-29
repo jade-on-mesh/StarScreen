@@ -5,6 +5,8 @@
 #   AWAKE 1|0                                  (commands alone are heard, without the wake word, until AWAKE 0)
 #   PAUSE [<phrase>|<phrase>...]               (stay silent except for these; PAUSE alone resumes)
 #   CALL <phrase 1>|<phrase 2>|...             (the companion's name: always heard, never chimes; send before PHRASES)
+#   SURE <percent> <percent>                   (how sure a command must be: with the wake word, and alone)
+#   URGENT <phrase 1>|<phrase 2>|...           (these alone need no more than with the wake word)
 #   QUIET <phrase 1>|<phrase 2>|...            (no chime for these: they answer in words; send before PHRASES)
 #   PHRASES <wake>|<phrase 1>|<phrase 2>|...   (recognise "<wake> <phrase>")
 #   SAY <text>                                  (speak)
@@ -12,7 +14,7 @@
 #   VOLUME <0-100>                              (how loud)
 # and writes lines for the bridge on stdout:
 #   READY | NOREC <reason> | INFO <text> | HEARD <phrase>|<confidence> | MISSED <best guess>|<confidence>
-#   | PROBLEM <NoSignal|TooSoft> | LEVEL <loudest 0-100 in the last 5 s>
+#   | WAKE | HYP (it may be the wake word) | PROBLEM <NoSignal|TooSoft> | LEVEL <loudest 0-100 in the last 5 s>
 # With -ListMics it prints the audio inputs ("MIC <name>", one a line) and exits.
 param([switch]$ListMics)
 $ErrorActionPreference = 'Stop'
@@ -204,6 +206,10 @@ public static class SpRec {
         if (Array.IndexOf(Quiet, p) < 0) SpChime.Play();
     }
     static int levelPeak;
+    // How sure a command must be, 0..1: with the wake word, and alone (where ordinary talk that only
+    // sounds like a command gets this far too).
+    public static double SureFull = 0.45, SureAlone = 0.55;
+    public static string[] Urgent = new string[0];
     static System.Speech.Recognition.Grammar wakeOnly, cmdOnly, callOnly;
     public static string[] Calls = new string[0];
     static System.Threading.Timer window;
@@ -321,6 +327,10 @@ public static class SpRec {
         rec.SpeechRecognized += (s, e) => {
             string conf = e.Result.Confidence.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
             string g = e.Result.Grammar != null ? e.Result.Grammar.Name : "full";
+            if (g != "call") {
+                double need = g == "cmd" && Array.IndexOf(Urgent, e.Result.Text.ToLowerInvariant()) < 0 ? SureAlone : SureFull;
+                if (e.Result.Confidence < need) { chimed = false; Say("MISSED " + e.Result.Text + "|" + conf); return; }
+            }
             if (g == "wake") {
                 if (PausedFor.Length == 0) SpChime.Play();
                 chimed = false;
@@ -341,10 +351,11 @@ public static class SpRec {
             if (g == "cmd") { CloseWindow(); ChimeUnlessQuiet(e.Result.Text); Say("HEARD " + wakeText + " " + e.Result.Text + "|" + conf); return; }
             CloseWindow();
             ChimeUnlessQuiet(e.Result.Text);
+            if (g == "full") Say("WAKE");
             Say("HEARD " + e.Result.Text + "|" + conf);
         };
         rec.SpeechHypothesized += (s, e) => {
-            if (!chimed && wakeLower.Length > 0 && e.Result.Text.ToLowerInvariant().StartsWith(wakeLower)) { chimed = true; Say("WAKE"); }
+            if (!chimed && wakeLower.Length > 0 && e.Result.Text.ToLowerInvariant().StartsWith(wakeLower)) { chimed = true; Say("HYP"); }
         };
         rec.SpeechRecognitionRejected += (s, e) => {
             chimed = false;
@@ -454,6 +465,8 @@ while ($true) {
     elseif ($line.StartsWith('AWAKE ')) { [SpRec]::SetAwake($line.Substring(6).Trim() -eq '1') }
     elseif ($line.StartsWith('PAUSE')) { [SpRec]::PausedFor = $line.Substring(5).Trim().ToLowerInvariant() }
     elseif ($line.StartsWith('CALL ')) { [SpRec]::Calls = $line.Substring(5).ToLowerInvariant().Split('|') }
+    elseif ($line.StartsWith('SURE ')) { $s = $line.Substring(5).Trim().Split(' '); if ($s.Length -ge 2) { [SpRec]::SureFull = [int]$s[0] / 100.0; [SpRec]::SureAlone = [int]$s[1] / 100.0 } }
+    elseif ($line.StartsWith('URGENT ')) { [SpRec]::Urgent = $line.Substring(7).ToLowerInvariant().Split('|') }
     elseif ($line.StartsWith('QUIET ')) { [SpRec]::Quiet = $line.Substring(6).ToLowerInvariant().Split('|') }
     elseif ($line.StartsWith('PHRASES ')) { $rec = Start-Recognizer $line }
     elseif ($line.StartsWith('SAY ')) { $synth.SpeakAsyncCancelAll(); [void]$synth.SpeakAsync($line.Substring(4)) }

@@ -68,6 +68,7 @@ Good to know:
 - Politeness is fine: "Computer, could you put the lights on please" works.
 - If the ship is already the way you asked for, nothing happens. "Gear down" never raises it.
 - **"Are you sure?"** Ejecting, self destruct and dumping volatile cargo ask first. Answer *yes*, *confirm*, *affirmative* or *do it*. To back out: *no*, *negative*, *cancel* or *belay that*.
+- **Commands you never gave?** After the first *computer*, commands work without it until the game closes, so talk that sounds like one can set it off. Turn up **How sure a command must be** under **Options › Voice and companion**, or switch on **Always need the wake word** there.
 - If it keeps mishearing one command, use **Teach** beside it in Options: say it three times and it learns how you say it. (With the Vosk speech engine.)
 - Any action in the game's own key settings can be said by the name the game shows for it, even if it isn't in this manual.
 
@@ -216,6 +217,8 @@ Touch a cover to lift it, then touch again. It still asks "Are you sure?" If you
 | **Speeding up**, **Cruising**, **Slowing down** | The jump itself, with your real speed. Short jumps don't cruise. |
 | **Arrived** or **Dropped out** | You're there, or you came out early. |
 | **Cooling down** | The drive needs a moment before the next jump. |
+
+Your companion can say them as they begin. Switch on **Calls out quantum travel** under **Options › Voice and companion** (it's off until you do). Jumps under 25 seconds are left alone.
 
 **Asteroid belts.** The game won't stop you inside a belt, so you have to drop out at the right moment.
 

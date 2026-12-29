@@ -88,6 +88,12 @@ pub struct Settings {
     pub tts_volume: u8,
     /// Microphone sensitivity, percent (absent: 100).
     pub mic_gain: Option<u16>,
+    /// How sure a voice command must be heard, percent (absent: 45).
+    #[serde(default)]
+    pub voice_sure: Option<u8>,
+    /// Every voice command needs the wake word.
+    #[serde(default)]
+    pub voice_always_wake: bool,
     /// The quantum tunnel in each panel's theme colours.
     pub qt_theme_colors: bool,
     #[serde(default = "yes")]
@@ -180,6 +186,8 @@ impl Default for Settings {
             body: String::new(),
             tts_volume: 100,
             mic_gain: None,
+            voice_sure: None,
+            voice_always_wake: false,
             qt_theme_colors: false,
             situation: true,
             landing_guide: false,
@@ -301,6 +309,9 @@ pub fn args_for(s: &Settings) -> Vec<String> {
         }
         if let Some(g) = s.mic_gain.filter(|g| *g != 100) {
             opt("--mic-gain", &g.clamp(25, 400).to_string());
+        }
+        if let Some(p) = s.voice_sure {
+            opt("--voice-sure", &p.clamp(30, 95).to_string());
         }
         if s.voice {
             opt("--mic", &s.mic);
@@ -1500,7 +1511,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 "has_eleven_key": !c.eleven_key.is_empty(), "has_claude_key": !c.claude_key.is_empty(), "has_openai_key": !c.openai_key.is_empty(),
                 "voice_id": c.voice_id, "brain": c.brain, "agent_id": c.agent_id, "claude_model": c.claude_model,
                 "openai_base": c.openai_base, "openai_model": c.openai_model, "ptt": c.ptt, "name": c.name, "warnings": c.warnings, "volume": c.volume.unwrap_or(100), "output": c.output,
-                "reactions": c.reactions.unwrap_or(true), "chatter": c.chatter.unwrap_or(true), "strict_lore": c.strict_lore, "quiet_radio": c.quiet_radio, "talk_over": c.talk_over.unwrap_or(true), "share_flying": c.share_flying.unwrap_or(false), "effect": c.effect,
+                "reactions": c.reactions.unwrap_or(true), "chatter": c.chatter.unwrap_or(true), "strict_lore": c.strict_lore, "quiet_radio": c.quiet_radio, "talk_over": c.talk_over.unwrap_or(true), "quantum": c.quantum, "share_flying": c.share_flying.unwrap_or(false), "effect": c.effect,
                 "builtin_model": c.builtin_model, "builtin_gpu": c.builtin_gpu, "builtin_device": c.builtin_device, "offline_voice": c.offline_voice, "local_voice": c.local_voice, "local_ears": c.local_ears,
                 "ready": c.config().is_some(), "state": st.state, "error": st.error, "log": st.log,
             }))
@@ -1538,6 +1549,9 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 }
                 if let Some(w) = body["talk_over"].as_bool() {
                     c.talk_over = Some(w);
+                }
+                if let Some(w) = body["quantum"].as_bool() {
+                    c.quantum = w;
                 }
                 if let Some(w) = body["quiet_radio"].as_bool() {
                     c.quiet_radio = w;
@@ -1577,6 +1591,21 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             crate::voiceaudio::MIC_GAIN.store(g, std::sync::atomic::Ordering::Relaxed);
             let mut s = load_settings();
             s.mic_gain = Some(g);
+            save_settings(&s)?;
+            json_ok(&stream, &json!({"ok": true}))
+        }
+        // How sure a command must be, and whether it always needs the wake word: at once, and kept.
+        ("POST", "/api/voicesure") => {
+            let mut s = load_settings();
+            if let Some(p) = body["sure"].as_u64() {
+                let p = p.clamp(30, 95) as u8;
+                crate::voice::SURE_PC.store(p, std::sync::atomic::Ordering::Relaxed);
+                s.voice_sure = Some(p);
+            }
+            if let Some(w) = body["always_wake"].as_bool() {
+                crate::voice::ALWAYS_WAKE.store(w, std::sync::atomic::Ordering::Relaxed);
+                s.voice_always_wake = w;
+            }
             save_settings(&s)?;
             json_ok(&stream, &json!({"ok": true}))
         }

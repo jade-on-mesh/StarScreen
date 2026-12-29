@@ -488,6 +488,10 @@ fn listen(data_dir: &Path, wake: &str, phrases: &[&'static str], mic: Option<&st
         }
         // The wake word alone: the tone, then a few seconds to say the command.
         if !wl.is_empty() && text == wl {
+            if conf < crate::voice::needed("", false) {
+                let _ = tx.send(Heard::Missed(text, conf));
+                return true;
+            }
             if !crate::voice::PAUSED.load(std::sync::atomic::Ordering::Relaxed) {
                 chime();
             }
@@ -495,14 +499,24 @@ fn listen(data_dir: &Path, wake: &str, phrases: &[&'static str], mic: Option<&st
             awake_until = Some(Instant::now() + WAKE_WINDOW);
             return true;
         }
+        // Not sure enough: no chime, nothing done.
+        let unsure = |phrase: &str, alone: bool| conf < crate::voice::needed(phrase, alone);
         // Her name and a command in one breath: "nova, play the radio".
         let named = crate::voice::call_phrases().iter().filter_map(|p| called.strip_prefix(p)?.strip_prefix(' ')).min_by_key(|r| r.len());
         let rest = match named.or_else(|| text.strip_prefix(&format!("{wl} "))) {
             Some(r) => {
+                if unsure(r, false) {
+                    let _ = tx.send(Heard::Missed(text, conf));
+                    return true;
+                }
                 let _ = tx.send(Heard::Wake);
                 r
             }
             // A command alone counts only just after the wake word.
+            None if !wl.is_empty() && unsure(&text, true) => {
+                let _ = tx.send(Heard::Missed(text, conf));
+                return true;
+            }
             None if wl.is_empty() || crate::voice::AWAKE.load(std::sync::atomic::Ordering::Relaxed) || awake_until.is_some_and(|t| Instant::now() < t) => text.as_str(),
             None => return true,
         };

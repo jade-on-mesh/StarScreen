@@ -565,7 +565,7 @@
   "opt.qt_theme_colors": "Quantum tunnel in the theme's colours",
   "opt.qt_theme_colors.note": "The quantum travel animation takes each panel's own theme colours instead of the blue tunnel. Jump points keep their wormhole.",
   "opt.mic_gain": "Microphone sensitivity",
-  "opt.mic_gain.note": "Turn it up if the meter barely moves when you talk, down if it hears the room. Applies at once, to voice commands and the companion.",
+  "opt.mic_gain.note": "Turn it up if the meter barely moves when you talk, down if it hears the room: below 100%, sound too quiet to be you is ignored. Applies at once, to voice commands and the companion.",
   "cp.reacts": "Reacts to what happens",
   "cp.reacts.note": "A word in character when you power up, set a course, jump, arrive, land, take off, score a kill, take a new contract or go down. The lines are fixed text, made once in your voice and kept on this PC: nothing from the game is sent.",
   "cp.chat": "Talks when it's quiet",
@@ -1162,5 +1162,11 @@
   "rd.hail": "Let The People's Radio know when I land at Levski",
   "rd.hail.note": "Sends your pilot name to the station, which may say it on air. Nothing else about where you are is ever sent.",
   "rd.crew": "Your crew's name",
-  "rd.crew.note": "With the switch on, say \"play Andromedik for my crew\" and the station gets this name too, so a host can say who the song is for."
+  "rd.crew.note": "With the switch on, say \"play Andromedik for my crew\" and the station gets this name too, so a host can say who the song is for.",
+  "cp.quantum": "Calls out quantum travel",
+  "cp.quantum.note": "Says each part of a jump as it begins: spooling, calibrating, ready, speeding up, cruising, slowing down. Short hops are left alone. The lines are fixed text, made once in your voice and kept on this PC.",
+  "opt.v_sure": "How sure a command must be",
+  "opt.v_sure.note": "Turn it up if ordinary talk sets commands off, down if it misses you. The line under the microphone meter shows how sure it was of the last thing it heard. A command said without the wake word needs 10% more. Applies at once.",
+  "opt.v_always": "Always need the wake word",
+  "opt.v_always.note": "Off: once it has heard the wake word, commands work without it until the game closes. On: every command starts with it. Applies at once."
 }

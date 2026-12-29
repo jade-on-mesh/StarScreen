@@ -864,9 +864,11 @@ main:has(#loadout:not(.hide)){overflow:visible}
         <label>Voice page changes go to <select data-t="voice_panel" id="voice-panel"><option value="">The panel touched last</option></select><span class="dim">"Show map" and the other page commands change this panel, your centre screen say, whatever you touched last.</span></label>
         <label>Microphone <select data-t="mic" id="mic-select"><option value="" data-i18n="opt.mic.default">Default input</option></select><span class="dim" data-i18n="opt.mic.note">A headset mic works best: it hears you, not the game.</span></label>
         <label><span class="win-only" data-i18n="opt.tts_voice_win">Windows voice</span><span class="linux-only" data-i18n="opt.tts_voice_linux">Voice</span> <input type="text" data-t="tts_voice" placeholder="Default (or part of a name, e.g. Zira)" data-i18n-placeholder="opt.tts_voice.ph"></label>
-        <label for="mic-gain"><span data-i18n="opt.mic_gain">Microphone sensitivity</span> <span class="row" style="gap:8px;align-items:center"><input type="range" id="mic-gain" min="25" max="400" step="5" style="flex:1"><span id="mic-gain-t" class="dim" style="min-width:3.5em"></span></span><span class="dim" data-i18n="opt.mic_gain.note">Turn it up if the meter barely moves when you talk, down if it hears the room. Applies at once, to voice commands and the companion.</span></label>
+        <label for="mic-gain"><span data-i18n="opt.mic_gain">Microphone sensitivity</span> <span class="row" style="gap:8px;align-items:center"><input type="range" id="mic-gain" min="25" max="400" step="5" style="flex:1"><span id="mic-gain-t" class="dim" style="min-width:3.5em"></span></span><span class="dim" data-i18n="opt.mic_gain.note">Turn it up if the meter barely moves when you talk, down if it hears the room: below 100%, sound too quiet to be you is ignored. Applies at once, to voice commands and the companion.</span></label>
+        <label for="v-sure"><span data-i18n="opt.v_sure">How sure a command must be</span> <span class="row" style="gap:8px;align-items:center"><input type="range" id="v-sure" min="30" max="95" step="5" style="flex:1"><span id="v-sure-t" class="dim" style="min-width:3.5em"></span></span><span class="dim" data-i18n="opt.v_sure.note">Turn it up if ordinary talk sets commands off, down if it misses you. The line under the microphone meter shows how sure it was of the last thing it heard. A command said without the wake word needs 10% more. Applies at once.</span></label>
         <label><span data-i18n="opt.tts_volume">Voice volume</span> <input type="number" data-t="tts_volume" min="0" max="100" step="5" placeholder="100"><span class="dim" data-i18n="opt.tts_volume.note">0 to 100. The ElevenLabs voice has its own, under Voice companion.</span></label>
       </div>
+      <label class="sw"><input type="checkbox" id="v-always"><span><b data-i18n="opt.v_always">Always need the wake word</b><span class="dim" data-i18n="opt.v_always.note">Off: once it has heard the wake word, commands work without it until the game closes. On: every command starts with it. Applies at once.</span></span></label>
       <div class="row" style="gap:10px;align-items:center;margin-top:8px"><button class="btn ghost" id="mic-test" type="button" data-i18n="opt.mic_test">Test microphone</button><span id="mic-test-r" class="dim" aria-live="polite"><span data-i18n="opt.mic_test.note">Records 3 seconds from the microphone above: speak while it does.</span></span></div>
       <p id="v-off" class="warn hide" aria-live="polite"></p>
       <div id="v-diag" class="vdiag hide" aria-live="polite">
@@ -929,6 +931,7 @@ main:has(#loadout:not(.hide)){overflow:visible}
       <div class="fields"><label for="cp-vol"><span data-i18n="cp.volume">Volume</span> <span class="row" style="gap:8px;align-items:center"><input type="range" id="cp-vol" min="0" max="100" step="5" style="flex:1"><span id="cp-vol-t" class="dim" style="min-width:3em">100%</span></span></label></div>
       <label class="sw"><input type="checkbox" id="cp-warn"><span><b data-i18n="cp.warnings">Warnings in this voice</b><span class="dim" data-i18n="cp.warnings.note">The fixed cockpit warnings ("Shields down.", "Incoming missile.") are made once in your ElevenLabs voice and kept on this PC. No game numbers are sent; anything else is said by Windows.</span></span></label>
       <label class="sw"><input type="checkbox" id="cp-react"><span><b data-i18n="cp.reacts">Reacts to what happens</b><span class="dim" data-i18n="cp.reacts.note">A word in character when you power up, set a course, jump, arrive, land, take off, score a kill, take a new contract or go down. The lines are fixed text, made once in your voice and kept on this PC: nothing from the game is sent.</span></span></label>
+      <label class="sw"><input type="checkbox" id="cp-quantum"><span><b data-i18n="cp.quantum">Calls out quantum travel</b><span class="dim" data-i18n="cp.quantum.note">Says each part of a jump as it begins: spooling, calibrating, ready, speeding up, cruising, slowing down. Short hops are left alone. The lines are fixed text, made once in your voice and kept on this PC.</span></span></label>
       <label class="sw"><input type="checkbox" id="cp-chat"><span><b data-i18n="cp.chat">Talks when it's quiet</b><span class="dim" data-i18n="cp.chat.note">Now and then on a calm flight it says something about a record from the ship's archive (an event from the timeline or a Galactapedia article), or asks a question. At most twice until you talk. Only what "Tell a cloud brain about my flying" allows goes with them.</span></span></label>
       <label class="sw"><input type="checkbox" id="cp-over"><span><b data-i18n="cp.over">Interrupt by talking</b><span class="dim" data-i18n="cp.over.note">Talk over a long answer and it stops to listen. Its name or your push-to-talk key always does that. If open speakers keep setting it off, turn this off.</span></span></label>
       <label class="sw"><input type="checkbox" id="cp-quietradio"><span><b data-i18n="cp.quiet">Quiet while the radio plays</b><span class="dim" data-i18n="cp.quiet.note">No remarks when it's quiet while the radio is on (answers to you, warnings and callouts still come). Turn off "Talks when it's quiet" to stop them altogether.</span></span></label>
@@ -2847,6 +2850,7 @@ async function refresh() {
     document.querySelectorAll("#options [data-k]").forEach((i) => i.checked = !!S.settings[i.dataset.k]);
     loadMics(S.settings.mic || "");
     $("mic-gain").value = S.settings.mic_gain ?? 100; $("mic-gain-t").textContent = $("mic-gain").value + "%";
+    $("v-sure").value = S.settings.voice_sure ?? 45; $("v-sure-t").textContent = $("v-sure").value + "%"; $("v-always").checked = !!S.settings.voice_always_wake;
     vpFill();
     document.querySelectorAll("#options [data-t]").forEach((i) => i.value = S.settings[i.dataset.t] ?? "");
   }
@@ -2928,6 +2932,7 @@ $("b-save").onclick = async () => {
   document.querySelectorAll("#options [data-t]").forEach((i) => s[i.dataset.t] = i.type === "number" ? (i.value === "" ? 100 : Math.max(0, Math.min(100, Number(i.value) || 0))) : i.value);
   s.wifi_port = parseInt(s.wifi_port, 10) || 2962;
   s.mic_gain = Number($("mic-gain").value) || 100;
+  s.voice_sure = Number($("v-sure").value) || 45; s.voice_always_wake = $("v-always").checked;
   s.ui_lang = LANG;
   if (s.wing && (!s.wing_host || !s.wing_key || !s.wing_handle)) { alert(t("alert.wing_fields")); return; }
   await api("/api/settings", s);
@@ -4215,7 +4220,7 @@ async function cpLoad(full) {
     $("cp-brain").value = c.brain || "claude";
     $("cp-agent").value = c.agent_id || ""; $("cp-cmodel").value = c.claude_model || "";
     $("cp-base").value = c.openai_base || ""; $("cp-omodel").value = c.openai_model || "";
-    $("cp-ptt").value = c.ptt || ""; $("cp-name").value = c.name || ""; $("cp-warn").checked = !!c.warnings; $("cp-over").checked = c.talk_over !== false; $("cp-react").checked = c.reactions !== false; $("cp-chat").checked = c.chatter !== false; $("cp-strict").checked = !!c.strict_lore; $("cp-quietradio").checked = !!c.quiet_radio; $("cp-share").checked = !!c.share_flying; $("cp-fx").value = c.effect || ""; $("cp-vol").value = c.volume ?? 100; $("cp-vol-t").textContent = $("cp-vol").value + "%"; loadOutputs(c.output || "");
+    $("cp-ptt").value = c.ptt || ""; $("cp-name").value = c.name || ""; $("cp-warn").checked = !!c.warnings; $("cp-over").checked = c.talk_over !== false; $("cp-quantum").checked = !!c.quantum; $("cp-react").checked = c.reactions !== false; $("cp-chat").checked = c.chatter !== false; $("cp-strict").checked = !!c.strict_lore; $("cp-quietradio").checked = !!c.quiet_radio; $("cp-share").checked = !!c.share_flying; $("cp-fx").value = c.effect || ""; $("cp-vol").value = c.volume ?? 100; $("cp-vol-t").textContent = $("cp-vol").value + "%"; loadOutputs(c.output || "");
     $("cp-offline").checked = !!c.offline_voice;
     await llmLoad();
     if (c.builtin_model) $("cp-lmodel").value = c.builtin_model;
@@ -4270,7 +4275,7 @@ $("cp-save").onclick = async () => {
     eleven_key: $("cp-ekey").value, claude_key: $("cp-ckey").value, openai_key: $("cp-okey").value,
     voice_id: $("cp-voice").value, brain: $("cp-brain").value, agent_id: $("cp-agent").value, claude_model: $("cp-cmodel").value,
     openai_base: $("cp-base").value, openai_model: $("cp-omodel").value, ptt: $("cp-ptt").value, name: $("cp-name").value, warnings: $("cp-warn").checked, volume: Number($("cp-vol").value), share_flying: $("cp-share").checked, output: $("cp-out").value,
-    reactions: $("cp-react").checked, chatter: $("cp-chat").checked, strict_lore: $("cp-strict").checked, quiet_radio: $("cp-quietradio").checked, talk_over: $("cp-over").checked, effect: $("cp-fx").value,
+    reactions: $("cp-react").checked, chatter: $("cp-chat").checked, strict_lore: $("cp-strict").checked, quiet_radio: $("cp-quietradio").checked, talk_over: $("cp-over").checked, quantum: $("cp-quantum").checked, effect: $("cp-fx").value,
     offline_voice: $("cp-offline").checked, local_voice: $("cp-lvoice").value, local_ears: $("cp-lears").value, builtin_model: $("cp-lmodel").value, builtin_gpu: $("cp-lgpu").checked, builtin_device: $("cp-ldev").value,
   });
   ["cp-ekey", "cp-ckey", "cp-okey"].forEach((i) => $(i).value = "");
@@ -4279,6 +4284,9 @@ $("cp-save").onclick = async () => {
 };
 $("mic-gain").oninput = () => { $("mic-gain-t").textContent = $("mic-gain").value + "%"; };
 $("mic-gain").onchange = () => api("/api/micgain", { gain: Number($("mic-gain").value) });
+$("v-sure").oninput = () => { $("v-sure-t").textContent = $("v-sure").value + "%"; };
+$("v-sure").onchange = () => api("/api/voicesure", { sure: Number($("v-sure").value) });
+$("v-always").onchange = () => api("/api/voicesure", { always_wake: $("v-always").checked });
 // Radio.
 let rdLoaded = false, rdDrawn = "";
 function rdStations(r) {
