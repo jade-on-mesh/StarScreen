@@ -104,12 +104,14 @@ pub enum Cmd {
     Finds(crate::finds::Ask),
     /// What's on in the 'verse.
     Events(crate::events::Ask),
+    /// The Murray Cup's leaders, from RSI's leaderboards.
+    Racing(crate::racing::Ask),
 }
 
 impl Cmd {
     /// Whether it's a question, whose answer is said out loud.
     pub fn answers(&self) -> bool {
-        matches!(self, Cmd::Status | Cmd::WhereAmI | Cmd::Ask(_) | Cmd::Parked(_) | Cmd::Load(_) | Cmd::Finds(_) | Cmd::Events(_) | Cmd::TradeFrom(_) | Cmd::ListWatches | Cmd::Timers(_))
+        matches!(self, Cmd::Status | Cmd::WhereAmI | Cmd::Ask(_) | Cmd::Parked(_) | Cmd::Load(_) | Cmd::Finds(_) | Cmd::Events(_) | Cmd::Racing(_) | Cmd::TradeFrom(_) | Cmd::ListWatches | Cmd::Timers(_))
     }
 }
 
@@ -416,6 +418,10 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         ("log this find", Finds(crate::finds::Ask::Log("", 0))),
         ("where are my finds", Finds(crate::finds::Ask::Where(""))),
         ("take me to my last find", Finds(crate::finds::Ask::Go(""))),
+        ("racing standings", Racing(RACES)),
+        ("what are the racing standings", Racing(RACES)),
+        ("murray cup standings", Racing(RACES)),
+        ("who's leading the murray cup", Racing(RACES)),
         ("what events are on", Events(crate::events::Ask::What)),
         ("when's the next event", Events(crate::events::Ask::What)),
         ("where did my money go", Ask(Question::Spent)),
@@ -622,6 +628,8 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
     v
 }
 
+const RACES: crate::racing::Ask = crate::racing::Ask { what: crate::racing::What::All { grav: false }, last: false };
+
 /// The heights "gear down below …" can be said with, and how they're said.
 const GEAR_HEIGHTS: [(u32, &str); 13] = [
     (50, "fifty"), (100, "one hundred"), (200, "two hundred"), (300, "three hundred"), (400, "four hundred"),
@@ -697,6 +705,9 @@ pub fn command_by_text(text: &str, wake: &str) -> Option<(&'static str, Cmd)> {
     }
     if let Some(a) = crate::finds::ask(&t) {
         return Some(("a find", Cmd::Finds(a)));
+    }
+    if let Some(a) = crate::racing::ask(&t) {
+        return Some(("the racing standings", Cmd::Racing(a)));
     }
     if let Some(a) = crate::events::ask(&t) {
         return Some(("the event calendar", Cmd::Events(a)));

@@ -96,6 +96,7 @@ mod lore;
 mod lorebook;
 mod loot;
 mod qtstage;
+mod racing;
 mod radio;
 mod hail;
 mod stations;
@@ -2292,6 +2293,20 @@ async fn main() -> Result<()> {
                     voice::Cmd::Ask(q @ (voice::Question::Wing | voice::Question::Fit | voice::Question::Traded | voice::Question::Earned | voice::Question::Spent | voice::Question::Balance | voice::Question::TradePlan | voice::Question::TradeNext | voice::Question::Belt)) => answer_with(&companion, voice::answer(q, &published.snap), |t| v.say(t)),
                     voice::Cmd::TradeFrom(w) => answer_with(&companion, tradeplan::spoken_from(&paths::data_dir(), &published.snap, w), |t| v.say(t)),
                     voice::Cmd::Load(a) => answer_with(&companion, hold::answer(&paths::data_dir(), &published.snap, a), |t| v.say(t)),
+                    voice::Cmd::Racing(q) => {
+                        // (It asks RSI: on a thread of its own, and said when it's there.)
+                        let say_tx = companion.as_ref().map(|c| c.tx.clone());
+                        let me = racing::ME.lock().expect("me").clone();
+                        std::thread::spawn(move || {
+                            let line = racing::told(q, &me);
+                            match say_tx {
+                                Some(tx) => {
+                                    let _ = tx.send(companion::Req::Say(line));
+                                }
+                                None => *voice::SAY_LATER.lock().expect("say later") = Some(line),
+                            }
+                        });
+                    }
                     voice::Cmd::Events(a) => answer_with(&companion, events::answer(a), |t| v.say(t)),
                     voice::Cmd::Finds(a) => {
                         let fix = nav.fix();
@@ -2728,6 +2743,12 @@ async fn main() -> Result<()> {
             }
         }
         events::publish(&mut snap);
+        if let wire::Value::Str(p) = snap.get(fields_gen::id::PLAYER) {
+            let mut me = racing::ME.lock().expect("me");
+            if !p.is_empty() && *me != *p {
+                *me = p.clone();
+            }
+        }
         // Where VerseGuide's destination is, and the PlanetFab pictures of the body you're on.
         {
             use fields_gen::id;

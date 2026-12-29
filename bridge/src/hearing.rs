@@ -48,7 +48,7 @@ fn far(a: &str, b: &str) -> usize {
     }
     row[b.len()]
 }
-fn like(a: &str, b: &str) -> f32 {
+pub fn like(a: &str, b: &str) -> f32 {
     let n = a.chars().count().max(b.chars().count());
     if n == 0 { 0.0 } else { 1.0 - far(a, b) as f32 / n as f32 }
 }

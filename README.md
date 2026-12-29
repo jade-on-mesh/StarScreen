@@ -93,6 +93,12 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## Coming next (not in a release yet)
+
+- **Racing standings.** Ask your companion *"what are the racing standings"*, *"who's fastest at Old
+  Vanderval"* or *"where do I rank in racing"*. She reads the Murray Cup times from RSI's leaderboards and puts
+  them on your panel. Your handle isn't sent: your place is found in the list on your PC.
+
 ## New in 2.0.20
 
 - **A calendar of the 'verse.** The TIMERS page is now called **TIME** and has a second view: the month and year

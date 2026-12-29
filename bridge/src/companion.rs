@@ -1015,6 +1015,26 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, back: Duration,
         speak(cfg, line, stop)?;
         return Ok(Some(line.to_owned()));
     }
+    // "What are the racing standings?": RSI's leaderboards.
+    if let Some(q) = crate::racing::ask(&text) {
+        let known = crate::racing::ME.lock().expect("me").clone();
+        let me = if known.is_empty() { crate::orglogo::boot(data_dir).rsi_handle } else { known };
+        let job = std::thread::spawn(move || crate::racing::told(q, &me));
+        let t0 = Instant::now();
+        while !job.is_finished() && t0.elapsed() < Duration::from_millis(1300) {
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        if !job.is_finished() {
+            let _ = cached(cfg, data_dir, crew::pick(data_dir, "filler", crew::FILLERS), stop);
+            set_state(3);
+        }
+        let line = job.join().map_err(|_| anyhow!("the lookup was lost"))?;
+        log_line("ai", &line);
+        speak(cfg, &line, stop)?;
+        mem.push(text, line.clone());
+        mem.save(data_dir);
+        return Ok(Some(line));
+    }
     // Timers and the Executive Hangar's lights: kept on this PC, no cloud brain needed.
     if let Some(line) = crate::timers::heard(data_dir, &text) {
         log_line("ai", &line);

@@ -607,6 +607,8 @@ The TIME page has two views. **Waiting on** has everything you're waiting for, s
 | *how long is left on the timer* | Time left. |
 | *cancel the timer* · *cancel all timers* | Ends them. |
 | *is the executive hangar open* · *when does the executive hangar open* | The hangar. |
+| *what are the racing standings* · *who's leading the Murray Cup* | Who holds which track, from RSI's leaderboards. Add *last season* for the one before. |
+| *who's fastest at Old Vanderval* · *where do I rank in racing* | One track's leaders, or your own places. |
 | *what events are on* · *when's the next event* · *when is Invictus* | The calendar. |
 | *what time is it* · *what's the date* | Standard Earth Time, and the year as the 'verse counts it. |
 | *what's the local time* | By the sun, where you're standing. |
