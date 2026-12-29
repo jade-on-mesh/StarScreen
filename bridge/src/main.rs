@@ -484,7 +484,7 @@ async fn main() -> Result<()> {
     let app_flags = ["--app", "--background", "--app-restart"];
     let app_mode = (cfg!(feature = "app") && raw.is_empty()) || (!raw.is_empty() && raw.iter().all(|a| app_flags.contains(&a.as_str())));
     let background = raw.iter().any(|a| a == "--background");
-    let filter = || tracing_subscriber::EnvFilter::try_from_env("VMFD_LOG").unwrap_or_else(|_| "info,h2=warn,tower=warn,hyper=warn".into());
+    let filter = || tracing_subscriber::EnvFilter::try_from_env("VMFD_LOG").unwrap_or_else(|_| "info,h2=warn,tower=warn,hyper=warn,sc_telemetry_client=error".into());
     if app_mode {
         tracing_subscriber::fmt().with_env_filter(filter()).with_target(false).with_ansi(false).with_writer(app::LogWriter::new()).init();
         if raw.iter().any(|a| a == "--app-restart") {
@@ -1278,6 +1278,7 @@ async fn main() -> Result<()> {
     let deadline = args.seconds.map(|s| Instant::now() + Duration::from_secs(s));
     let is_game = matches!(source, Source::Game);
     let mut last_status_log = String::new();
+    let mut no_game_told = None;
 
     loop {
         tokio::select! {
@@ -1315,11 +1316,19 @@ async fn main() -> Result<()> {
         let status = status_rx.borrow().clone();
         let log = format!("{status:?}");
         if log != last_status_log {
+            // (With the game closed it tries every few seconds, day and night: told once an hour.)
+            let quiet = no_game_told.is_some_and(|t: std::time::Instant| t.elapsed() < Duration::from_secs(3600));
             match &status {
-                ConnectionStatus::Connected => tracing::info!("connected to the telemetry service"),
-                ConnectionStatus::Connecting => tracing::info!("connecting to {addr}…"),
+                ConnectionStatus::Connected => {
+                    no_game_told = None;
+                    tracing::info!("connected to the telemetry service");
+                }
+                ConnectionStatus::Connecting if !quiet => tracing::info!("connecting to {addr}…"),
                 ConnectionStatus::Unauthenticated => tracing::error!("the game refused the telemetry passphrase"),
-                ConnectionStatus::Disconnected { last_error: Some(e) } if is_game => tracing::info!("game not reachable ({e}); retrying"),
+                ConnectionStatus::Disconnected { last_error: Some(e) } if is_game && !quiet => {
+                    no_game_told = Some(std::time::Instant::now());
+                    tracing::info!("game not reachable ({e}); trying until it is");
+                }
                 _ => {}
             }
             last_status_log = log;

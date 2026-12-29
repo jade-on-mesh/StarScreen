@@ -102,6 +102,10 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
   not yet moved.
 - **Landing grades count real landings.** Bounces are one landing, graded by the hardest touch, and a bike settling
   or a ship put on a pad no longer gets a grade.
+- **Navigation fits small and tall screens.** Where you are has the full width instead of a sliver, and the list of
+  destinations has rows big enough for a finger on every panel: push the kinds (*Near, Mission, Outposts...*)
+  sideways, and the list up and down. *Clear*, *Fav*, *Biomes* and *Places* are at the end of the kinds.
+- **A quieter log.** With the game closed, StarScreen says so once an hour instead of every few seconds.
 
 ## New in 2.0.21
 

@@ -2873,6 +2873,53 @@ static void pick_open_cb(lv_event_t *e) { (void)e; s_pk_add = false; pick_show(t
 void ui_pick_add(void) { s_pk_add = true; pick_show(true); vmfd_send_nav(7, 0); }
 static void pick_close_cb(lv_event_t *e) { (void)e; pick_show(false); }
 static void pick_cat_cb(lv_event_t *e) { vmfd_send_nav(3, (int16_t)(intptr_t)lv_event_get_user_data(e)); }
+// From the heading, "Near you 9-16 of 112": the first of the eight rows, and how many there are.
+static void pick_range(int *a, int *n) {
+    const char *t = vmfd_get_s(VF_NAV_LIST_TITLE), *of = t ? strstr(t, " of ") : NULL;
+    *a = 1;
+    *n = vmfd_i(VF_NAV_LIST_N, 0);
+    if (!of) return;
+    const char *p = of;
+    while (p > t && p[-1] != ' ') p--;
+    if (atoi(p) < 1) return;
+    *a = atoi(p);
+    *n = atoi(of + 4);
+}
+// On all but a tall screen the eight rows don't fit at a size for a finger, so fewer are in view.
+// The list is moved along: by the bridge while it has more, and for the last few by the list itself.
+#define PICK_ROW (g_compact ? 24 : 36)
+static bool s_pk_small;
+static int s_pk_f, s_pk_r, s_pk_cat;   // the first in view and the first of the eight asked for (from 0); the kind
+static uint32_t s_pk_sent;
+static int pick_see(void) {
+    int k = (lv_obj_get_height(W.pk_list) + 2) / (PICK_ROW + 2);
+    return k < 1 ? 1 : k > 8 ? 8 : k;
+}
+static void pick_place(void) {
+    int a, n, see = pick_see();
+    pick_range(&a, &n);
+    // Something else moved the list (another kind, the app): follow it.
+    if (vmfd_i(VF_NAV_LIST_CAT, 0) != s_pk_cat || (a - 1 != s_pk_r && vmfd_millis() - s_pk_sent > 1500)) {
+        s_pk_cat = vmfd_i(VF_NAV_LIST_CAT, 0);
+        s_pk_f = s_pk_r = a - 1;
+        if (s_pk_cat < 12) lv_obj_scroll_to_view(W.pk_cats[s_pk_cat], LV_ANIM_ON);
+    }
+    int off = LV_CLAMP(0, s_pk_f - (a - 1), 8 - see) * (PICK_ROW + 2);
+    if (lv_obj_get_scroll_y(W.pk_list) != off) lv_obj_scroll_to_y(W.pk_list, off, LV_ANIM_OFF);
+}
+static void pick_go(int d) {
+    if (!s_pk_small) { vmfd_send_nav(10, (int16_t)d); return; }
+    int a, n, see = pick_see();
+    pick_range(&a, &n);
+    s_pk_f = LV_CLAMP(0, s_pk_f + d, n > see ? n - see : 0);
+    int want = LV_CLAMP(0, s_pk_f, n > 8 ? n - 8 : 0);
+    if (want != s_pk_r) {
+        vmfd_send_nav(10, (int16_t)(want - s_pk_r));
+        s_pk_r = want;
+        s_pk_sent = vmfd_millis();
+    }
+    pick_place();
+}
 // A finger up or down the list scrolls it, a row at a time, and a flick carries on a little: the
 // bridge has the whole list and sends the eight rows in view.
 static int16_t s_pk_dy, s_pk_v;
@@ -2892,28 +2939,32 @@ static void pick_scroll_cb(lv_event_t *e) {
         if (!n) return;
         s_pk_dy -= n * h;
         s_pk_moved = true;
-        vmfd_send_nav(10, (int16_t)-n);
+        pick_go(-n);
     } else if (s_pk_moved && LV_ABS(s_pk_v) > h / 4) {
-        vmfd_send_nav(10, (int16_t)(-s_pk_v * 6 / h));
+        pick_go(-s_pk_v * 6 / h);
     }
 }
-// Where in the list the rows in view are, at its right edge. From the heading: "Near you 9-16 of 112".
+// Where in the list the rows in view are, at its right edge.
 static void pick_bar_cb(lv_event_t *e) {
-    const char *t = vmfd_get_s(VF_NAV_LIST_TITLE), *of = t ? strstr(t, " of ") : NULL;
-    if (!of) return;
-    const char *p = of;
-    while (p > t && p[-1] != ' ') p--;
-    int a = atoi(p), n = atoi(of + 4);
-    if (n <= 8 || a < 1) return;
+    lv_obj_t *l = lv_event_get_target(e);
+    int a, n, see = 8;
+    pick_range(&a, &n);
     lv_area_t o;
-    lv_obj_get_coords(lv_event_get_target(e), &o);
-    int H = lv_area_get_height(&o), h = H * 8 / n;
+    lv_obj_get_coords(l, &o);
+    int H = lv_area_get_height(&o);
+    if (s_pk_small) {
+        see = pick_see();
+        a = s_pk_f + 1;
+    }
+    if (n <= see || a < 1) return;
+    if (a > n - see + 1) a = n - see + 1;
+    int h = H * see / n;
     if (h < 14) h = 14;
     lv_draw_rect_dsc_t d;
     lv_draw_rect_dsc_init(&d);
     d.bg_color = C(T->accent);
     d.radius = 2;
-    lv_area_t b = {o.x2 - 3, o.y1 + (H - h) * (a - 1) / (n - 8), o.x2, 0};
+    lv_area_t b = {o.x2 - 3, o.y1 + (H - h) * (a - 1) / (n - see), o.x2, 0};
     b.y2 = b.y1 + h - 1;
     lv_draw_rect(lv_event_get_layer(e), &d, &b);
 }
@@ -3284,8 +3335,20 @@ static void pick_mine_cb(lv_event_t *e) {
     vmfd_send_nav(3, (int16_t)(!W.pk_finds && vmfd_i(VF_NAV_LIST_CAT, 0) == 13 ? 14 : k));
 }
 
+// A small button as wide as the longest it will say.
+static lv_obj_t *word_btn(lv_obj_t *parent, const char *text, const char *longest, lv_event_cb_t cb, void *user) {
+    lv_obj_t *b = small_btn(parent, text, cb, user, 20), *l = lv_obj_get_child(b, 0);
+    lv_point_t sz;
+    lv_text_get_size(&sz, ui_up(longest), l ? lv_obj_get_style_text_font(l, 0) : F.small, l ? lv_obj_get_style_text_letter_space(l, 0) : 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    lv_obj_set_width(b, sz.x + 18);
+    return b;
+}
+
 static void build_picker(void) {
     int gap = g_compact ? 2 : 4;
+    int pw = content_w();
+    s_pk_small = g_compact ? pw < 260 || content_h() < 270 : content_h() < 440;
+    s_pk_cat = -1;
     lv_obj_t *pk = ui_box(s_content);
     W.pk = pk;
     lv_obj_add_flag(pk, LV_OBJ_FLAG_FLOATING);
@@ -3303,21 +3366,38 @@ static void build_picker(void) {
     lv_obj_t *head = ui_row(pk, gap);
     lv_obj_set_width(head, LV_PCT(100));
     lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    W.pk_title = ui_label(head, g_compact ? F.small : F.body, T->accent, ui_up("Destination"));
+    // (On the narrowest, the heading has a line of its own.)
+    W.pk_title = ui_label(g_compact && pw < 180 ? pk : head, g_compact ? F.small : F.body, T->accent, ui_up("Destination"));
     lv_label_set_long_mode(W.pk_title, LV_LABEL_LONG_DOT);
-    lv_obj_set_flex_grow(W.pk_title, 1);
-    lv_obj_set_width(W.pk_title, 1);
+    if (lv_obj_get_parent(W.pk_title) == head) {
+        lv_obj_set_flex_grow(W.pk_title, 1);
+        lv_obj_set_width(W.pk_title, 1);
+    } else lv_obj_set_width(W.pk_title, LV_PCT(100));
     // Your ships and your finds: one button that goes from one to the other where there's little room.
-    W.pk_ships = small_btn(head, "Ships", pick_mine_cb, (void *)(intptr_t)13, g_w < 400 ? 27 : 16);
+    W.pk_ships = small_btn(head, "Ships", pick_mine_cb, (void *)(intptr_t)13, g_compact && pw < 180 ? 36 : g_w < 400 ? 27 : 16);
     W.pk_finds = g_w < 400 ? NULL : small_btn(head, "Finds", pick_mine_cb, (void *)(intptr_t)14, 16);
-    lv_obj_t *find = small_btn(head, "", find_open_cb, NULL, g_w < 400 ? 13 : 11);
+    lv_obj_t *find = small_btn(head, "", find_open_cb, NULL, g_compact && pw < 180 ? 20 : g_w < 400 ? 13 : 11);
     lv_obj_add_event_cb(find, glass_draw_cb, LV_EVENT_DRAW_MAIN_END, NULL);
-    small_btn(head, "Close", pick_close_cb, NULL, g_w < 400 ? 27 : 18);
+    small_btn(head, "Close", pick_close_cb, NULL, g_compact && pw < 180 ? 40 : g_w < 400 ? 27 : 18);
     lv_obj_t *cats = ui_row(pk, gap);
     lv_obj_set_width(cats, LV_PCT(100));
-    lv_obj_set_flex_flow(cats, LV_FLEX_FLOW_ROW_WRAP);
-    lv_obj_set_style_pad_row(cats, gap, 0);
-    for (int i = 0; i < 12; i++) W.pk_cats[i] = small_btn(cats, PK_CATS[i], pick_cat_cb, (void *)(intptr_t)i, 23);
+    if (s_pk_small) {
+        // One line of them, pushed sideways with a finger; what's under the list elsewhere is at its end.
+        lv_obj_set_height(cats, g_compact ? 22 : 32);
+        lv_obj_add_flag(cats, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_scroll_dir(cats, LV_DIR_HOR);
+        lv_obj_set_scrollbar_mode(cats, LV_SCROLLBAR_MODE_OFF);
+        lv_obj_remove_flag(cats, LV_OBJ_FLAG_SCROLL_CHAIN_VER);
+        for (int i = 0; i < 12; i++) W.pk_cats[i] = word_btn(cats, PK_CATS[i], PK_CATS[i], pick_cat_cb, (void *)(intptr_t)i);
+        W.pk_clear = word_btn(cats, "Clear", "Clear", pick_clear_cb, NULL);
+        W.pk_fav = word_btn(cats, "Fav", "Unfav", pick_fav_cb, NULL);
+        W.pk_layer = word_btn(cats, "Biomes", "Biomes off", layer_cb, NULL);
+        W.pk_pois = word_btn(cats, "Places", "Places off", pois_cb, NULL);
+    } else {
+        lv_obj_set_flex_flow(cats, LV_FLEX_FLOW_ROW_WRAP);
+        lv_obj_set_style_pad_row(cats, gap, 0);
+    }
+    for (int i = 0; i < 12 && !s_pk_small; i++) W.pk_cats[i] = small_btn(cats, PK_CATS[i], pick_cat_cb, (void *)(intptr_t)i, 23);
     lv_obj_t *list = ui_col(pk, 2);   // (eight rows and their gaps just fit)
     lv_obj_set_width(list, LV_PCT(100));
     lv_obj_set_flex_grow(list, 1);
@@ -3332,30 +3412,34 @@ static void build_picker(void) {
         lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLL_CHAIN_VER);
         lv_obj_add_flag(r, LV_OBJ_FLAG_PRESS_LOCK);
         lv_obj_set_width(r, LV_PCT(100));
-        lv_obj_set_height(r, LV_PCT(11));   // eight to the list, however many there are
+        if (s_pk_small) lv_obj_set_height(r, PICK_ROW);
+        else lv_obj_set_height(r, LV_PCT(11));   // eight to the list, however many there are
         lv_obj_set_style_pad_hor(r, 6, 0);
         lv_obj_t *nl = lv_obj_get_child(r, 0);
         lv_obj_set_style_text_font(nl, g_compact ? &lv_font_montserrat_12 : F.body, 0);
         lv_label_set_long_mode(nl, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(nl, LV_PCT(g_compact ? 74 : 62));
+        int share = !g_compact ? 62 : s_pk_small ? (pw < 180 ? 60 : pw < 260 ? 68 : 74) : g_compact ? 74 : 62;   // the name's, the rest is how far
+        lv_obj_set_width(nl, LV_PCT(share));
         lv_obj_align(nl, LV_ALIGN_LEFT_MID, 0, 0);
         lv_obj_t *dl = ui_label(r, g_compact ? &lv_font_montserrat_12 : F.small, T->dim, "");
         lv_label_set_long_mode(dl, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(dl, LV_PCT(g_compact ? 25 : 37));
+        lv_obj_set_width(dl, LV_PCT(99 - share));
         lv_obj_set_style_text_align(dl, LV_TEXT_ALIGN_RIGHT, 0);
         lv_obj_align(dl, LV_ALIGN_RIGHT_MID, 0, 0);
         W.pk_rows[i] = r;
         W.pk_name[i] = nl;
         W.pk_dist[i] = dl;
     }
+    if (s_pk_small) return;
     lv_obj_t *foot = ui_row(pk, gap);
     lv_obj_set_width(foot, LV_PCT(100));
-    small_btn(foot, LV_SYMBOL_LEFT, pick_page_cb, (void *)(intptr_t)-1, 15);
-    small_btn(foot, LV_SYMBOL_RIGHT, pick_page_cb, (void *)(intptr_t)1, 15);
-    W.pk_clear = small_btn(foot, "Clear", pick_clear_cb, NULL, 17);
-    W.pk_fav = small_btn(foot, "Fav", pick_fav_cb, NULL, 15);
-    W.pk_layer = small_btn(foot, "Biomes", layer_cb, NULL, 17);
-    W.pk_pois = small_btn(foot, "Places", pois_cb, NULL, 15);
+    bool tall = pw < 450;   // less width: more of it to the two that say most
+    small_btn(foot, LV_SYMBOL_LEFT, pick_page_cb, (void *)(intptr_t)-1, tall ? 9 : 15);
+    small_btn(foot, LV_SYMBOL_RIGHT, pick_page_cb, (void *)(intptr_t)1, tall ? 9 : 15);
+    W.pk_clear = small_btn(foot, "Clear", pick_clear_cb, NULL, tall ? 15 : 17);
+    W.pk_fav = small_btn(foot, "Fav", pick_fav_cb, NULL, tall ? 13 : 15);
+    W.pk_layer = small_btn(foot, "Biomes", layer_cb, NULL, tall ? 24 : 17);
+    W.pk_pois = small_btn(foot, "Places", pois_cb, NULL, tall ? 24 : 15);
 }
 
 static void pick_show(bool on) {
@@ -3429,6 +3513,10 @@ static void pick_update(void) {
         ui_set_text(W.pk_name[i], row ? name : "");
         ui_set_text(W.pk_dist[i], row ? dist : "");
         if (row) lv_obj_remove_flag(W.pk_rows[i], LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(W.pk_rows[i], LV_OBJ_FLAG_HIDDEN);
+    }
+    if (s_pk_small) {
+        lv_obj_update_layout(W.pk_list);
+        pick_place();
     }
     btn_text(W.pk_fav, vmfd_b(VF_NAV_FAV) ? "Unfav" : "Fav");
     layer_texts();
@@ -3541,6 +3629,21 @@ static lv_obj_t *compass_make(lv_obj_t *parent, int side) {
     return c;
 }
 
+// Whether every word of a text fits a width whole, in a font.
+static bool words_fit(const char *t, const lv_font_t *f, int w) {
+    for (; t && *t; ) {
+        size_t n = strcspn(t, " \n");
+        char word[48];
+        snprintf(word, sizeof word, "%.*s", (int)(n < sizeof word ? n : sizeof word - 1), t);
+        lv_point_t sz;
+        lv_text_get_size(&sz, word, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        if (sz.x > w) return false;
+        t += n;
+        while (*t == ' ' || *t == '\n') t++;
+    }
+    return true;
+}
+static bool s_nav_narrow;   // the lower cards are short of width: the place's name in the smaller type
 static void build_nav(void) {
     if (tonight_on()) {
         tonight_build(s_content, s_rail);
@@ -3618,17 +3721,33 @@ static void build_nav(void) {
     lv_obj_set_width(row, LV_PCT(100));
     lv_obj_set_flex_grow(row, 1);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_t *bp = grow_panel(row, "surface", 2);
+    // Side by side the cards need some width each. On a narrow screen where you are goes above, the
+    // full width, with the body and the compass under it; with no height for that either, the
+    // compass goes (the heading is in the bar at the top), then the body.
+    int cside = ui_actions_column() ? 0 : g_compact ? 72 : 120;
+    lv_obj_update_layout(col);
+    int row_h = lv_obj_get_height(row), side_by = cw - (cside ? cside + gap : 0);
+    bool narrow = side_by < (g_compact ? 220 : 380);
+    bool stacked = narrow && row_h >= (g_compact ? 150 : 260), one = narrow && !stacked && cw < 190;
+    int low_h = row_h * 55 / 100, low_w = lv_obj_get_content_width(row) - (cside ? cside + gap : 0);
+    s_nav_narrow = narrow && !stacked;
+    if (stacked) {
+        lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW_WRAP);
+        lv_obj_set_style_pad_row(row, gap, 0);
+    }
+    lv_obj_t *bp = grow_panel(row, "surface", narrow ? 1 : 2);
     // The whole panel (frame and title) is what hides at a station.
     W.g_surf = bp;
     while (lv_obj_get_parent(W.g_surf) && lv_obj_get_parent(W.g_surf) != row) W.g_surf = lv_obj_get_parent(W.g_surf);
+    if (stacked) { lv_obj_set_flex_grow(W.g_surf, 0); lv_obj_set_size(W.g_surf, low_w, low_h); }
     lv_obj_set_flex_flow(bp, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(bp, gap, 0);
     lv_obj_set_flex_align(bp, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_update_layout(col);
     int ps = lv_obj_get_content_height(bp) - 2, stat_h = ps;
     // Measured before the location card joins the row: this card gets two thirds of it then.
-    int bw = lv_obj_get_content_width(bp) * 2 / 3;
+    int bw = lv_obj_get_content_width(bp);
+    bw = stacked ? bw : narrow ? (bw - gap) / 2 : bw * 2 / 3;
     int pw = bw / 2;
     if (ps > pw) ps = pw;
     // Room beside it for the latitude column, however tall the panel is (a narrow window).
@@ -3666,18 +3785,31 @@ static void build_nav(void) {
     if (!g_compact) {
         lv_obj_t *lb = ui_row(rd, 4);
         lv_obj_set_width(lb, LV_PCT(100));
-        W.g_layer = small_btn(lb, "Biomes", layer_cb, NULL, 48);
-        W.g_pois = small_btn(lb, "Places on", pois_cb, NULL, 48);
+        if (stacked) lv_obj_set_flex_flow(lb, LV_FLEX_FLOW_COLUMN);   // one above the other: half the width cuts them off
+        W.g_layer = small_btn(lb, "Biomes", layer_cb, NULL, stacked ? 96 : 48);
+        W.g_pois = small_btn(lb, "Places on", pois_cb, NULL, stacked ? 96 : 48);
     }
     // At a station: the station itself, where the planet was.
     lv_obj_t *sp2 = grow_panel(row, "station", 2);
     W.g_stat_p = sp2;
     while (lv_obj_get_parent(W.g_stat_p) && lv_obj_get_parent(W.g_stat_p) != row) W.g_stat_p = lv_obj_get_parent(W.g_stat_p);
+    if (stacked) { lv_obj_set_flex_grow(W.g_stat_p, 0); lv_obj_set_size(W.g_stat_p, low_w, low_h); }
     W.g_stat = ui_station(sp2);
     lv_obj_set_width(W.g_stat, LV_PCT(100));
     lv_obj_set_height(W.g_stat, stat_h < 40 ? 40 : stat_h);
     lv_obj_add_flag(W.g_stat_p, LV_OBJ_FLAG_HIDDEN);
     lv_obj_t *lp = grow_panel(row, "location", 1);
+    if (stacked) {
+        lv_obj_t *lpp = lp;
+        while (lv_obj_get_parent(lpp) && lv_obj_get_parent(lpp) != row) lpp = lv_obj_get_parent(lpp);
+        lv_obj_move_to_index(lpp, 0);
+        lv_obj_set_flex_grow(lpp, 0);
+        lv_obj_set_size(lpp, LV_PCT(100), row_h - low_h - gap);
+    }
+    if (one) {
+        lv_obj_add_flag(W.g_surf, LV_OBJ_FLAG_HIDDEN);
+        W.g_surf = W.g_stat_p = NULL;   // (update_nav shows them by turns)
+    }
     lv_obj_set_flex_flow(lp, LV_FLEX_FLOW_COLUMN);
     W.n_sys = ui_label(lp, F.small, T->dim, "--");
     lv_label_set_long_mode(W.n_sys, LV_LABEL_LONG_DOT);
@@ -3699,6 +3831,7 @@ static void build_nav(void) {
             lv_obj_set_flex_grow(W.n_body, 3);
             lv_obj_set_flex_grow(title, 0);
             lv_obj_set_width(title, LV_SIZE_CONTENT);
+            if (one && cw < 110) lv_obj_add_flag(title, LV_OBJ_FLAG_HIDDEN);   // the name needs it all
             lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
         }
     }
@@ -3765,10 +3898,11 @@ static void build_nav(void) {
     }
     if (room >= (g_compact ? 48 : 64)) {
         W.g_compass = compass_make(s_rail, room < cwid ? room : cwid);
-    } else {
+    } else if (!narrow || stacked) {
         int side = g_compact ? 72 : 120;
         lv_obj_t *cp = ui_col(row, 0);
         lv_obj_set_size(cp, side, LV_PCT(100));
+        if (stacked) lv_obj_set_height(cp, low_h);
         lv_obj_set_flex_align(cp, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         W.g_compass = compass_make(cp, side);
         if (ui_trip_centred()) {
@@ -3992,7 +4126,7 @@ static void update_nav(void) {
     }
     show(W.g_pic, has);
     // With a picture the place's name is set smaller, to leave it room.
-    const lv_font_t *nf = has ? F.body : F.value;
+    const lv_font_t *nf = has || s_nav_narrow || !words_fit(lv_label_get_text(W.n_body), F.value, lv_obj_get_content_width(W.n_body)) ? F.body : F.value;
     if (lv_obj_get_style_text_font(W.n_body, 0) != nf) lv_obj_set_style_text_font(W.n_body, nf, 0);
     if (has) {
         // Fit the space the panel leaves it, keeping its shape (LVGL 9.2 has no "contain").

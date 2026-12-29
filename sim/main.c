@@ -549,7 +549,8 @@ int main(int argc, char **argv) {
     double t = 50;
     int w = 800, h = 480, link_test = 0, dead = 0, check_only = 0, map_view = 0;
     float hyaw = 0, hpitch = 52, hzoom = 1, mrot = 0, mtilt = 0.42f, mzoom = 1;
-    int drag[4] = {0}, dragging = 0;
+    int drag[4] = {0}, dragging = 0, npre = 0, pre_tap[2] = {-1, -1}, nans = 0;
+    const char *ans[16];
     double rig_deg = -999;
     const char *rig_file = NULL;
     int list_n = 0; const char *list_file[3]; int nlists = 0;
@@ -585,6 +586,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--map-view") && i + 1 < argc) map_view = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--holo") && i + 3 < argc) { hyaw = atof(argv[++i]); hpitch = atof(argv[++i]); hzoom = atof(argv[++i]); }
         else if (!strcmp(argv[i], "--map-camera") && i + 3 < argc) { mrot = atof(argv[++i]); mtilt = atof(argv[++i]); mzoom = atof(argv[++i]); }
+        else if (!strcmp(argv[i], "--answer") && i + 1 < argc && nans < 16) ans[nans++] = argv[++i];   // set once the --drag is let go, for one more picture (_THEN)
+        else if (!strcmp(argv[i], "--pre-tap") && i + 2 < argc) { pre_tap[0] = atoi(argv[++i]); pre_tap[1] = atoi(argv[++i]); npre = 1; }   // a tap before the --drag
         else if (!strcmp(argv[i], "--drag") && i + 4 < argc) { for (int k = 0; k < 4; k++) drag[k] = atoi(argv[++i]); dragging = 1; }
         else if (!strcmp(argv[i], "--pts") && i + 1 < argc) npts = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) extra_frames = atoi(argv[++i]);   // run longer (animations)
@@ -957,6 +960,13 @@ int main(int argc, char **argv) {
                 // Press, move in 12 steps, a picture while still held (_DRAG), then let go.
                 static lv_indev_t *ptr;
                 if (!ptr) { ptr = lv_indev_create(); lv_indev_set_type(ptr, LV_INDEV_TYPE_POINTER); lv_indev_set_read_cb(ptr, ptr_read); }
+                if (npre) {
+                    s_ptr_x = pre_tap[0]; s_ptr_y = pre_tap[1]; s_ptr_down = 1;
+                    for (int k = 0; k < 3; k++) { s_now += 20; lv_indev_read(ptr); lv_timer_handler(); }
+                    s_ptr_down = 0;
+                    for (int k = 0; k < 3; k++) { s_now += 20; lv_indev_read(ptr); lv_timer_handler(); }
+                    settle(6);
+                }
                 s_ptr_x = drag[0]; s_ptr_y = drag[1]; s_ptr_down = 1;
                 for (int k = 0; k < 3; k++) { s_now += 20; lv_indev_read(ptr); lv_timer_handler(); }
                 for (int k = 1; k <= 12; k++) {
@@ -973,6 +983,13 @@ int main(int argc, char **argv) {
                 s_ptr_down = 0;
                 for (int k = 0; k < 3; k++) { s_now += 20; lv_indev_read(ptr); lv_timer_handler(); }
                 settle(4);
+                if (nans) {
+                    apply_sets(ans, nans, 0);
+                    settle(6);
+                    lv_refr_now(NULL);
+                    snprintf(path, sizeof path, "%s/%s%s_THEN.ppm", out, prefix, strcmp(theme, "auto") ? vmfd_theme_code(ti) : "AUTO");
+                    write_ppm(path);
+                }
             }
             if (a11y) {
                 vmfd_ui_setting(6, (uint8_t)a11y);
