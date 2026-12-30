@@ -34,7 +34,7 @@
 https://github.com/user-attachments/assets/46030190-a861-448c-a184-61660e2cb519
 
 <p align="center">
-  <img src="docs/img/starscreen-2.0-at-a-glance.png" width="100%" alt="StarScreen 2.0 at a glance: the panels, any screen, cockpit feel, navigation, your game files, voice, lore, community data, logbook, crew, accessibility, privacy, and The People's Radio of Levski">
+  <img src="docs/img/starscreen-2.0-at-a-glance.png" width="100%" alt="StarScreen 2.0.22 at a glance: the panels, any screen, cockpit feel, navigation, quantum travel, combat warnings, the voice companion, lore, trade, resources, your ship, the logbook, crew, accessibility, privacy, and eight radio stations, with the audio panel from the old Drake Cutlass Black commercial beside StarScreen's Radio page">
 </p>
 <p align="center">
   <img src="docs/img/DRAK-NAV-800.jpg" width="30%" alt="Navigation, Drake theme">
@@ -973,6 +973,11 @@ parts follow the game's own animations at the game's speed.
 - Without Game.log, or with it off, the FleetYards models (`--ship-models`) are used as before.
 
 ## Radio
+
+<p align="center">
+  <img src="docs/img/radio-then-and-now.jpg" width="100%" alt="Left: a gloved finger picking Chill-Step on the audio panel in the old Drake Cutlass Black commercial. Right: StarScreen's Radio page on a panel under the monitor, playing The People's Radio with an equaliser and a row of station logos"><br>
+  <sub>Left: the audio panel in the old Drake Cutlass Black commercial (© Cloud Imperium). Right: StarScreen's Radio page.</sub>
+</p>
 
 The **RADIO** page and **Options › Radio** play internet radio through your PC's sound output or the
 speaker of a panel that has one (CrowPanel 3.5", CYD 2.8" and 4"). Eight stations are in:
