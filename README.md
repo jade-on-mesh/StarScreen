@@ -34,7 +34,7 @@
 https://github.com/user-attachments/assets/46030190-a861-448c-a184-61660e2cb519
 
 <p align="center">
-  <img src="docs/img/starscreen-2.0-at-a-glance.png" width="100%" alt="StarScreen 2.0.23 at a glance: the panels, any screen, cockpit feel, navigation, quantum travel, combat warnings, the voice companion, lore, trade, resources, your ship, the logbook, crew, accessibility, privacy, and eight radio stations, with the audio panel from the old Drake Cutlass Black commercial beside StarScreen's Radio page">
+  <img src="docs/img/starscreen-2.0-at-a-glance.png" width="100%" alt="StarScreen 2.0.24 at a glance: the panels, any screen, cockpit feel, navigation, quantum travel, combat warnings, the voice companion, lore, trade, resources, your ship, the logbook, crew, accessibility, privacy, and eight radio stations, with the audio panel from the old Drake Cutlass Black commercial beside StarScreen's Radio page">
 </p>
 <p align="center">
   <img src="docs/img/DRAK-NAV-800.jpg" width="30%" alt="Navigation, Drake theme">
@@ -98,7 +98,7 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
-## Coming next (not in a release yet)
+## New in 2.0.24
 
 - **No gaps in the radio on a panel's speaker.** It holds more of the music, so a page that's slow to draw doesn't
   interrupt it, and it keeps in step with your PC's clock: over a long listen it could run dry and click.
@@ -125,6 +125,7 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
   socket for a wireless module, so it's one or the other. *Not yet tried on a real panel.*
 - **Brightness on newer 7" CrowPanel Advance boards (V1.3 and later).** They take other commands than V1.2 and hardly
   dimmed at all. The panel now finds out which it is; if it can't tell, unplug it for a moment and plug it in again.
+  *Not yet tried on a real panel either.*
 
 ## New in 2.0.23
 
