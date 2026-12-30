@@ -140,9 +140,13 @@ fn call(dir: &Path, tail: Tail) -> String {
 
 /// Her own call, heard back through the microphone (three words of it or more): not an answer.
 pub fn echo(text: &str) -> bool {
+    echo_of(&LAST.lock().expect("missile call"), text)
+}
+
+fn echo_of(call: &str, text: &str) -> bool {
     let plain = |s: &str| s.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
     let t = plain(text);
-    t.split(' ').count() >= 3 && plain(&LAST.lock().expect("missile call")).contains(&t)
+    t.split(' ').count() >= 3 && plain(call).contains(&t)
 }
 static LAST: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
@@ -407,7 +411,7 @@ mod tests {
             assert!(go_words(y) || crate::sure::answer(y) == Some(true), "{y}");
         }
         assert!(!go_words("what's my fuel"));
-        *LAST.lock().unwrap() = "We're locked! Flares and noise?".into();
+        let echo = |t| echo_of("We're locked! Flares and noise?", t);
         assert!(echo("flares and noise") && !echo("flares") && !echo("yes flares and noise"));
     }
 }
