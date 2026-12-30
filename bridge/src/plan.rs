@@ -137,7 +137,14 @@ pub struct Live {
 }
 
 pub static LIVE: Mutex<Option<Live>> = Mutex::new(None);
+#[cfg(not(test))]
 static STATE: Mutex<Option<State>> = Mutex::new(None);
+// Tests run side by side, each with a folder of its own: one of them loading its plan mustn't put
+// away another's.
+#[cfg(test)]
+thread_local! {
+    static STATE: Mutex<Option<State>> = const { Mutex::new(None) };
+}
 
 struct State {
     dir: PathBuf,
@@ -158,7 +165,14 @@ fn jumps_file(dir: &Path) -> PathBuf {
 }
 
 fn with<R>(dir: &Path, f: impl FnOnce(&mut State) -> R) -> R {
-    let mut g = STATE.lock().expect("plan");
+    #[cfg(not(test))]
+    return with_in(&STATE, dir, f);
+    #[cfg(test)]
+    STATE.with(|s| with_in(s, dir, f))
+}
+
+fn with_in<R>(state: &Mutex<Option<State>>, dir: &Path, f: impl FnOnce(&mut State) -> R) -> R {
+    let mut g = state.lock().expect("plan");
     if g.as_ref().is_none_or(|s| s.dir != dir) {
         let plan = std::fs::read(plan_file(dir)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let jumps = std::fs::read(jumps_file(dir)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
@@ -732,7 +746,7 @@ mod tests {
         let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let dir = std::env::temp_dir().join(format!("ss-plan-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
-        *STATE.lock().unwrap() = None;
+        STATE.with(|s| *s.lock().unwrap() = None);
         let _ = std::fs::remove_file(plan_file(&dir));
         let _ = std::fs::remove_file(jumps_file(&dir));
         set_stops(&dir, vec![
@@ -772,7 +786,7 @@ mod tests {
         assert!(worked(&dir, &pos, me)["refuel_before"].is_null());
         *LIVE.lock().unwrap() = None;
         assert_eq!(start(&dir, 0).as_deref(), Some("body:1"));
-        *STATE.lock().unwrap() = None;
+        STATE.with(|s| *s.lock().unwrap() = None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
