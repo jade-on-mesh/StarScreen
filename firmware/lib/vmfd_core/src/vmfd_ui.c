@@ -4765,8 +4765,9 @@ static void __attribute__((unused)) elbow_chrome_right(lv_obj_t *scr) {
 
 static void build_mfd(lv_obj_t *scr) {
     s_top_h = g_compact ? 28 : 40;
-    s_rail_w = g_compact ? 70 : 100;
-    s_act_w = g_compact ? 84 : 120;
+    // (A 240-wide screen stood up: both columns slim, or the page gets a third of the width.)
+    s_rail_w = g_w < 300 ? 46 : g_compact ? 70 : 100;
+    s_act_w = g_w < 300 ? 76 : g_compact ? 84 : 120;
     s_strip_h = s_on_foot ? 0 : (g_compact ? 22 : 30);
     bool elbow = T->frame == VT_FRAME_ELBOW;
     s_trip_title = s_trip_bar = s_trip_row = s_trip_cap = s_trip_bar2 = NULL;

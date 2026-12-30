@@ -98,6 +98,14 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## Coming next (not in a release yet)
+
+- **No gaps in the radio on a panel's speaker.** It holds more of the music, so a page that's slow to draw doesn't
+  interrupt it, and it keeps in step with your PC's clock: over a long listen it could run dry and click.
+- **Place names stay whole in StarTrip.** On some screens the location card broke *Spaceport* into pieces.
+- **StarTrip and others on a 2.8" CYD stood upright:** the columns at the sides are slimmer, and the page gets the room.
+- **Lists of destinations** stay readable under your finger.
+
 ## New in 2.0.23
 
 - **Move the radio by voice.** *"Switch the radio to the panel speaker"*, *"switch the radio to Windows"* (or *"to

@@ -353,7 +353,11 @@ static inline int32_t wave(voice_t *v, uint32_t freq) {
 
 // ---- The radio from the bridge: 16 kHz μ-law, a ring the link fills and render empties -----------
 #define RADIO_RING 8192                 // half a second
-#define RADIO_START 4000                // a quarter-second buffered before it plays
+// Buffered before it plays: 0.4 s. A page that takes long to draw (0.38 s seen on the 4" CYD) holds up what
+// comes in, and a quarter-second ran out.
+#define RADIO_START 6800
+#define RADIO_LOW 6500                  // under this (or over that) after a delivery, the PC's clock and this
+#define RADIO_HIGH 7500                 // one's differ: a sample more or less now and then, unheard, evens it out
 static uint8_t *s_radio;                // allocated when the radio first plays (the ESP32's static RAM is full)
 static volatile uint32_t s_radio_w, s_radio_r;
 static volatile bool s_radio_on;
@@ -376,6 +380,15 @@ void vmfd_audio_stream(const uint8_t *ulaw_bytes, size_t n) {
         if (s_radio_w - s_radio_r >= RADIO_RING) break;   // full: drop the rest
         s_radio[s_radio_w % RADIO_RING] = ulaw_bytes[i];
         s_radio_w++;
+    }
+    if (s_radio_on && n) {
+        uint32_t have = s_radio_w - s_radio_r;
+        if (have < RADIO_LOW) {
+            s_radio[s_radio_w % RADIO_RING] = ulaw_bytes[n - 1];
+            s_radio_w++;
+        } else if (have > RADIO_HIGH) {
+            s_radio_w--;
+        }
     }
     s_radio_last = s_clock;
 }

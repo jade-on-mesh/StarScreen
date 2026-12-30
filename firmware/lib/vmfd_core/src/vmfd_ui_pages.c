@@ -3412,6 +3412,11 @@ static void build_picker(void) {
         lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLL_CHAIN_VER);
         lv_obj_add_flag(r, LV_OBJ_FLAG_PRESS_LOCK);
         lv_obj_set_width(r, LV_PCT(100));
+        // Under a finger: a bright frame. Filled with the accent, as other buttons are, the distance (on some
+        // themes the name too) couldn't be read.
+        lv_obj_set_style_bg_color(r, C(T->panel2), LV_STATE_PRESSED);
+        lv_obj_set_style_border_color(r, C(T->accent), LV_STATE_PRESSED);
+        lv_obj_set_style_border_width(r, 2, LV_STATE_PRESSED);
         if (s_pk_small) lv_obj_set_height(r, PICK_ROW);
         else lv_obj_set_height(r, LV_PCT(11));   // eight to the list, however many there are
         lv_obj_set_style_pad_hor(r, 6, 0);
@@ -3831,7 +3836,6 @@ static void build_nav(void) {
             lv_obj_set_flex_grow(W.n_body, 3);
             lv_obj_set_flex_grow(title, 0);
             lv_obj_set_width(title, LV_SIZE_CONTENT);
-            if (one && cw < 110) lv_obj_add_flag(title, LV_OBJ_FLAG_HIDDEN);   // the name needs it all
             lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
         }
     }
@@ -4126,7 +4130,23 @@ static void update_nav(void) {
     }
     show(W.g_pic, has);
     // With a picture the place's name is set smaller, to leave it room.
-    const lv_font_t *nf = has || s_nav_narrow || !words_fit(lv_label_get_text(W.n_body), F.value, lv_obj_get_content_width(W.n_body)) ? F.body : F.value;
+    const char *nm = lv_label_get_text(W.n_body);
+    int nw = lv_obj_get_content_width(W.n_body);
+    lv_obj_t *nhead = lv_obj_get_parent(W.n_body);
+    if (T->frame == VT_FRAME_ELBOW && lv_obj_get_child(nhead, 0) == W.n_body && lv_obj_get_child_count(nhead) == 2) {
+        // StarTrip: the card's title shares the name's line, and goes when a word of the name needs the room.
+        lv_obj_t *title = lv_obj_get_child(nhead, 1);
+        lv_point_t sz;
+        lv_text_get_size(&sz, lv_label_get_text(title), lv_obj_get_style_text_font(title, 0), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        int all = lv_obj_get_content_width(nhead), beside = all - sz.x - lv_obj_get_style_pad_column(nhead, 0);
+        bool room = words_fit(nm, F.body, beside);
+        show(title, room);
+        nw = room ? beside : all;
+    }
+    lv_point_t tall;   // (over two lines in the large type would run off a small screen's card)
+    lv_text_get_size(&tall, nm, F.value, 0, 0, nw > 1 ? nw : 1, LV_TEXT_FLAG_NONE);
+    bool lines = g_compact && tall.y > 2 * lv_font_get_line_height(F.value) + 2;
+    const lv_font_t *nf = has || s_nav_narrow || lines || !words_fit(nm, F.value, nw) ? (words_fit(nm, F.body, nw) ? F.body : F.small) : F.value;
     if (lv_obj_get_style_text_font(W.n_body, 0) != nf) lv_obj_set_style_text_font(W.n_body, nf, 0);
     if (has) {
         // Fit the space the panel leaves it, keeping its shape (LVGL 9.2 has no "contain").

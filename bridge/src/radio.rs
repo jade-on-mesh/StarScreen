@@ -1850,7 +1850,7 @@ fn stream(s: &Settings, run: u64) -> Result<()> {
                 out = None;
                 // Heard on the panel once its quarter-second buffer and what's on the way have played.
                 let ahead = Duration::from_micros(sent * 1_000_000 / PANEL_RATE as u64).saturating_sub(t0.elapsed());
-                note_levels(&shown, ch, rate, ahead + Duration::from_millis(280), &mut bars, &mut acc);
+                note_levels(&shown, ch, rate, ahead + Duration::from_millis(450), &mut bars, &mut acc);
                 fresh.clear();
                 down.run(&shown, ch, rate, &mut fresh);
                 loud.run(&mut fresh);
@@ -1895,7 +1895,7 @@ pub fn panel_frames(after: u64) -> (u64, Vec<Vec<u8>>) {
     }
     let from = after.max(q.0);
     // A panel that fell behind starts at the newest few, not a second late.
-    let from = from.max(end.saturating_sub(8));
+    let from = from.max(end.saturating_sub(16));
     (end, q.1.iter().skip((from - q.0) as usize).cloned().collect())
 }
 
