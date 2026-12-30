@@ -4448,6 +4448,33 @@ static void bright_cb(lv_event_t *e) {
     if (lv_event_get_code(e) == LV_EVENT_RELEASED) ui_save_settings();
 }
 
+static void knob(lv_obj_t *parent, const char *name, int lo, int value, lv_event_cb_t cb) {
+    lv_obj_t *r = ui_row(parent, 8);
+    lv_obj_set_width(r, LV_PCT(100));
+    lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_hor(r, 8, 0);   // room for the knob at either end
+    lv_obj_set_style_pad_ver(r, 6, 0);
+    lv_obj_t *l = ui_label(r, F.body, T->text, ui_up(name));
+    lv_obj_set_style_min_width(l, g_compact || g_w < 400 ? 84 : 110, 0);
+    lv_obj_t *sl = lv_slider_create(r);
+    lv_obj_set_flex_grow(sl, 1);
+    lv_obj_set_ext_click_area(sl, 8);
+    lv_slider_set_range(sl, lo, 100);
+    lv_slider_set_value(sl, value, LV_ANIM_OFF);
+    lv_obj_set_style_bg_color(sl, C(T->line), 0);
+    lv_obj_set_style_bg_opa(sl, LV_OPA_50, 0);
+    lv_obj_set_style_bg_color(sl, C(T->accent), LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(sl, C(T->text), LV_PART_KNOB);
+    lv_obj_add_event_cb(sl, cb, LV_EVENT_VALUE_CHANGED, NULL);
+    lv_obj_add_event_cb(sl, cb, LV_EVENT_RELEASED, NULL);
+}
+
+// The screen's brightness and, with a speaker, its volume: in every layout's settings.
+void ui_knobs(lv_obj_t *parent) {
+    knob(parent, "Brightness", 10, g_settings.brightness, bright_cb);
+    if (vmfd_board_has_speaker()) knob(parent, "Volume", 0, g_settings.volume, volume_cb);
+}
+
 static lv_obj_t *theme_btn(lv_obj_t *parent, int value, const char *name, const vmfd_theme_t *preview, int w, int h, bool selected) {
     lv_obj_t *b = lv_button_create(parent);
     lv_obj_set_size(b, w, h);
@@ -5173,30 +5200,7 @@ void settings_build(lv_obj_t *content) {
         }
         look_update();
     }
-    lv_obj_t *r = ui_row(opts, 8);
-    ui_label(r, F.body, T->text, ui_up("Brightness"));
-    lv_obj_t *sl = lv_slider_create(r);
-    lv_obj_set_flex_grow(sl, 1);
-    lv_slider_set_range(sl, 10, 100);
-    lv_slider_set_value(sl, g_settings.brightness, LV_ANIM_OFF);
-    lv_obj_set_style_bg_color(sl, C(T->panel2), 0);
-    lv_obj_set_style_bg_color(sl, C(T->accent), LV_PART_INDICATOR);
-    lv_obj_set_style_bg_color(sl, C(T->text), LV_PART_KNOB);
-    lv_obj_add_event_cb(sl, bright_cb, LV_EVENT_VALUE_CHANGED, NULL);
-    lv_obj_add_event_cb(sl, bright_cb, LV_EVENT_RELEASED, NULL);
-    if (vmfd_board_has_speaker()) {
-        lv_obj_t *vr = ui_row(opts, 8);
-        ui_label(vr, F.body, T->text, ui_up("Volume"));
-        lv_obj_t *vs = lv_slider_create(vr);
-        lv_obj_set_flex_grow(vs, 1);
-        lv_slider_set_range(vs, 0, 100);
-        lv_slider_set_value(vs, g_settings.volume, LV_ANIM_OFF);
-        lv_obj_set_style_bg_color(vs, C(T->panel2), 0);
-        lv_obj_set_style_bg_color(vs, C(T->accent), LV_PART_INDICATOR);
-        lv_obj_set_style_bg_color(vs, C(T->text), LV_PART_KNOB);
-        lv_obj_add_event_cb(vs, volume_cb, LV_EVENT_VALUE_CHANGED, NULL);
-        lv_obj_add_event_cb(vs, volume_cb, LV_EVENT_RELEASED, NULL);
-    }
+    ui_knobs(opts);
     const char *aux = vmfd_board_aux_pin_name();
     if (aux) {
         static const char *modes[3] = {"nothing", "a buzzer", "a vibration motor"};

@@ -266,6 +266,7 @@ void panel_build(lv_obj_t *scr);
 void buttons_build(lv_obj_t *scr);
 void buttons_tick(void);
 void ui_role_menu_cb(lv_event_t *e);
+void ui_knobs(lv_obj_t *parent);
 void panel_update(void);
 const uint16_t *panel_subscriptions(int *count);
 

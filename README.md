@@ -93,7 +93,7 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
-## Coming next (not in a release yet)
+## New in 2.0.22
 
 - **"Call ATC" keeps calling.** Too far out, the game ignores the call and doesn't say so. StarScreen now sees in
   the game's log whether traffic control answered, tells you when they didn't, and calls again every few seconds
@@ -105,6 +105,8 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 - **Navigation fits small and tall screens.** Where you are has the full width instead of a sliver, and the list of
   destinations has rows big enough for a finger on every panel: push the kinds (*Near, Mission, Outposts...*)
   sideways, and the list up and down. *Clear*, *Fav*, *Biomes* and *Places* are at the end of the kinds.
+- **Volume and brightness on side panels.** They're at the top of the SET tab, and under *Panel settings* on a
+  button box. Only main panels had them.
 - **CYD speakers play at the right speed.** Every sound and the radio came out 5.5 times too fast and as high.
 - **The radio is louder on a panel's speaker.** Its sound is fitted to a speaker that small.
 - **Models and pictures arrive with less fuss.** A panel now says in its request which ones it's missing. When

@@ -7790,15 +7790,21 @@ void ui_role_menu_cb(lv_event_t *e) {
     lv_obj_set_flex_flow(s_role_menu, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(s_role_menu, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_row(s_role_menu, g_compact ? 4 : 8, 0);
+    if (g_layout == VMFD_LAYOUT_BUTTONS) {   // a button box has no settings page but this
+        lv_obj_t *k = ui_box(s_role_menu);
+        lv_obj_set_size(k, g_w * 9 / 10, LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(k, LV_FLEX_FLOW_COLUMN);
+        ui_knobs(k);
+    }
     ui_label(s_role_menu, F.value, T->text, ui_up("Use this panel as"));
     static const char *names[4] = {"Board default", "Main panel (pages)", "Side panel (lamps, switches)", "Button box"};
     int cur = g_settings.reserved[4] > 3 ? 0 : g_settings.reserved[4];
-    int bw = g_w * 3 / 4, bh = g_compact ? 32 : 44;
+    int bw = g_w < 300 ? g_w - 16 : g_w * 3 / 4, bh = g_compact ? 32 : 44;
     for (int i = 0; i < 4; i++) {
         lv_obj_t *b = ui_nav_btn(s_role_menu, names[i], role_pick_cb, (void *)(intptr_t)i, i == cur);
         lv_obj_set_size(b, bw, bh);
     }
-    lv_obj_t *x = ui_nav_btn(s_role_menu, "Cancel", role_pick_cb, (void *)(intptr_t)-1, false);
+    lv_obj_t *x = ui_nav_btn(s_role_menu, "Close", role_pick_cb, (void *)(intptr_t)-1, false);
     lv_obj_set_size(x, bw / 2, bh);
 }
 

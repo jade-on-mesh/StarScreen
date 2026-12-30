@@ -780,7 +780,7 @@ Touch a theme to use it. **Auto** follows your ship's maker. Scroll down for the
 | **Use this panel as** | Main panel, side panel or button box. |
 | **Screen** | Landscape or portrait. |
 | **Ship models** | Holographic or wire frame. |
-| **Brightness**, **Volume** | This panel only. |
+| **Brightness**, **Volume** | This panel only. On a side panel they're on the SET tab; on a button box, under *Panel settings*. |
 | **Updates** | Check, update the bridge, update this panel, or update the Android app. |
 | **Set up Wi-Fi** | So a panel can update without its cable. |
 

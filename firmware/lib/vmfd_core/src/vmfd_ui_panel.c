@@ -113,6 +113,7 @@ static void build_tab(void) {
         snprintf(v, sizeof v, "StarScreen %s  |  %s", VMFD_FW_VERSION, vmfd_board_id());
         lv_obj_t *ver = ui_label(s_tab_area, F.body, T->accent, v);
         lv_obj_set_width(ver, LV_PCT(100));
+        ui_knobs(s_tab_area);
         // What this panel is for: the main panel's pages, these lamps and switches, or a button box.
         lv_obj_t *role = ui_nav_btn(s_tab_area, LV_SYMBOL_SETTINGS "  Use this panel as...", ui_role_menu_cb, NULL, false);
         grid_btn_size(role, 1, bh);
