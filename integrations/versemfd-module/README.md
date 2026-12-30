@@ -11,7 +11,7 @@ or to other players. The module runs no game actions and presses no keys.
 
 ## Install
 
-1. Copy the `starscreen` folder into VerseMFD's modules folder (the **Your modules folder** button on
+1. Copy the `starscreen-g4haf` folder into VerseMFD's modules folder (the **Your modules folder** button on
    VerseMFD's Add-ons tab opens it), then restart VerseMFD.
 2. On the Add-ons tab, click **Review** on "StarScreen touchscreens" and **Allow and start**.
 3. In StarScreen, open **Options**, turn on **VerseGuide through VerseMFD** and
@@ -26,8 +26,10 @@ the network address `127.0.0.1:2955`. It publishes nothing; its status line in V
 VerseGuide (LordSkippy) has said VerseGuide's data may reach StarScreen through this module, reviewed
 on VerseMFD's Marketplace, limited to `plugins.verseguide` and `127.0.0.1:2955`.
 
-To test before review: request access at mfd.verseguide.com/#/marketplace/access. StarScreen's
-package then gets an exemption to receive `plugins.verseguide` values, and test builds are signed on
-mfd.verseguide.com with a 7-day certificate tied to your Citizen handle. Once it works, share it at
-mfd.verseguide.com/#/marketplace/share for review; submitted, the exemption becomes permanent. VerseGuide's maps are made from CIG's game data
+Version 1.0.0 was submitted to the Marketplace on 29 December 2026 as `starscreen-g4haf` and is waiting for review.
+Until it's approved, VerseMFD gives a copy installed by hand empty VerseGuide values. 1.0.1, here, has a clearer
+status line and the Marketplace's description; it goes up as an update later, and every version is reviewed.
+
+To test a changed version before its review: mfd.verseguide.com/#/marketplace/access starts a 7-day test for a
+module id once access is granted. Share it at mfd.verseguide.com/#/marketplace/share. VerseGuide's maps are made from CIG's game data
 and aren't to be shared: StarScreen draws its own chart and only links to verseguide.com.
