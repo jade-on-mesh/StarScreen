@@ -680,6 +680,10 @@ The TIME page has two views. **Waiting on** has everything you're waiting for, s
 | **Play**, **Stop** | The station you had last. |
 | **Request** | Search The People's Radio's library and ask for a song. It's there while The People's Radio is picked: the other stations don't take requests. |
 | **Vol +**, **Vol −** | Louder, quieter. |
+| **JUST PLAYED** | Opens the list of the last songs. Touch it again to fold it back. |
+| **The tab with the arrow** | Slides the Just Played box away, so the waveform has the whole width, or brings it back. Each panel keeps the way you left it. |
+| **A song in the list** | Twice: requests it again. Only on The People's Radio. |
+| **A star** | Follows that artist, or stops. The one at the top is for the song that's on. |
 | **The waveform** | Changes how it looks: bars, fine lines, a 32-band equaliser, then two of 64 bands: **Rainbow**, each band its own colour, and **Cover**, in the colours of the cover or the station's logo. Last, **Pastel**: 128 bands from light pink through white and light blue to pale violet. |
 
 | Say | What happens |
@@ -691,9 +695,12 @@ The TIME page has two views. **Waiting on** has everything you're waiting for, s
 | *give me a rock station* · *put on something calm* | Picks a station that suits. |
 | *stop the radio* · *turn it up* · *turn it down* | As they say. |
 | *switch the radio to the panel speaker* · *switch the radio to Windows* · *switch the radio to system* | Moves the sound to a panel's speaker, or back to your PC. What's playing goes on. |
+| *follow this artist* · *stop following this artist* | The star, by voice. |
 | *switch the radio output* | Moves it to whichever of the two it isn't on. |
 
 While The People's Radio is picked, the page also says which show is on, until when, and what's next.
+
+**Artists you follow.** In the game, your companion tells you when one of them comes on, and a note shows on every panel. That goes for the station that's playing, and for The People's Radio even with the radio off or on another station. The list is also under **Options › Radio**. The songs in Just Played are the ones StarScreen has heard, so it fills as you listen.
 
 **Song requests** go to The People's Radio, whatever is playing. StarScreen looks the song up in the station's library first, by how it sounds, so names that are hard to spell still work.
 

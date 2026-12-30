@@ -178,6 +178,8 @@ void ui_shape(lv_obj_t *o, int shape);
 
 // Feedback.
 void ui_toast(const char *text, int sev);
+void ui_toast_for(const char *text, int sev, uint32_t ms);
+void ui_radio_note(void);
 void ui_rebuild(void);
 void ui_rebuild_soon(void);         // rebuilt on the next pass (not from inside a draw or an update)
 bool ui_mine_present(void);         // your own page (2.0): one is made in the app

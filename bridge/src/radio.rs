@@ -446,7 +446,7 @@ fn fits(want: &str, got: &str) -> bool {
 }
 
 /// The station's own programme ("The People's Radio - SpaceWeather"): its artist is the station.
-fn station_segment(title: &str, station: &str) -> bool {
+pub fn station_segment(title: &str, station: &str) -> bool {
     title.split_once(" - ").is_some_and(|(artist, _)| {
         let a = words(artist);
         let st = words(station);
@@ -538,6 +538,14 @@ fn player_art(agent: &ureq::Agent, player: &str, channel: &str, title: &str) -> 
     let r: serde_json::Value = agent.get(&base).query("c", channel).call().ok()?.into_json().ok()?;
     let url = player_image(&r, title)?;
     picture(agent, &format!("{base}{url}"))
+}
+
+/// What The People's Radio is playing, from its web player.
+pub fn default_now() -> Option<String> {
+    let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(8)).timeout_read(Duration::from_secs(15)).build();
+    let r: serde_json::Value = agent.get(DEFAULT_PLAYER).query("c", DEFAULT_PLAYER_CHANNEL).call().ok()?.into_json().ok()?;
+    let (artist, title) = (r["artist"].as_str()?.trim(), r["title"].as_str()?.trim());
+    (!artist.is_empty() && !title.is_empty()).then(|| format!("{artist} - {title}"))
 }
 
 /// The image path the player's answer gives for `title` ("Artist - Title"), if it's a real one.
@@ -1093,15 +1101,7 @@ pub fn ask_found(row: usize, seq: i32, user: String) {
         return;
     };
     std::thread::spawn(move || {
-        let name = format!("{} - {}", t.artist, t.title);
-        tracing::info!("radio: requesting \"{name}\" from a panel for {user}");
-        let r = request_once(&desk_words(&t), &user);
-        let (ok, note) = match &r {
-            Ok(r) if took_it(r) => (true, format!("Requested: {}", now_queued(r).unwrap_or(name))),
-            Ok(r) => (false, format!("Not taken: {r}")),
-            Err(e) => (false, format!("Not sent: {e:#}")),
-        };
-        tracing::info!("radio request: {note}");
+        let (ok, note) = ask_for(&t.artist, &t.title, &user);
         songs(|s| {
             s.asking = false;
             s.note = note;
@@ -1115,6 +1115,20 @@ pub fn ask_found(row: usize, seq: i32, user: String) {
             }
         });
     });
+}
+
+/// Asks the station for this song: whether it took it, and what to show.
+pub fn ask_for(artist: &str, title: &str, user: &str) -> (bool, String) {
+    let t = Track { artist: artist.to_owned(), title: title.to_owned(), lately: false };
+    let name = format!("{artist} - {title}");
+    tracing::info!("radio: requesting \"{name}\" from a panel for {user}");
+    let (ok, note) = match &request_once(&desk_words(&t), user) {
+        Ok(r) if took_it(r) => (true, format!("Requested: {}", now_queued(r).unwrap_or(name))),
+        Ok(r) => (false, format!("Not taken: {r}")),
+        Err(e) => (false, format!("Not sent: {e:#}")),
+    };
+    tracing::info!("radio request: {note}");
+    (ok, note)
 }
 
 pub fn publish_songs(snap: &mut crate::snapshot::Snapshot) {
@@ -1265,7 +1279,7 @@ fn song_choices(reply: &str) -> Vec<String> {
 }
 
 /// Not a song: the station's own spots.
-fn is_song(title: &str) -> bool {
+pub fn is_song(title: &str) -> bool {
     let t = title.to_lowercase();
     !["fun fact", "station id", "commercial", "advert", "promo", "news", "jingle", "sweeper", "deep dive", "hottest mix", "interview", "shout out", "shoutout"]
         .iter()
@@ -1812,6 +1826,7 @@ fn stream(s: &Settings, run: u64) -> Result<()> {
                 if let Some(b) = crate::stations::by_key(&s.station) {
                     *ART.lock().expect("radio art") = decode_art(b.logo).map(std::sync::Arc::new);
                 }
+                crate::played::heard(&s.station, &t, true);
                 art_for(t, s, run);
             }
         }

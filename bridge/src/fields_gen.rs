@@ -1713,6 +1713,30 @@ pub mod id {
     pub const RADIO_EQ_3: u16 = 0x1BC4;
     /// The last 32 of the 128 bands (style 5)
     pub const RADIO_EQ_4: u16 = 0x1BC5;
+    /// The song before the one that's on: "14:36|title|artist|flags" (1: an artist you follow, 2: requested from here)
+    pub const RADIO_PLAYED_0: u16 = 0x1BC6;
+    /// See radio_played_0
+    pub const RADIO_PLAYED_1: u16 = 0x1BC7;
+    /// See radio_played_0
+    pub const RADIO_PLAYED_2: u16 = 0x1BC8;
+    /// See radio_played_0
+    pub const RADIO_PLAYED_3: u16 = 0x1BC9;
+    /// See radio_played_0
+    pub const RADIO_PLAYED_4: u16 = 0x1BCA;
+    /// See radio_played_0
+    pub const RADIO_PLAYED_5: u16 = 0x1BCB;
+    /// See radio_played_0
+    pub const RADIO_PLAYED_6: u16 = 0x1BCC;
+    /// See radio_played_0
+    pub const RADIO_PLAYED_7: u16 = 0x1BCD;
+    /// Goes up with every song added to the list (sent back with a touch on a row)
+    pub const RADIO_PLAYED_SEQ: u16 = 0x1BCE;
+    /// The artist that's on: 0 not known, 1 not one you follow, 2 one you follow
+    pub const RADIO_FAV: u16 = 0x1BCF;
+    /// What came of a touch on that list, or that somebody you follow is on
+    pub const RADIO_NOTE: u16 = 0x1BD0;
+    /// Goes up with every new radio_note
+    pub const RADIO_SAID: u16 = 0x1BD1;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -2570,4 +2594,16 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1BC3, "radio_colors", Ty::Str),
     (0x1BC4, "radio_eq_3", Ty::Str),
     (0x1BC5, "radio_eq_4", Ty::Str),
+    (0x1BC6, "radio_played_0", Ty::Str),
+    (0x1BC7, "radio_played_1", Ty::Str),
+    (0x1BC8, "radio_played_2", Ty::Str),
+    (0x1BC9, "radio_played_3", Ty::Str),
+    (0x1BCA, "radio_played_4", Ty::Str),
+    (0x1BCB, "radio_played_5", Ty::Str),
+    (0x1BCC, "radio_played_6", Ty::Str),
+    (0x1BCD, "radio_played_7", Ty::Str),
+    (0x1BCE, "radio_played_seq", Ty::I32),
+    (0x1BCF, "radio_fav", Ty::U8),
+    (0x1BD0, "radio_note", Ty::Str),
+    (0x1BD1, "radio_said", Ty::I32),
 ];

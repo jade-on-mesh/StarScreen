@@ -3787,7 +3787,9 @@ static void toast_hide_cb(lv_timer_t *t) {
     s_toast_timer = NULL;
 }
 
-void ui_toast(const char *text, int sev) {
+void ui_toast(const char *text, int sev) { ui_toast_for(text, sev, 1600); }
+
+void ui_toast_for(const char *text, int sev, uint32_t ms) {
     if (!s_toast) return;
     lv_obj_t *l = lv_obj_get_child(s_toast, 0);
     ui_set_text(l, ui_up(text));
@@ -3797,7 +3799,7 @@ void ui_toast(const char *text, int sev) {
     ui_set_color(l, fg);
     lv_obj_remove_flag(s_toast, LV_OBJ_FLAG_HIDDEN);
     if (s_toast_timer) lv_timer_delete(s_toast_timer);
-    s_toast_timer = lv_timer_create(toast_hide_cb, 1600, NULL);
+    s_toast_timer = lv_timer_create(toast_hide_cb, ms, NULL);
     lv_timer_set_repeat_count(s_toast_timer, 1);
 }
 
@@ -7623,6 +7625,7 @@ void vmfd_ui_tick(void) {
         static uint32_t last_grow;
         if (s_content && vmfd_millis() - last_grow > 1000) { last_grow = vmfd_millis(); grow_cut_lines(s_content); }
     }
+    ui_radio_note();
     // The theme setting changed (here or from the app): tell the app.
     {
         static int told = -1;

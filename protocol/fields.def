@@ -930,3 +930,17 @@
 0x1BC3  radio_colors         str     The cover's colours for style 4, "RRGGBB" two to five times, the darkest first
 0x1BC4  radio_eq_3           str     The third 32 of the 128 bands (style 5)
 0x1BC5  radio_eq_4           str     The last 32 of the 128 bands (style 5)
+
+# What the radio has just played, on the RADIO page.
+0x1BC6  radio_played_0       str     The song before the one that's on: "14:36|title|artist|flags" (1: an artist you follow, 2: requested from here)
+0x1BC7  radio_played_1       str     See radio_played_0
+0x1BC8  radio_played_2       str     See radio_played_0
+0x1BC9  radio_played_3       str     See radio_played_0
+0x1BCA  radio_played_4       str     See radio_played_0
+0x1BCB  radio_played_5       str     See radio_played_0
+0x1BCC  radio_played_6       str     See radio_played_0
+0x1BCD  radio_played_7       str     See radio_played_0
+0x1BCE  radio_played_seq     i32     Goes up with every song added to the list (sent back with a touch on a row)
+0x1BCF  radio_fav            u8      The artist that's on: 0 not known, 1 not one you follow, 2 one you follow
+0x1BD0  radio_note           str     What came of a touch on that list, or that somebody you follow is on
+0x1BD1  radio_said           i32     Goes up with every new radio_note

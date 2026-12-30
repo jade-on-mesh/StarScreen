@@ -1117,6 +1117,12 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e}")})),
             }
         }
+        ("GET", "/api/artists") => json_ok(&stream, &json!({"ok": true, "artists": crate::played::artists()})),
+        ("POST", "/api/artists") => {
+            let v: Vec<String> = body["artists"].as_array().map_or(Vec::new(), |a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect());
+            crate::played::set_artists(&v);
+            json_ok(&stream, &json!({"ok": true, "artists": crate::played::artists()}))
+        }
         ("GET", "/api/night") => json_ok(&stream, &json!({"ok": true, "config": crate::night::CONFIG.lock().expect("night").clone()})),
         ("POST", "/api/night") => {
             if body["try"] == true {

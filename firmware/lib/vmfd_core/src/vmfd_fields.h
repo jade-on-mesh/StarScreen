@@ -860,6 +860,18 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_RADIO_COLORS           0x1BC3  /* str: The cover's colours for style 4, "RRGGBB" two to five times, the darkest first */
 #define VF_RADIO_EQ_3             0x1BC4  /* str: The third 32 of the 128 bands (style 5) */
 #define VF_RADIO_EQ_4             0x1BC5  /* str: The last 32 of the 128 bands (style 5) */
+#define VF_RADIO_PLAYED_0         0x1BC6  /* str: The song before the one that's on: "14:36|title|artist|flags" (1: an artist you follow, 2: requested from here) */
+#define VF_RADIO_PLAYED_1         0x1BC7  /* str: See radio_played_0 */
+#define VF_RADIO_PLAYED_2         0x1BC8  /* str: See radio_played_0 */
+#define VF_RADIO_PLAYED_3         0x1BC9  /* str: See radio_played_0 */
+#define VF_RADIO_PLAYED_4         0x1BCA  /* str: See radio_played_0 */
+#define VF_RADIO_PLAYED_5         0x1BCB  /* str: See radio_played_0 */
+#define VF_RADIO_PLAYED_6         0x1BCC  /* str: See radio_played_0 */
+#define VF_RADIO_PLAYED_7         0x1BCD  /* str: See radio_played_0 */
+#define VF_RADIO_PLAYED_SEQ       0x1BCE  /* i32: Goes up with every song added to the list (sent back with a touch on a row) */
+#define VF_RADIO_FAV              0x1BCF  /* u8: The artist that's on: 0 not known, 1 not one you follow, 2 one you follow */
+#define VF_RADIO_NOTE             0x1BD0  /* str: What came of a touch on that list, or that somebody you follow is on */
+#define VF_RADIO_SAID             0x1BD1  /* i32: Goes up with every new radio_note */
 
-#define VMFD_FIELD_COUNT 854
+#define VMFD_FIELD_COUNT 866
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

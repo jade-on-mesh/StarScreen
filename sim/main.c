@@ -599,6 +599,12 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--planet-test")) s_planet_test = 1;
         else if (!strcmp(argv[i], "--after") && i + 1 < argc) after_frames = atoi(argv[++i]);   // frames (60 ms) after the late sets
         else if (!strcmp(argv[i], "--trip-mirror")) trip_mirror = 1;
+        else if (!strcmp(argv[i], "--radio-view") && i + 1 < argc) {
+            // what's just played: 0 beside the waveform, 1 folded away, 2 the whole list
+            if (!s_have_settings) { s_settings.version = 3; s_settings.volume = 60; s_settings.brightness = 80; s_settings.reserved[2] = 1; }
+            s_settings.reserved[0] = (uint8_t)(2 | atoi(argv[++i]) << 4);
+            s_have_settings = true;
+        }
         else if (!strcmp(argv[i], "--trip-centre")) trip_mirror = 2;
         else if (!strcmp(argv[i], "--tap") && i + 2 < argc) { tap_x = atoi(argv[++i]); tap_y = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--a11y") && i + 1 < argc) a11y = atoi(argv[++i]);   // accessibility bits, as the app sends them

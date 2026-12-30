@@ -43,6 +43,7 @@ mod career;
 mod a11y;
 mod brief;
 mod night;
+mod played;
 mod actions;
 mod alerts;
 mod combat;
@@ -815,6 +816,8 @@ async fn main() -> Result<()> {
                         _ => {
                             if let Some(k) = op.strip_prefix("station_").and_then(|k| k.parse().ok()) {
                                 radio::play_station(&dd, stations::at(k));
+                            } else {
+                                played::touched(op);
                             }
                         }
                     }
@@ -1079,6 +1082,7 @@ async fn main() -> Result<()> {
     sounds::init(&paths::data_dir());
     a11y::init(&paths::data_dir());
     night::init(&paths::data_dir());
+    played::init();
     let mut comms_say: Option<String> = None;
     // Read aloud from a panel (Accessibility): said by this PC's own voice, never a cloud one.
     let mut a11y_say: Option<String> = None;
@@ -1737,6 +1741,18 @@ async fn main() -> Result<()> {
                         tracing::info!("alerts: \"{what}\", shown for two minutes");
                     }
                 }
+                // Somebody you follow is on the radio.
+                if alerts::quiet_left(now).is_none() {
+                    if let Some(t) = played::say() {
+                        match (&companion, &mut voice) {
+                            (Some(c), _) => {
+                                let _ = c.tx.send(companion::Req::Say(t));
+                            }
+                            (None, Some(v)) => v.say(&t),
+                            _ => {}
+                        }
+                    }
+                }
                 // The parts of a quantum jump, called out if you've switched that on.
                 let calls = companion.as_ref().is_some_and(companion::Companion::calls_quantum);
                 if let (Some(c), true) = (&companion, calls) {
@@ -2383,6 +2399,15 @@ async fn main() -> Result<()> {
                         let t = |i| match live.get(i) { wire::Value::Str(s) => s.clone(), _ => String::new() };
                         let contract = if matches!(published.snap.get(fields_gen::id::HAS_CONTRACT), wire::Value::Bool(true)) { t(fields_gen::id::CONTRACT_TITLE) } else { String::new() };
                         answer_with(&companion, gathering::answer(&data_dir, a, &contract, &t(fields_gen::id::LOC_BODY)), |t| v.say(t));
+                    }
+                    voice::Cmd::Follow(to) => {
+                        let t = played::star_now(Some(to));
+                        match &companion {
+                            Some(c) => {
+                                let _ = c.tx.send(companion::Req::Say(t));
+                            }
+                            None => v.say(&t),
+                        }
                     }
                     voice::Cmd::Brief => {
                         let objective = match (live.get(fields_gen::id::HAS_CONTRACT), live.get(fields_gen::id::CONTRACT_OBJECTIVE)) {
@@ -3049,6 +3074,7 @@ async fn main() -> Result<()> {
             snap.put(fields_gen::id::RADIO_STATION_AT, wire::Value::U8(at));
             stations::publish(at, &mut snap);
             radio::publish_songs(&mut snap);
+            played::publish(at, radio_on, &mut snap);
             snap.put(fields_gen::id::RADIO_FREQ, stations::STATIONS.get(at as usize).map_or(wire::Value::Absent, |s| wire::Value::Str(s.freq.into())));
         }
         published.planet[15] = Some(stations::SHEET.clone());

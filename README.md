@@ -107,7 +107,12 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 - **Lists of destinations** stay readable under your finger.
 - **Request only where it works.** The Radio page shows the button with The People's Radio picked; no other station
   takes requests, so there it goes and the other buttons share the room.
-
+- **Just played.** The Radio page keeps the last songs of each station. Touch *JUST PLAYED* for the whole list, or the tab
+  beside it to slide the box away and give the waveform the full width; each panel keeps its own view. On The People's
+  Radio, touch a song twice to request it again.
+- **Follow an artist.** Touch the star beside a song, or say *"follow this artist"*. In the game, your companion tells you
+  when they come on: on the station that's playing, and on The People's Radio even when you're not listening to it
+  (StarScreen then looks at what's on there once a minute). The list is under Options › Radio.
 - **Your companion on a panel's speaker.** Options › Voice and companion › *Speakers* now has *A panel's speaker*, or say
   *"switch your voice to the panel speaker"* and *"switch your voice to Windows"*. The radio only dips for her when both
   come from the same place. With no such panel connected, your PC plays her as before.

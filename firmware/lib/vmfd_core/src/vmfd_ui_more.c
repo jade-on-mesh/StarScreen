@@ -325,6 +325,11 @@ static struct {
     lv_obj_t *rd_box, *rd_art, *rd_disc, *rd_station, *rd_title, *rd_status, *rd_wave, *rd_show, *rd_txt;
     bool rd_ask;   // the page was built with a Request button
     uint32_t rd_fit;
+    enum { RD_PLAYED = 8 };
+    // What's just played: the rows there's room for, the star of the one that's on, the heading.
+    bool rd_has;                       // the PC's StarScreen keeps the list
+    lv_obj_t *rp_star, *rp_line, *rp_none, *rp_row[RD_PLAYED], *rp_time[RD_PLAYED], *rp_name[RD_PLAYED], *rp_by[RD_PLAYED], *rp_fav[RD_PLAYED];
+    int rp_n;
     int32_t rd_art_gen;
     // The row of stations under the waveform.
     lv_obj_t *rd_strip, *rd_tile[RD_STATIONS], *rd_logo[RD_STATIONS], *rd_name[RD_STATIONS];
@@ -2858,6 +2863,7 @@ static void rd_stations(const char *names) {
 }
 
 static void rd_strip_update(void) {
+    if (!M.rd_strip) return;
     char names[130];
     const char *a = vmfd_get_s(VF_RADIO_STATIONS), *b = vmfd_get_s(VF_RADIO_STATIONS2);
     snprintf(names, sizeof names, "%s%s", a ? a : "", b ? b : "");
@@ -2922,6 +2928,325 @@ static bool rd_takes_requests(void) {
     return at == 0 && vmfd_get_s(VF_SONG_NOTE) != NULL;
 }
 
+// ---- What's just played: beside the waveform, folded away behind a tab, or the whole list ------------
+
+enum { RP_BOX, RP_WAVE, RP_LIST, RP_TAB_W = 26 };
+static struct { int row; int32_t seq; uint32_t at; } s_rp_armed = {-1, 0, 0};
+
+// The theme's second accent, or its first where the second is hard to see on the page.
+static uint32_t rp_lit(void) {
+    static uint32_t a2, bg, p2, best;
+    if (!best || a2 != T->accent2 || bg != T->bg || p2 != T->panel2) {
+        a2 = T->accent2; bg = T->bg; p2 = T->panel2;
+        #define SEEN(c) (vmfd_contrast(c, bg) >= 4.5 && vmfd_contrast(c, p2) >= 4.5)
+        best = SEEN(a2) ? a2 : SEEN(T->accent) ? T->accent : T->text;
+        #undef SEEN
+    }
+    return best;
+}
+
+static bool rp_known(void) { int32_t v; return vmfd_get_i(VF_RADIO_PLAYED_SEQ, &v); }
+
+static int rp_view(void) {
+    int v = g_settings.reserved[0] >> 4 & 3;
+    return v > RP_LIST ? RP_BOX : v;
+}
+
+static void rp_go_cb(lv_event_t *e) {
+    int v = (int)(intptr_t)lv_event_get_user_data(e);
+    g_settings.reserved[0] = (uint8_t)((g_settings.reserved[0] & 0x0F) | v << 4);
+    ui_save_settings();
+    s_rp_armed.row = -1;
+    ui_rebuild_soon();
+}
+
+// An arrow head in the middle of the tab, or at the end of the heading: 0 left, 1 right, 2 up, 3 down.
+static void rp_arrow_cb(lv_event_t *e) {
+    int way = (int)(intptr_t)lv_event_get_user_data(e);
+    lv_area_t a;
+    lv_obj_get_coords(lv_event_get_target_obj(e), &a);
+    int cx = (a.x1 + a.x2) / 2, cy = (a.y1 + a.y2) / 2, r = g_compact ? 4 : 6;
+    int dx = way == 0 ? -1 : way == 1 ? 1 : 0, dy = way == 2 ? -1 : way == 3 ? 1 : 0;
+    lv_draw_line_dsc_t d;
+    lv_draw_line_dsc_init(&d);
+    d.color = C(rp_lit());
+    d.width = g_compact ? 2 : 3;
+    d.round_start = d.round_end = 1;
+    for (int s = -1; s <= 1; s += 2) {
+        d.p1.x = cx + dx * r / 2; d.p1.y = cy + dy * r / 2;
+        d.p2.x = cx - dx * r / 2 + (dx ? 0 : s * r); d.p2.y = cy - dy * r / 2 + (dy ? 0 : s * r);
+        lv_draw_line(lv_event_get_layer(e), &d);
+    }
+}
+
+static lv_obj_t *rp_button(lv_obj_t *parent, int view) {
+    lv_obj_t *b = lv_button_create(parent);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_style_bg_color(b, C(T->panel2), 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(b, C(rp_lit()), 0);
+    lv_obj_set_style_border_width(b, 1, 0);
+    lv_obj_set_style_radius(b, 3, 0);
+    lv_obj_remove_flag(b, LV_OBJ_FLAG_CLICK_FOCUSABLE);
+    ui_click_sound(b);
+    lv_obj_set_style_border_width(b, 3, LV_STATE_PRESSED);
+    lv_obj_add_event_cb(b, rp_go_cb, LV_EVENT_CLICKED, (void *)(intptr_t)view);
+    return b;
+}
+
+// The tab that brings the box in from the right, or slides it away again.
+static void rp_tab(lv_obj_t *parent, bool in, int32_t w, int32_t h) {
+    lv_obj_t *b = rp_button(parent, in ? RP_WAVE : RP_BOX);
+    lv_obj_set_size(b, w, h);
+    lv_obj_set_ext_click_area(b, 4);
+    lv_obj_add_event_cb(b, rp_arrow_cb, LV_EVENT_DRAW_MAIN_END, (void *)(intptr_t)(in ? 1 : 0));
+}
+
+static int rp_head_h(void) {
+    int h = lv_font_get_line_height(F.small) + 8;
+    return h < 26 ? 26 : h;
+}
+
+// The heading: opens the whole list, or folds it back. `line`: with the last song on it.
+static lv_obj_t *rp_head(lv_obj_t *parent, bool open, bool line) {
+    lv_obj_t *b = rp_button(parent, open ? RP_BOX : RP_LIST);
+    lv_obj_set_size(b, LV_PCT(100), rp_head_h());
+    lv_obj_set_style_pad_hor(b, 6, 0);
+    lv_obj_set_style_pad_column(b, 6, 0);
+    lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(b, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    // On a narrow line the song says enough by itself.
+    if (!line || !ui_portrait()) ui_label(b, F.small, rp_lit(), ui_up("Just played"));
+    M.rp_line = ui_label(b, F.small, T->text, "");
+    lv_obj_set_width(M.rp_line, 1);
+    lv_obj_set_flex_grow(M.rp_line, 1);
+    one_line(M.rp_line);
+    ui_label(b, F.small, T->text, ui_up(open ? "Less" : "All"));
+    lv_obj_t *a = ui_box(b);
+    lv_obj_remove_flag(a, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(a, g_compact ? 12 : 16, LV_PCT(100));
+    lv_obj_add_event_cb(a, rp_arrow_cb, LV_EVENT_DRAW_MAIN, (void *)(intptr_t)(open ? 2 : 3));
+    return b;
+}
+
+// "14:36|title|artist|flags".
+static int rp_get(int i, char t[8], char name[64], char by[64]) {
+    const char *s = vmfd_get_s((uint16_t)(VF_RADIO_PLAYED_0 + i));
+    const char *a = s ? strchr(s, '|') : NULL, *b = a ? strchr(a + 1, '|') : NULL, *c = b ? strchr(b + 1, '|') : NULL;
+    if (!c) return -1;
+    snprintf(t, 8, "%.*s", (int)(a - s), s);
+    snprintf(name, 64, "%.*s", (int)(b - a - 1), a + 1);
+    snprintf(by, 64, "%.*s", (int)(c - b - 1), b + 1);
+    return atoi(c + 1);
+}
+
+// A star: filled for an artist you follow. Row -1 is the one that's on.
+static void rp_star_cb(lv_event_t *e) {
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    char t[8], n[64], b[64];
+    int fl = i < 0 ? (vmfd_i(VF_RADIO_FAV, 0) == 2) : rp_get(i, t, n, b);
+    if (fl < 0) return;
+    bool on = fl & 1;
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(lv_event_get_target_obj(e), &a);
+    int w = lv_area_get_width(&a), h = lv_area_get_height(&a), r = (w < h ? w : h) * 3 / 8;
+    if (r > 12) r = 12;
+    int cx = (a.x1 + a.x2) / 2, cy = (a.y1 + a.y2) / 2 + 1;
+    // The ten corners, a thousandth of the radius: whole numbers (the ESP32's compiler trips over
+    // sums with fractions in loops like this).
+    static const int16_t P[10][2] = {{0, -1000}, {247, -340}, {951, -309}, {400, 130}, {588, 809}, {0, 420}, {-588, 809}, {-400, 130}, {-951, -309}, {-247, -340}};
+    int x[10], y[10];
+    for (int k = 0; k < 10; k++) { x[k] = cx + P[k][0] * r / 1000; y[k] = cy + P[k][1] * r / 1000; }
+    uint32_t col = on ? rp_lit() : T->dim;
+    if (on) {
+        // Filled line by line, between the edges each line crosses.
+        lv_draw_rect_dsc_t d;
+        lv_draw_rect_dsc_init(&d);
+        d.bg_color = C(col);
+        for (int yy = cy - r; yy <= cy + r; yy++) {
+            int at[10], m = 0;
+            for (int k = 0; k < 10; k++) {
+                int q = (k + 1) % 10;
+                if ((y[k] <= yy) == (y[q] <= yy)) continue;
+                int v = x[k] + (x[q] - x[k]) * (yy - y[k]) / (y[q] - y[k]), j = m++;
+                for (; j > 0 && at[j - 1] > v; j--) at[j] = at[j - 1];
+                at[j] = v;
+            }
+            for (int k = 0; k + 1 < m; k += 2) {
+                lv_area_t ln = {at[k], yy, at[k + 1], yy};
+                lv_draw_rect(layer, &d, &ln);
+            }
+        }
+    }
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    l.color = C(col);
+    l.width = 2;
+    l.round_start = l.round_end = 1;
+    for (int k = 0; k < 10; k++) {
+        int q = (k + 1) % 10;
+        l.p1.x = x[k]; l.p1.y = y[k]; l.p2.x = x[q]; l.p2.y = y[q];
+        lv_draw_line(layer, &l);
+    }
+}
+
+static void rp_send(const char *what, int row, int32_t seq) {
+    char a[48];
+    snprintf(a, sizeof a, "starscreen_radio_%s_%d_%ld", what, row, (long)seq);
+    vmfd_send_action(a, 0);
+}
+
+static void rp_star_tap_cb(lv_event_t *e) {
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    if (i < 0) vmfd_send_action("starscreen_radio_star", 0);
+    else rp_send("star", i, vmfd_i(VF_RADIO_PLAYED_SEQ, 0));
+}
+
+static lv_obj_t *rp_star(lv_obj_t *parent, int i, int size) {
+    lv_obj_t *b = lv_button_create(parent);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_size(b, size, i < 0 ? size : LV_PCT(100));
+    lv_obj_add_event_cb(b, rp_star_cb, LV_EVENT_DRAW_MAIN, (void *)(intptr_t)i);
+    lv_obj_add_event_cb(b, rp_star_tap_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+    return b;
+}
+
+static bool rp_tpr(void) { return vmfd_i(VF_RADIO_STATION_AT, 0) == 0; }
+
+static void rp_row_cb(lv_event_t *e) {
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    char t[8], n[64], b[64];
+    int fl = rp_get(i, t, n, b);
+    if (fl < 0) return;
+    if (!rp_tpr()) { ui_toast("Only The People's Radio takes requests", SEV_NONE); return; }
+    if (fl & 2) { ui_toast("Requested already", SEV_NONE); return; }
+    // It goes on the air: a second tap makes sure.
+    int32_t seq = vmfd_i(VF_RADIO_PLAYED_SEQ, 0);
+    if (s_rp_armed.row >= 0 && s_rp_armed.row + (seq - s_rp_armed.seq) == i) {
+        s_rp_armed.row = -1;
+        rp_send("ask", i, seq);
+    } else {
+        s_rp_armed.row = i;
+        s_rp_armed.seq = seq;
+        s_rp_armed.at = vmfd_millis();
+    }
+}
+
+// As many rows as there's room for: two lines each, a finger high in the whole list.
+static void rp_rows(lv_obj_t *box, int room) {
+    int lh = lv_font_get_line_height(F.small), least = 2 * lh - lh / 3;   // (the lines may close up a little)
+    bool whole = rp_view() == RP_LIST;
+    if (whole && least < 36) least = 36;
+    int n = room / least;
+#ifdef VMFD_LV_BUILTIN_MEM
+    int most = 4;
+#else
+    int most = RD_PLAYED;
+#endif
+    if (n > most) n = most;
+    if (n < 1) n = 1;
+    int rh = room / n < least * 5 / 4 ? room / n : least * 5 / 4;
+    bool two = rh >= least;
+    lv_point_t tw;
+    lv_text_get_size(&tw, "00:00 ", F.small, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    M.rp_n = n;
+    for (int i = 0; i < n; i++) {
+        lv_obj_t *r = M.rp_row[i] = lv_button_create(box);
+        lv_obj_remove_style_all(r);
+        lv_obj_set_size(r, LV_PCT(100), rh);
+        lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(r, 6, 0);
+        lv_obj_set_style_pad_left(r, 4, 0);
+        lv_obj_remove_flag(r, LV_OBJ_FLAG_CLICK_FOCUSABLE);
+        ui_click_sound(r);
+        if (i + 1 < n) {
+            lv_obj_set_style_border_side(r, LV_BORDER_SIDE_BOTTOM, 0);
+            lv_obj_set_style_border_width(r, 1, 0);
+            lv_obj_set_style_border_color(r, C(T->line), 0);
+        }
+        lv_obj_add_event_cb(r, rp_row_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        M.rp_time[i] = ui_label(r, F.small, T->dim, "");
+        lv_obj_set_width(M.rp_time[i], tw.x);
+        lv_obj_t *c = ui_box(r);
+        lv_obj_remove_flag(c, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_width(c, 1);
+        lv_obj_set_flex_grow(c, 1);
+        lv_obj_set_height(c, LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
+        if (rh < 2 * lh) lv_obj_set_style_pad_row(c, rh - 2 * lh, 0);
+        M.rp_name[i] = line_label(c, whole && rh >= lh + lv_font_get_line_height(F.body) + 2 ? F.body : F.small, T->text, "");
+        M.rp_by[i] = line_label(c, F.small, T->dim, "");
+        if (!two) lv_obj_add_flag(M.rp_by[i], LV_OBJ_FLAG_HIDDEN);
+        M.rp_fav[i] = rp_star(r, i, whole && !g_compact ? 44 : 34);
+    }
+    M.rp_none = wrap_label(box, F.small, T->dim, "Nothing yet. Songs come up here once they've played.");
+    lv_obj_add_flag(M.rp_none, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void played_list(lv_obj_t *col, int room) {
+    lv_obj_t *box = ui_box(col);
+    lv_obj_set_width(box, LV_PCT(100));
+    lv_obj_set_height(box, 1);
+    lv_obj_set_flex_grow(box, 1);
+    lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
+    rp_head(box, true, false);
+    rp_rows(box, room - rp_head_h());
+}
+
+static void played_update(void) {
+    if (!M.rd_has) return;
+    int fav = vmfd_i(VF_RADIO_FAV, 0);
+    static int drawn;
+    if (M.rp_star) {
+        show(M.rp_star, fav > 0);
+        if (fav != drawn) { drawn = fav; lv_obj_invalidate(M.rp_star); }
+    }
+    if (s_rp_armed.row >= 0 && vmfd_millis() - s_rp_armed.at > 6000) s_rp_armed.row = -1;
+    int armed = s_rp_armed.row < 0 ? -1 : s_rp_armed.row + (int)(vmfd_i(VF_RADIO_PLAYED_SEQ, 0) - s_rp_armed.seq);
+    char t[8], n[64], b[64];
+    int first = rp_get(0, t, n, b);
+    if (M.rp_line) {
+        int v = rp_view();
+        char s[132] = "";
+        if (v == RP_LIST) snprintf(s, sizeof s, "%s", g_compact || ui_portrait() ? "" : rp_tpr() ? "Touch a song to request it, a star to follow the artist" : "Touch a star to follow the artist");
+        else if (!M.rp_n) snprintf(s, sizeof s, "%s%s%s", first < 0 ? "Nothing yet" : n, first >= 0 && b[0] ? " - " : "", first < 0 ? "" : b);
+        ui_set_text(M.rp_line, s);
+    }
+    if (!M.rp_n) return;
+    show(M.rp_none, first < 0);
+    for (int i = 0; i < M.rp_n; i++) {
+        int fl = rp_get(i, t, n, b);
+        show(M.rp_row[i], fl >= 0);
+        if (fl < 0) continue;
+        ui_set_text(M.rp_time[i], t);
+        ui_set_text(M.rp_name[i], n);
+        bool one = lv_obj_has_flag(M.rp_by[i], LV_OBJ_FLAG_HIDDEN);
+        if (one && i == armed) ui_set_text(M.rp_name[i], "Touch again to request");
+        ui_set_text(M.rp_by[i], i == armed ? "Touch again to request" : fl & 2 ? "Requested" : b);
+        ui_set_color(M.rp_by[i], i == armed || fl & 2 ? T->accent : fl & 1 ? rp_lit() : T->dim);
+        // (The star is drawn from the same text: again when that may have changed.)
+        lv_obj_t *s = M.rp_fav[i];
+        intptr_t was = (intptr_t)lv_obj_get_user_data(s), now = (fl & 1) + 1;
+        if (was != now) { lv_obj_set_user_data(s, (void *)now); lv_obj_invalidate(s); }
+    }
+}
+
+// What came of a touch on the list, and that somebody you follow is on: on whatever page is up.
+void ui_radio_note(void) {
+    static bool known;
+    static int32_t said;
+    int32_t v;
+    if (!vmfd_get_i(VF_RADIO_SAID, &v)) return;
+    if (known && v != said) {
+        const char *s = vmfd_get_s(VF_RADIO_NOTE);
+        if (s && *s) ui_toast_for(s, !strncmp(s, "Not ", 4) ? SEV_CAUTION : SEV_OK, 4000);
+    }
+    known = true;
+    said = v;
+}
+
 static void build_radio(void) {
     lv_obj_t *col = ui_box(s_content);
     lv_obj_set_size(col, LV_PCT(100), LV_PCT(100));
@@ -2974,23 +3299,75 @@ static void build_radio(void) {
     M.rd_show = wrap_label(txt, F.small, T->text, "");
     lv_obj_add_flag(M.rd_show, LV_OBJ_FLAG_HIDDEN);
     if (side < 70) one_line(M.rd_title);   // the smallest screens: three lines is all there's room for
-    M.rd_wave = lv_obj_create(col);
-    lv_obj_remove_style_all(M.rd_wave);
-    lv_obj_set_width(M.rd_wave, LV_PCT(100));
-    lv_obj_set_height(M.rd_wave, 1);
-    lv_obj_set_flex_grow(M.rd_wave, 2);
-    lv_obj_add_event_cb(M.rd_wave, rd_wave_cb, LV_EVENT_DRAW_MAIN, NULL);
-    // A tap on the waveform or equaliser: the next style (bars, fine, equaliser), for every panel.
-    lv_obj_add_flag(M.rd_wave, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(M.rd_wave, rd_wave_tap_cb, LV_EVENT_CLICKED, NULL);
-    M.rd_strip = ui_box(col);
-    lv_obj_set_size(M.rd_strip, LV_PCT(100), strip);
-    lv_obj_set_flex_flow(M.rd_strip, LV_FLEX_FLOW_ROW);
-    lv_obj_set_style_pad_column(M.rd_strip, g_compact ? 6 : 8, 0);
-    ui_scrolls(M.rd_strip);
-    lv_obj_remove_flag(M.rd_strip, LV_OBJ_FLAG_GESTURE_BUBBLE | LV_OBJ_FLAG_SCROLL_CHAIN);
-    lv_obj_set_scroll_dir(M.rd_strip, LV_DIR_HOR);
-    lv_obj_set_scrollbar_mode(M.rd_strip, LV_SCROLLBAR_MODE_OFF);
+    M.rd_has = rp_known();
+    M.rd_names[0] = 0;
+    M.rd_n = 0;
+    if (M.rd_has) {
+        // The star, for the artist that's on: beside the title, or in the corner over the cover.
+        M.rp_star = rp_star(top, -1, g_compact ? 28 : 38);
+        if (ui_portrait()) {
+            lv_obj_add_flag(M.rp_star, LV_OBJ_FLAG_FLOATING);
+            lv_obj_align(M.rp_star, LV_ALIGN_TOP_RIGHT, 0, 0);
+        }
+        lv_obj_add_flag(M.rp_star, LV_OBJ_FLAG_HIDDEN);
+    }
+    int view = M.rd_has ? rp_view() : RP_WAVE;
+    if (view == RP_LIST) {
+        // The list where the waveform and the stations are; the top stays as it is.
+        lv_obj_set_flex_grow(top, 0);
+        lv_obj_set_height(top, (ch - UI_PAD) * 3 / 5);
+        played_list(col, (ch - UI_PAD) * 2 / 5 + strip + UI_PAD);
+    } else {
+        int mh = (ch - UI_PAD) * 2 / 5;
+        lv_obj_t *mid = ui_box(col);
+        lv_obj_set_width(mid, LV_PCT(100));
+        lv_obj_set_height(mid, 1);
+        lv_obj_set_flex_grow(mid, 2);
+        bool beside = view == RP_WAVE || (!ui_portrait() && !g_compact);
+        lv_obj_set_flex_flow(mid, beside ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_style_pad_gap(mid, UI_PAD, 0);
+        M.rd_wave = lv_obj_create(mid);
+        if (!M.rd_has) {
+            // (An older StarScreen on the PC keeps no list: the waveform, as it was.)
+        } else if (view == RP_WAVE) {
+            rp_tab(mid, false, RP_TAB_W, LV_PCT(100));
+        } else if (beside) {
+            rp_tab(mid, true, RP_TAB_W, LV_PCT(100));
+            lv_obj_t *box = ui_box(mid);
+            lv_obj_set_size(box, LV_PCT(46), LV_PCT(100));
+            lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
+            rp_head(box, false, false);
+            rp_rows(box, mh - rp_head_h());
+        } else {
+            lv_obj_t *line = ui_box(mid);
+            // On the smallest screens there's only room for the line.
+            bool only = mh < rp_head_h() + UI_PAD + 14;
+            lv_obj_set_size(line, LV_PCT(100), only ? LV_PCT(100) : rp_head_h());
+            if (only) lv_obj_add_flag(M.rd_wave, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_flex_flow(line, LV_FLEX_FLOW_ROW);
+            lv_obj_set_style_pad_column(line, UI_PAD, 0);
+            rp_tab(line, true, RP_TAB_W, LV_PCT(100));
+            lv_obj_t *hd = rp_head(line, false, true);
+            lv_obj_set_width(hd, 1);
+            lv_obj_set_flex_grow(hd, 1);
+            if (only) lv_obj_set_height(hd, LV_PCT(100));
+        }
+        lv_obj_remove_style_all(M.rd_wave);
+        if (beside) { lv_obj_set_size(M.rd_wave, 1, LV_PCT(100)); } else { lv_obj_set_size(M.rd_wave, LV_PCT(100), 1); }
+        lv_obj_set_flex_grow(M.rd_wave, 1);
+        lv_obj_add_event_cb(M.rd_wave, rd_wave_cb, LV_EVENT_DRAW_MAIN, NULL);
+        // A tap on the waveform or equaliser: the next style (bars, fine, equaliser), for every panel.
+        lv_obj_add_flag(M.rd_wave, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(M.rd_wave, rd_wave_tap_cb, LV_EVENT_CLICKED, NULL);
+        M.rd_strip = ui_box(col);
+        lv_obj_set_size(M.rd_strip, LV_PCT(100), strip);
+        lv_obj_set_flex_flow(M.rd_strip, LV_FLEX_FLOW_ROW);
+        lv_obj_set_style_pad_column(M.rd_strip, g_compact ? 6 : 8, 0);
+        ui_scrolls(M.rd_strip);
+        lv_obj_remove_flag(M.rd_strip, LV_OBJ_FLAG_GESTURE_BUBBLE | LV_OBJ_FLAG_SCROLL_CHAIN);
+        lv_obj_set_scroll_dir(M.rd_strip, LV_DIR_HOR);
+        lv_obj_set_scrollbar_mode(M.rd_strip, LV_SCROLLBAR_MODE_OFF);
+    }
     M.rd_at = -1;
     ui_action_btn(s_rail, "Play", "starscreen_radio_play", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Stop", "starscreen_radio_stop", NULL, BTN_TAP);
@@ -3015,6 +3392,7 @@ static void rd_fit(void) {
     int room = lv_obj_get_content_height(top);
     if (ui_portrait()) room -= lv_obj_get_height(M.rd_box) + UI_PAD;
     uint32_t h = (uint32_t)room * 31u + (lv_obj_has_flag(M.rd_show, LV_OBJ_FLAG_HIDDEN) ? 1u : 2u);
+    if (M.rp_star && !lv_obj_has_flag(M.rp_star, LV_OBJ_FLAG_HIDDEN)) h += 4u;   // it takes some of the width
     lv_obj_t *all[] = {M.rd_station, M.rd_title, M.rd_show};
     for (int i = 0; i < 3; i++) {
         // (A title already cut short holds its dots, so it's the bridge's own text that's compared.)
@@ -3046,7 +3424,7 @@ static void rd_fit(void) {
 }
 
 static void update_radio(void) {
-    if (!M.rd_wave) return;
+    if (!M.rd_txt) return;
     const char *st = vmfd_get_s(VF_RADIO_STATION), *tt = vmfd_get_s(VF_RADIO_TITLE);
     ui_set_text(M.rd_station, ui_up(st && *st ? st : "Radio"));
     const char *t2 = vmfd_get_s(VF_RADIO_TITLE2);
@@ -3059,8 +3437,10 @@ static void update_radio(void) {
     char air[40];
     if (fq && *fq) snprintf(air, sizeof air, "%s, on the air", fq);
     else snprintf(air, sizeof air, "On the air");
-    ui_set_text(M.rd_status, !on ? (M.rd_n ? "Off. Tap Play or a station." : "Off. Tap Play to listen.") : fx_radio_level(0, &lv) ? air : "Tuning in...");
+    ui_set_text(M.rd_status, !on ? (M.rd_n || !M.rd_strip ? "Off. Tap Play or a station." : "Off. Tap Play to listen.") : fx_radio_level(0, &lv) ? air : "Tuning in...");
     rd_strip_update();
+    played_update();
+    if (M.rd_has != rp_known()) { M.rd_has = !M.rd_has; ui_rebuild_soon(); }
     if (M.rd_ask != rd_takes_requests()) {   // built again, so the buttons that stay share the room
         M.rd_ask = !M.rd_ask;
         ui_rebuild_soon();
@@ -3111,7 +3491,7 @@ static void update_radio(void) {
     static uint32_t moved;
     if (!ui_may_move(&moved, 50)) return;
     if (!has) lv_obj_invalidate(M.rd_disc);
-    lv_obj_invalidate(M.rd_wave);
+    if (M.rd_wave) lv_obj_invalidate(M.rd_wave);
 }
 
 // ---- Comms: what Game.log records (party, friends, the hangar, contract givers, the law) -------------------

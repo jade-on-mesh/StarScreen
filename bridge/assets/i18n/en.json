@@ -1202,5 +1202,7 @@
   "nt.evening": "Darker from",
   "nt.morning": "Brighter from",
   "nt.level": "At night, of each panel's own brightness",
-  "nt.try": "Show me"
+  "nt.try": "Show me",
+  "rd.follow": "Artists you follow",
+  "rd.follow.note": "With a semicolon between them, or touch the star beside a song on a panel. In the game, you're told when one comes on: on the station that's playing, or on The People's Radio, which StarScreen then looks at once a minute."
 }

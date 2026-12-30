@@ -106,6 +106,8 @@ pub enum Cmd {
     Load(crate::hold::Ask),
     /// Log a find, or be led back to one.
     Finds(crate::finds::Ask),
+    /// Follow the artist on the radio (true), or stop.
+    Follow(bool),
     /// Where things stand, on sitting down (brief.rs).
     Brief,
     /// What's on in the 'verse.
@@ -121,7 +123,7 @@ pub enum Cmd {
 impl Cmd {
     /// Whether it's a question, whose answer is said out loud.
     pub fn answers(&self) -> bool {
-        matches!(self, Cmd::Status | Cmd::Brief | Cmd::WhereAmI | Cmd::Ask(_) | Cmd::Parked(_) | Cmd::Load(_) | Cmd::Finds(_) | Cmd::Events(_) | Cmd::Racing(_) | Cmd::Tonight(_) | Cmd::Gather(_) | Cmd::TradeFrom(_) | Cmd::ListWatches | Cmd::Timers(_))
+        matches!(self, Cmd::Status | Cmd::Brief | Cmd::Follow(_) | Cmd::WhereAmI | Cmd::Ask(_) | Cmd::Parked(_) | Cmd::Load(_) | Cmd::Finds(_) | Cmd::Events(_) | Cmd::Racing(_) | Cmd::Tonight(_) | Cmd::Gather(_) | Cmd::TradeFrom(_) | Cmd::ListWatches | Cmd::Timers(_))
     }
 }
 
@@ -372,6 +374,11 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         ("show wing", Page("WING")),
         ("show settings", Page("SET")),
         ("status report", Status),
+        ("follow this artist", Follow(true)),
+        ("star this artist", Follow(true)),
+        ("tell me when this artist is on", Follow(true)),
+        ("stop following this artist", Follow(false)),
+        ("unfollow this artist", Follow(false)),
         ("brief me", Brief),
         ("give me a briefing", Brief),
         ("give me my briefing", Brief),

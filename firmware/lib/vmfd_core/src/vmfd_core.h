@@ -30,7 +30,7 @@ typedef struct {
     uint8_t effects;      // 0 off, 1 on: power-up, page transitions, damage
     uint8_t aux_pin;      // what the board's spare pin drives: 0 nothing, 1 buzzer, 2 vibration motor
     uint8_t gauge;        // round gauge panels: which instrument is shown
-    uint8_t reserved[6];  // [0] settings migrations done, [1] StarTrip layout: 0 elbow left, 1 reversed (elbow on the right), 2 centred,
+    uint8_t reserved[6];  // [0] settings migrations done (low four bits), and in the next two the radio page's view: 0 the waveform with what's just played, 1 the waveform alone, 2 the whole list; [1] StarTrip layout: 0 elbow left, 1 reversed (elbow on the right), 2 centred,
                           // [2] quantum tunnel and arrival cards, [3] place in a panel wall (0 none, 1 left, 2 centre, 3 right, 4 overhead, 5 low),
                           // [4] role: 0 the board's own, 1 main panel (pages), 2 side panel (lamps and switches), 3 button box,
                           // [5] screen: 0 auto (upright boards turn sideways as a main panel), 1 landscape, 2 portrait
