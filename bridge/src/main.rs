@@ -2251,6 +2251,33 @@ async fn main() -> Result<()> {
                         missile_at = Some(now + Duration::from_millis(450));
                     }
                     voice::Cmd::Radio(1) => radio::stop(),
+                    voice::Cmd::RadioOut(to, play) => {
+                        let on = radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);
+                        let panel = to.unwrap_or(radio::load(&data_dir).output != "panel");
+                        let able = !panel || radio::panel_ready();
+                        if able {
+                            radio::set_output(&data_dir, panel);
+                            if play && !on {
+                                radio::play(&data_dir);
+                            }
+                        }
+                        // (Her own "Done" is enough, unless it couldn't be.)
+                        if !from_companion || !able {
+                            let line = match (able, panel, on || play) {
+                                (false, ..) => "I can't: no panel with a speaker is connected.",
+                                (_, true, true) => "The radio's on the panel.",
+                                (_, false, true) => "The radio's on the main speakers.",
+                                (_, true, false) => "The radio will play on the panel.",
+                                (_, false, false) => "The radio will play on the main speakers.",
+                            };
+                            match &companion {
+                                Some(c) => {
+                                    let _ = c.tx.send(companion::Req::Line(line));
+                                }
+                                None => v.say(line),
+                            }
+                        }
+                    }
                     voice::Cmd::Radio(k) => {
                         let vol = radio::nudge(&data_dir, k == 2);
                         tracing::info!("radio: volume {vol}");

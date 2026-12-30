@@ -1732,15 +1732,17 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             if let Some(v) = body["crew"].as_str() {
                 r.crew = crate::hail::clean_crew(v);
             }
-            retune |= r.output != was;
             crate::radio::save(&data_dir(), &r)?;
+            if r.output != was {
+                crate::radio::set_output(&data_dir(), r.output == "panel");
+            }
             crate::radio::VOLUME.store(r.volume, std::sync::atomic::Ordering::Relaxed);
             let playing = crate::radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);
             match body["op"].as_str() {
                 Some("play") if body["station"].is_string() => crate::radio::play_station(&data_dir(), body["station"].as_str().unwrap_or("")),
                 Some("play") => crate::radio::play(&data_dir()),
                 Some("stop") => crate::radio::stop(),
-                // A new station or output takes effect at once if it's playing.
+                // A new station takes effect at once if it's playing (a new output does by itself).
                 _ if playing && retune => crate::radio::play(&data_dir()),
                 _ => {}
             }

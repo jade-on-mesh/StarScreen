@@ -43,6 +43,8 @@ pub enum Cmd {
     Resume,
     /// The radio: 0 play, 1 stop, 2 louder, 3 quieter.
     Radio(u8),
+    /// Where the radio plays: a panel's speaker, this PC, or (none) the other one; and whether to start it too.
+    RadioOut(Option<bool>, bool),
     /// A station by its place in stations.rs's list.
     Station(u8),
     /// Gear down once the ground is less than this many metres below.
@@ -539,6 +541,20 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         ("turn off the radio", Radio(1)),
         ("shut off the radio", Radio(1)),
         ("shut the radio off", Radio(1)),
+        ("switch the radio to the panel speaker", RadioOut(Some(true), false)),
+        ("switch the radio to the panel", RadioOut(Some(true), false)),
+        ("move the radio to the panel", RadioOut(Some(true), false)),
+        ("put the radio on the panel", RadioOut(Some(true), false)),
+        ("switch the radio to windows", RadioOut(Some(false), false)),
+        ("switch the radio to system", RadioOut(Some(false), false)),
+        ("switch the radio to the system speakers", RadioOut(Some(false), false)),
+        ("move the radio to windows", RadioOut(Some(false), false)),
+        ("put the radio on the system speakers", RadioOut(Some(false), false)),
+        ("switch the radio output", RadioOut(None, false)),
+        ("switch the radio speaker", RadioOut(None, false)),
+        ("change the radio output", RadioOut(None, false)),
+        ("play the radio on the panel", RadioOut(Some(true), true)),
+        ("play the radio on the system speakers", RadioOut(Some(false), true)),
         ("launch missile", LaunchMissile),
         ("launch missiles", LaunchMissile),
         ("fire missile", LaunchMissile),
@@ -719,6 +735,10 @@ pub fn command_by_text(text: &str, wake: &str) -> Option<(&'static str, Cmd)> {
     if let Some(hit) = phrases().into_iter().find(|(p, _)| *p == t || p.strip_prefix("let's ") == Some(t.as_str())) {
         return Some(hit);
     }
+    // Where the radio plays: "put the music back on my PC's speakers".
+    if let Some((to, play)) = crate::radio::output_ask(&t) {
+        return Some(("where the radio plays", Cmd::RadioOut(to, play)));
+    }
     // A station, however its name was written down: "play H.C.N. one", "tune in to 319.7".
     if let Some(i) = crate::stations::asked(&t) {
         return Some(("a radio station", Cmd::Station(i)));
@@ -859,7 +879,7 @@ pub fn companion_commands() -> Vec<&'static str> {
     let mut seen: Vec<Cmd> = Vec::new();
     let mut out = Vec::new();
     for (p, c) in phrases() {
-        let ok = matches!(c, Cmd::Radio(_) | Cmd::Station(_) | Cmd::RadioRequest(_) | Cmd::Action { .. } | Cmd::Page(_) | Cmd::BattleStations | Cmd::Locate | Cmd::LaunchMissile | Cmd::StayAlive(_) | Cmd::Panic | Cmd::Hold { .. } | Cmd::AbortJump | Cmd::Jump | Cmd::Takeoff | Cmd::TradeRun(_) | Cmd::BeltCall | Cmd::BeltArm) || matches!(c, Cmd::Tonight(a) if a != crate::tonight::Ask::Clear) || matches!(c, Cmd::Gather(_));
+        let ok = matches!(c, Cmd::Radio(_) | Cmd::RadioOut(..) | Cmd::Station(_) | Cmd::RadioRequest(_) | Cmd::Action { .. } | Cmd::Page(_) | Cmd::BattleStations | Cmd::Locate | Cmd::LaunchMissile | Cmd::StayAlive(_) | Cmd::Panic | Cmd::Hold { .. } | Cmd::AbortJump | Cmd::Jump | Cmd::Takeoff | Cmd::TradeRun(_) | Cmd::BeltCall | Cmd::BeltArm) || matches!(c, Cmd::Tonight(a) if a != crate::tonight::Ask::Clear) || matches!(c, Cmd::Gather(_));
         if ok && crate::sure::about(&c).is_none() && !seen.contains(&c) {
             seen.push(c);
             out.push(p);
@@ -1646,6 +1666,10 @@ mod tests {
         assert_eq!(command_by_text("tell me about the people's radio", "computer"), None);
         assert!(companion_commands().contains(&"play the radio"));
         assert!(!companion_commands().contains(&"stop listening"));
+        for (t, c) in [("Switch the radio to the panel speaker.", Cmd::RadioOut(Some(true), false)), ("Could you put the radio on Windows please", Cmd::RadioOut(Some(false), false)), ("Computer, play the radio through the panel", Cmd::RadioOut(Some(true), true)), ("Switch the radio output", Cmd::RadioOut(None, false))] {
+            assert_eq!(command_by_text(t, "computer").map(|c| c.1), Some(c), "{t}");
+        }
+        assert!(companion_commands().contains(&"switch the radio to the panel speaker") && companion_commands().contains(&"switch the radio to windows"));
         // Every phrase once.
         let p = phrases();
         for (i, (a, _)) in p.iter().enumerate() {

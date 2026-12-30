@@ -690,6 +690,8 @@ The TIME page has two views. **Waiting on** has everything you're waiting for, s
 | *tune to 305.5* | By frequency. |
 | *give me a rock station* · *put on something calm* | Picks a station that suits. |
 | *stop the radio* · *turn it up* · *turn it down* | As they say. |
+| *switch the radio to the panel speaker* · *switch the radio to Windows* · *switch the radio to system* | Moves the sound to a panel's speaker, or back to your PC. What's playing goes on. |
+| *switch the radio output* | Moves it to whichever of the two it isn't on. |
 
 While The People's Radio is picked, the page also says which show is on, until when, and what's next.
 

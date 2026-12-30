@@ -1472,10 +1472,66 @@ pub fn nudge(data_dir: &Path, up: bool) -> u8 {
     s.volume
 }
 
+/// Whether a panel that can play it is connected.
+pub fn panel_ready() -> bool {
+    crate::panels::PANELS.lock().expect("panels").values().any(|p| has_speaker(&p.board))
+}
+
+/// Moves the radio to a panel's speaker, or back to this PC. What's playing goes on where it was.
+pub fn set_output(data_dir: &Path, panel: bool) {
+    let mut s = load(data_dir);
+    s.output = if panel { "panel".into() } else { "windows".into() };
+    if let Err(e) = save(data_dir, &s) {
+        tracing::warn!("radio.json: {e:#}");
+    }
+    TO_PANEL.store(panel, Ordering::Relaxed);
+    tracing::info!("radio: plays through {}", if panel { "a panel's speaker" } else { "this PC" });
+}
+
+/// "Switch the radio to the panel", "put the music on Windows", "change the radio output" (folded):
+/// where to (none: the other one), and whether to start it too ("play the radio on the panel").
+pub fn output_ask(t: &str) -> Option<(Option<bool>, bool)> {
+    let w: Vec<&str> = t.split(' ').collect();
+    let (verb, rest) = w.split_first()?;
+    let play = matches!(*verb, "play" | "start");
+    // ("Radio to the panel" has no verb.)
+    let rest = if *verb == "radio" || *verb == "music" { &w[..] } else { rest };
+    if !(play || matches!(*verb, "radio" | "music" | "switch" | "move" | "put" | "send" | "change" | "route" | "swap" | "set" | "transfer" | "toggle")) {
+        return None;
+    }
+    let rest: Vec<&str> = rest.iter().copied().filter(|x| !matches!(*x, "the" | "my" | "a" | "back" | "over" | "some" | "this" | "your")).collect();
+    let (subject, rest) = rest.split_first()?;
+    if !matches!(*subject, "radio" | "music" | "radio's") {
+        return None;
+    }
+    let mut rest = rest;
+    let named = matches!(rest.first(), Some(&("output" | "sound" | "audio" | "speaker" | "speakers")));
+    if named {
+        rest = &rest[1..];
+    }
+    if rest.is_empty() {
+        return (named && !play).then_some((None, false));
+    }
+    if !matches!(rest[0], "to" | "on" | "through" | "from" | "onto" | "out") {
+        return None;
+    }
+    let to = rest[1..].iter().copied().filter(|x| !matches!(*x, "of" | "speaker" | "speakers" | "sound" | "audio" | "output" | "main" | "side" | "cockpit" | "default")).collect::<Vec<_>>().join(" ");
+    let panel = match to.as_str() {
+        "panel" | "panel's" | "panels" | "screen" | "display" | "touchscreen" | "cyd" => true,
+        "windows" | "system" | "pc" | "computer" | "desktop" | "pc's" | "computer's" | "headset" | "headphones" => false,
+        // "On the speakers" is this PC's; "on the cockpit speaker" a panel's.
+        "" if rest.contains(&"cockpit") => true,
+        "" if rest.contains(&"speakers") => false,
+        _ => return None,
+    };
+    Some((Some(panel), play))
+}
+
 fn gain() -> f32 {
     let v = VOLUME.load(Ordering::Relaxed).min(100) as f32 / 100.0;
     let v = v * v; // loudness follows the square, so the steps sound even
-    if DUCK.load(Ordering::Relaxed) { v * 0.2 } else { v }
+    // (On a panel's speaker the radio isn't in the companion's way: her voice comes from this PC.)
+    if DUCK.load(Ordering::Relaxed) && !TO_PANEL.load(Ordering::Relaxed) { v * 0.2 } else { v }
 }
 
 /// Strips Shoutcast's in-band metadata (every `metaint` bytes) from the stream, noting the title.
@@ -1741,7 +1797,7 @@ fn stream(s: &Settings, run: u64) -> Result<()> {
     let mut down = Down::new();
     let (mut loud, mut fresh) = (Loud::new(), Vec::new());
     let mut mono: Vec<i16> = Vec::new();
-    let (t0, mut sent) = (Instant::now(), 0u64);
+    let (mut t0, mut sent, mut on_panel) = (Instant::now(), 0u64, false);
     while RUN.load(Ordering::Relaxed) == run {
         let n = body.read(&mut buf)?;
         if n == 0 {
@@ -1782,7 +1838,15 @@ fn stream(s: &Settings, run: u64) -> Result<()> {
             for v in samples.iter_mut() {
                 *v = (*v as f32 * g) as i16;
             }
-            if TO_PANEL.load(Ordering::Relaxed) {
+            let to_panel = TO_PANEL.load(Ordering::Relaxed);
+            if to_panel != on_panel {
+                // Moved while it plays: the panel's clock starts now, with nothing left over from before.
+                on_panel = to_panel;
+                (t0, sent) = (Instant::now(), 0);
+                mono.clear();
+                (down, loud) = (Down::new(), Loud::new());
+            }
+            if to_panel {
                 out = None;
                 // Heard on the panel once its quarter-second buffer and what's on the way have played.
                 let ahead = Duration::from_micros(sent * 1_000_000 / PANEL_RATE as u64).saturating_sub(t0.elapsed());
@@ -2197,6 +2261,24 @@ mod tests {
         assert!(fits("Daft Punk", "Daft Punk"));
         assert!(fits("Around the World", "Around the World (Radio Edit)"));
         assert!(!fits("The People's Radio News", "Radio Ga Ga"));
+    }
+
+    #[test]
+    fn where_it_plays() {
+        for (t, want) in [
+            ("switch the radio to the panel speaker", (Some(true), false)), ("move the music to the panel", (Some(true), false)),
+            ("put the radio on the side panel", (Some(true), false)), ("radio to the panel", (Some(true), false)),
+            ("play the radio through the panel's speaker", (Some(true), true)), ("play some music on the panel", (Some(true), true)),
+            ("switch the radio to windows", (Some(false), false)), ("switch the radio back to system", (Some(false), false)),
+            ("put the radio on my pc speakers", (Some(false), false)), ("change the radio output to the system speakers", (Some(false), false)),
+            ("switch the radio output", (None, false)), ("change the radio speaker", (None, false)), ("switch the music back to the main speakers", (Some(false), false)),
+        ] {
+            assert_eq!(super::output_ask(t), Some(want), "{t}");
+        }
+        for t in ["play the radio", "put the star map on the panel", "switch the radio", "play radio ga ga", "put the radio on", "turn the radio down", "play music from the panel show",
+                  "switch to the panel", "play panel by panel on the radio", "set the radio to 305.5", "music off", "radio on", "change the music"] {
+            assert_eq!(super::output_ask(t), None, "{t}");
+        }
     }
 
     #[test]

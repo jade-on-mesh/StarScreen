@@ -98,6 +98,12 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## Coming next (not in a release yet)
+
+- **Move the radio by voice.** *"Switch the radio to the panel speaker"*, *"switch the radio to Windows"* (or *"to
+  system"*), or just *"switch the radio output"*. The song goes on where it was, also when you change it in Options › Radio.
+- **The radio keeps its volume on a panel's speaker** while your companion talks: she's on your PC's speakers.
+
 ## New in 2.0.22
 
 - **"Call ATC" keeps calling.** Too far out, the game ignores the call and doesn't say so. StarScreen now sees in
@@ -1005,7 +1011,7 @@ Touch a station's logo at the bottom of the RADIO page (swipe the row for more),
 or say it after *computer* or to your companion. *Put on*, *tune to* and *switch to* work like
 *play*, and so do the frequencies (*tune to 305.5*). *Play the radio* always means The People's
 Radio; the Play button starts the station you had last. *Stop the radio*, *turn it up* and *turn it
-down* do as they say, and the radio dips while the companion talks. (The small CYD panels show the
+down* do as they say, and the radio dips while the companion talks (not on a panel's speaker). (The small CYD panels show the
 stations by name: they have no memory for pictures.)
 
 Ask for a kind of music and it finds the station: *give me a rock station*, *I'd like to hear some
