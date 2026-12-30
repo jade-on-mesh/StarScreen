@@ -417,7 +417,7 @@ struct Args {
     /// The panels' Locate button doesn't type /showlocation into the game.
     #[arg(long)]
     no_locate_keys: bool,
-    /// The port the VerseMFD module connects to (127.0.0.1 only).
+    /// The port to listen on for the VerseMFD module (127.0.0.1 only). The module itself can only use 2955.
     #[arg(long, value_name = "PORT", default_value_t = 2955)]
     versemfd_port: u16,
     /// Where PlanetFab (gitlab.com/LordSkippy/PlanetFab) saves its maps, for the real surface of the

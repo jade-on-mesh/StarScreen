@@ -3,9 +3,12 @@
 //
 // What it reads: only values published by VerseMFD's VerseGuide module (plugins.verseguide.*), and of
 // those only the location, directions, heading guide, sun and connection.
-// Where they go: ws://127.0.0.1:<port> on this PC, nowhere else. It keeps nothing.
+// Where they go: the StarScreen bridge on this PC (ws://127.0.0.1:2955), the only address this module
+// may use. The bridge shows them on the user's own panels, phones and tablets, by USB or over the
+// user's own Wi-Fi. The module keeps nothing.
 // It runs no game actions and presses no keys.
 
+var BRIDGE = "ws://127.0.0.1:2955";
 var PREFIX = "plugins.verseguide.";
 // Only what the panels show: your location, directions, the heading guide, the sun, and whether
 // VerseGuide Desktop is connected. Not the overlays or VerseGuide's events.
@@ -27,12 +30,6 @@ var pending = {};       // changes not yet sent
 var dirty = false;
 var full = {};          // everything we know, sent again after a reconnect
 var shown = "";         // the status line now
-
-function port() {
-  var s = vmfd.settings || {};
-  var p = s.port ? Math.round(s.port) : 2955;
-  return p >= 1024 && p <= 65535 ? p : 2955;
-}
 
 function findPaths() {
   // The VerseGuide module's values, from the value catalog (no names hard-coded here).
@@ -57,7 +54,7 @@ function follow() {
 function connect() {
   if (ws !== null || connecting) return;
   connecting = true;
-  ws = vmfd.ws.open("ws://127.0.0.1:" + port());
+  ws = vmfd.ws.open(BRIDGE);
   if (ws === null) {
     connecting = false;
     shown = "";
@@ -120,14 +117,6 @@ vmfd.onTick(function () {
     dirty = false;
   }
   if (ws !== null && !connecting && ticks % 10 === 0) status(liveStatus());
-});
-
-vmfd.onSettings(function () {
-  // A new port: reconnect there.
-  if (ws !== null) vmfd.ws.close(ws);
-  ws = null;
-  connecting = false;
-  retryAt = 0;
 });
 
 vmfd.onShutdown(function () {

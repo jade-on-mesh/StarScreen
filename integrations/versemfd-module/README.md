@@ -5,9 +5,9 @@ touchscreens. Today it forwards the values of VerseMFD's own **VerseGuide** modu
 directions, heading guide, sunrise and sunset) to the StarScreen bridge, which shows them on the
 panels' MSN page as a VerseGuide card.
 
-How the data moves, all on your PC: VerseGuide Desktop → VerseMFD's VerseGuide module → this module
-→ `ws://127.0.0.1:2955` → the StarScreen bridge → the panels over USB. Nothing goes to the internet
-or to other players. The module runs no game actions and presses no keys.
+How the data moves: VerseGuide Desktop → VerseMFD's VerseGuide module → this module
+→ `ws://127.0.0.1:2955` → the StarScreen bridge → your panels, phones and tablets, by USB or
+over your own Wi-Fi. Nothing the module sends leaves your network. The module runs no game actions and presses no keys.
 
 ## Install
 
@@ -17,8 +17,8 @@ or to other players. The module runs no game actions and presses no keys.
    VerseMFD's Add-ons tab opens it), then restart VerseMFD.
 2. On the Add-ons tab, click **Review** on "StarScreen touchscreens" and **Allow and start**.
 3. In StarScreen, open **Options**, turn on **VerseGuide through VerseMFD** and
-   click **Save** (or start the bridge with `--versemfd`). If port 2955 is taken, set another in
-   **Module port** and the same one in the module's settings.
+   click **Save** (or start the bridge with `--versemfd`). The module can only
+   use port 2955: if another program has it, close that one first.
 
 The module asks for: telemetry limited to `plugins.verseguide` (the VerseGuide module's values),
 the network address `127.0.0.1:2955`. It publishes nothing; its status line in VerseMFD says what it's doing.
@@ -30,7 +30,8 @@ on VerseMFD's Marketplace, limited to `plugins.verseguide` and `127.0.0.1:2955`.
 
 Version 1.0.0 is on the Marketplace as `starscreen-g4haf`, reviewed and approved on 30 December 2026. VerseMFD gives a
 copy installed by hand empty VerseGuide values. 2.0.0, here, has a clearer
-status line and the Marketplace's description; it goes up as an update later, and every version is reviewed.
+status line and, as VerseGuide asked, no port setting (VerseMFD allows the module port 2955 only) and wording that
+says StarScreen also shows the values on phones and tablets over Wi-Fi; it goes up as an update later, and every version is reviewed.
 
 To test a changed version before its review: mfd.verseguide.com/#/marketplace/access starts a 7-day test for a
 module id once access is granted. Share it at mfd.verseguide.com/#/marketplace/share. VerseGuide's maps are made from CIG's game data

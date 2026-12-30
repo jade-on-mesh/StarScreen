@@ -5,7 +5,7 @@
   "author": "JadeStarwatcher",
   "author_url": "https://github.com/jade-on-mesh",
   "license": "MIT",
-  "description": "Shows VerseGuide's location, directions, heading guide and sunrise/sunset on StarScreen ESP32 touchscreens and Android devices. Sends them only to the StarScreen bridge on this PC, which shows them on your own panels. Uses no keys or game actions. Not made or endorsed by VerseGuide or CIG.",
+  "description": "Shows VerseGuide's location, directions, heading guide and sunrise/sunset on StarScreen touchscreens and Android devices. Sends them only to StarScreen on this PC, for your own devices. Nothing it sends leaves your network. No keys or game actions. Not made or endorsed by VerseGuide or CIG.",
   "icon": "icon.svg",
   "website": "https://github.com/jade-on-mesh/StarScreen",
   "contact": "https://github.com/jade-on-mesh/StarScreen/issues",
@@ -29,16 +29,5 @@
     "network": [
       "127.0.0.1:2955"
     ]
-  },
-  "settings": [
-    {
-      "key": "port",
-      "type": "number",
-      "label": "StarScreen bridge port",
-      "hint": "2955 unless you set another Module port in StarScreen's Options",
-      "min": 1024,
-      "max": 65535,
-      "default": 2955
-    }
-  ]
+  }
 }

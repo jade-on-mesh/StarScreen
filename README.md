@@ -1387,7 +1387,8 @@ checked unchanged in 4.10.3; `tools/gen_mining_table.py` regenerates them.
 heading guide, sun) to the bridge. Turn it on in the app's **Options → Navigation** (**Use VerseGuide
 instead**), press **Add to VerseMFD** on the module's Marketplace page, and keep VerseGuide Desktop running: when VerseGuide gives a
 position, its card and directions replace StarScreen's own (the destination picker and the rest
-stay). VerseGuide has reviewed and approved the module. Everything stays on your PC. This is the only route StarScreen uses for VerseGuide, as
+stay). VerseGuide has reviewed and approved the module. The module sends VerseGuide's values only to StarScreen on your PC, which shows them on
+your own panels, phones and tablets by USB or your Wi-Fi. This is the only route StarScreen uses for VerseGuide, as
 VerseGuide asked.
 
 ## Planets and moons

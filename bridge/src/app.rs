@@ -105,8 +105,6 @@ pub struct Settings {
     // VerseGuide's card, through VerseMFD's StarScreen module
     #[serde(default)]
     pub versemfd: bool,
-    #[serde(default)]
-    pub versemfd_port: String,
     // Where the player's own PlanetFab exports are (empty: Documents\PlanetFab)
     #[serde(default)]
     pub planetfab_dir: String,
@@ -192,7 +190,6 @@ impl Default for Settings {
             situation: true,
             landing_guide: false,
             versemfd: false,
-            versemfd_port: String::new(),
             planetfab_dir: String::new(),
             nav_showlocation: true,
             nav_locate_keys: true,
@@ -321,9 +318,6 @@ pub fn args_for(s: &Settings) -> Vec<String> {
     }
     if !s.body.is_empty() {
         opt("--body", &s.body);
-    }
-    if s.versemfd {
-        opt("--versemfd-port", &s.versemfd_port);
     }
     // Always the real folder: Windows' Documents may be moved or in OneDrive.
     let pf = crate::planetfab::out_dir(&s.planetfab_dir).display().to_string();

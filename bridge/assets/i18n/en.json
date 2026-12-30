@@ -373,7 +373,6 @@
   "opt.planetfab_dir.note_html": "Where the maps from <b>Planet maps</b> below (or your own PlanetFab equirectangular exports) are kept. They're read from this PC and never shared. Without them, StarScreen draws each body its own way.",
   "opt.versemfd": "Use VerseGuide instead (through VerseMFD)",
   "opt.versemfd.note": "When VerseGuide gives a position, its location card, directions and heading guide replace StarScreen's own. Needs VerseMFD with VerseGuide Desktop, and StarScreen's module added in VerseMFD (StarScreen Touchscreens, on its Marketplace).",
-  "opt.versemfd_port": "Module port",
   "opt.wing_title": "Wing",
   "opt.keys.title": "Keys for commands",
   "opt.keys.lead": "Some commands only work through their key, and the game gives many of them none. This makes a control profile with a key for each, keeping every binding you have.",
