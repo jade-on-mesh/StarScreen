@@ -4382,7 +4382,7 @@ static void origin_after_page(void);
 // A page with no buttons of its own takes the strip under it where they'd be (until the next page).
 static int s_lent_h0;  // its height before that
 void ui_content_taller(void) {
-    if (T->chrome != VT_CHROME_ORIGIN && T->chrome != VT_CHROME_STD) return;
+    if (!VT_GAME_STYLE && !ui_narrow()) return;
     lv_obj_update_layout(s_actions);
     int more = lv_obj_get_y(s_actions) + lv_obj_get_height(s_actions) - lv_obj_get_y(s_content) - lv_obj_get_height(s_content);
     if (more <= 0 || lv_obj_get_y(s_actions) < lv_obj_get_y(s_content) + lv_obj_get_height(s_content) - 8) return;
@@ -4394,18 +4394,18 @@ static void fit_hdg_spd(void);
 // StarTrip reversed (Settings): the elbow on the right, page rail on the right, the page's buttons
 // on the left. Built as usual, then every piece of the frame moves to its mirror position; text
 // stays the right way round.
-static bool trip_mirrored(void) { return T->frame == VT_FRAME_ELBOW && g_settings.reserved[1] == 1; }
+static bool trip_mirrored(void) { return T->frame == VT_FRAME_ELBOW && g_settings.reserved[1] == 1 && !ui_narrow(); }
 // StarTrip centred: one bar straight across the top, edge to edge, so it joins the side panels'
 // bars into one line across the desk, with the page's name in a gap in the middle. The pages hang
 // from it as a row of tabs, and the page's buttons sit in a band along the bottom. No name, clock or
 // state on the bar: the side panels show those.
-static bool trip_centred(void) { return T->frame == VT_FRAME_ELBOW && g_settings.reserved[1] == 2; }
+static bool trip_centred(void) { return T->frame == VT_FRAME_ELBOW && g_settings.reserved[1] == 2 && !ui_narrow(); }
 static lv_obj_t *s_trip_band;   // centred: the band behind the page's buttons
 static int trip_tab_h(void) { return g_compact ? 26 : 34; }
 bool ui_trip_centred(void) { return trip_centred(); }
 // The page's buttons stand in a column at the side (not a row, as with Origin-style chrome or
 // the centred StarTrip panel).
-bool ui_actions_column(void) { return !(T->chrome == VT_CHROME_ORIGIN || T->chrome == VT_CHROME_STD) && !trip_centred(); }
+bool ui_actions_column(void) { return !VT_GAME_STYLE && !ui_narrow() && !trip_centred(); }
 static int trip_band_h(void) { return g_compact ? 32 : 42; }   // slim: the page above keeps its room
 static lv_obj_t *s_trip_bar2;   // centred: the top bar's right-hand part
 static int trip_side_w(void) { return g_compact ? 14 : 22; }
@@ -4610,10 +4610,10 @@ static void build_page(void) {
     else if (g_h < 400) squeeze_col(s_actions);  // a page's buttons beside it, on short screens
     ui_set_text(s_top_page, ui_up(ui_page_label(s_page)));
     if (s_trip_title) trip_fit_title(ui_up(ui_page_title(s_page)));
-    if (T->chrome == VT_CHROME_ORIGIN || T->chrome == VT_CHROME_STD) origin_after_page();
+    if (VT_GAME_STYLE || ui_narrow()) origin_after_page();
     // More buttons in the row under the page than it has room for: each gives a little, down to a
     // width its word still fits (past that the row scrolls, as before).
-    if (T->chrome == VT_CHROME_ORIGIN || T->chrome == VT_CHROME_STD) {
+    if (VT_GAME_STYLE || ui_narrow()) {
         lv_obj_update_layout(s_actions);
         int n = (int)lv_obj_get_child_count(s_actions), gap = lv_obj_get_style_pad_column(s_actions, 0), W = lv_obj_get_content_width(s_actions), sum = gap * (n - 1), shown = 0;
         for (int i = 0; i < n; i++) if (!lv_obj_has_flag(lv_obj_get_child(s_actions, i), LV_OBJ_FLAG_HIDDEN)) { sum += lv_obj_get_width(lv_obj_get_child(s_actions, i)); shown++; } else sum -= gap;
@@ -4777,9 +4777,8 @@ static void __attribute__((unused)) elbow_chrome_right(lv_obj_t *scr) {
 
 static void build_mfd(lv_obj_t *scr) {
     s_top_h = g_compact ? 28 : 40;
-    // (A 240-wide screen stood up: both columns slim, or the page gets a third of the width.)
-    s_rail_w = g_w < 300 ? 46 : g_compact ? 70 : 100;
-    s_act_w = g_w < 300 ? 76 : g_compact ? 84 : 120;
+    s_rail_w = g_compact ? 70 : 100;
+    s_act_w = g_compact ? 84 : 120;
     s_strip_h = s_on_foot ? 0 : (g_compact ? 22 : 30);
     bool elbow = T->frame == VT_FRAME_ELBOW;
     s_trip_title = s_trip_bar = s_trip_row = s_trip_cap = s_trip_bar2 = NULL;
@@ -4956,6 +4955,66 @@ static void scanlines(lv_obj_t *scr) {
     lv_obj_add_event_cb(o, scanlines_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
 }
 
+// ---- A small main panel stood up (240 or 320 wide) ---------------------------------------------------
+// One frame for every style, in its colours: the ten lamps in two rows across the top, the page the
+// full width of the screen, its buttons in a row, and < PAGE > along the bottom. The switches are in
+// the page menu.
+static void origin_step_cb(lv_event_t *e);
+static void build_mfd_narrow(lv_obj_t *scr) {
+    static const char *names[10] = {"PWR", "WPN", "THR", "SHLD", "COOL", "QTM", "RADR", "PROX", "HIT", "MISL"};
+    int pad = 4, lh = 15, foot = 26, act = 26;
+    if (T->bg2) {
+        lv_obj_set_style_bg_color(scr, C(T->bg2), 0);
+        lv_obj_set_style_bg_grad_color(scr, C(T->bg), 0);
+        lv_obj_set_style_bg_grad_dir(scr, LV_GRAD_DIR_VER, 0);
+        lv_obj_set_style_bg_main_stop(scr, 0, 0);
+        lv_obj_set_style_bg_grad_stop(scr, 200, 0);
+    }
+    s_rail_w = s_act_w = 0;
+    s_strip_h = foot;
+    s_top_h = s_on_foot ? 0 : 2 + (lh + 2) * 2;
+    if (!s_on_foot) {
+        int lw = (g_w - pad * 2 - 4 * 3) / 5;
+        for (int i = 0; i < 10; i++) {
+            lv_obj_t *l = ui_lamp(scr, names[i], (uint16_t)(VF_ANN_PWR + i), lw, lh);
+            lv_obj_set_pos(l, pad + (i % 5) * (lw + 3), 2 + (i / 5) * (lh + 2));
+            s_strip_lamps[i] = l;
+        }
+    }
+    int cy = s_top_h + pad;
+    s_content = ui_box(scr);
+    lv_obj_set_pos(s_content, pad, cy);
+    lv_obj_set_size(s_content, g_w - pad * 2, g_h - foot - act - pad * 2 - cy);
+
+    s_actions = ui_box(scr);
+    lv_obj_set_pos(s_actions, pad, g_h - foot - act - pad);
+    lv_obj_set_size(s_actions, g_w - pad * 2, act);
+    lv_obj_set_flex_flow(s_actions, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(s_actions, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(s_actions, 3, 0);
+    ui_scrolls(s_actions);
+    lv_obj_set_scroll_dir(s_actions, LV_DIR_HOR);
+    lv_obj_set_scrollbar_mode(s_actions, LV_SCROLLBAR_MODE_OFF);
+
+    lv_obj_t *prev = ui_nav_btn(scr, LV_SYMBOL_LEFT, origin_step_cb, (void *)(intptr_t)-1, false);
+    lv_obj_t *next = ui_nav_btn(scr, LV_SYMBOL_RIGHT, origin_step_cb, (void *)(intptr_t)1, false);
+    lv_obj_set_size(prev, 44, foot - 3);
+    lv_obj_set_size(next, 44, foot - 3);
+    lv_obj_set_pos(prev, pad, g_h - foot);
+    lv_obj_set_pos(next, g_w - pad - 44, g_h - foot);
+    lv_obj_t *mid = lv_button_create(scr);
+    lv_obj_remove_style_all(mid);
+    lv_obj_set_pos(mid, pad + 47, g_h - foot);
+    lv_obj_set_size(mid, g_w - (pad + 47) * 2, foot - 3);
+    lv_obj_set_style_bg_color(mid, C(T->panel2), 0);
+    lv_obj_set_style_bg_opa(mid, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(mid, T->radius, 0);
+    lv_obj_add_event_cb(mid, picker_open_cb, LV_EVENT_CLICKED, NULL);
+    s_origin_title = ui_label(mid, F.body, T->text, "");
+    lv_obj_center(s_origin_title);
+    build_page();
+}
+
 // ---- Origin chrome ----------------------------------------------------------------------------------
 // Slanted annunciator tabs across the top (five left, five right) with heading and speed between,
 // the page on the glass, the page's actions as a row of slanted buttons, a chevron footer for paging,
@@ -4987,6 +5046,33 @@ static void page_title_set(void) {
     ui_set_text(s_origin_title, b);
 }
 
+// A narrow screen has no room for the ship's switches beside the page: they head the page menu.
+static void ground_hide(lv_obj_t *b, const char *text);
+static void picker_switches_gone(lv_event_t *e) { if (s_caps == lv_event_get_target(e)) s_caps = NULL; }
+static void picker_switches(void) {
+    static const struct { const char *t, *a; ui_state_fn st; } K[8] = {
+        {"VTOL", "v_vtol_toggle", st_vtol}, {"GEAR", "v_toggle_landing_system", st_gear},
+        {"GSAF", "v_ifcs_toggle_gforce_safety", st_gsafe}, {"LGHT", "v_lights", st_lights},
+        {"CPLD", "v_ifcs_vector_decoupling_toggle", st_coupled}, {"ESP", "v_ifcs_toggle_esp", st_esp},
+        {"LOCK", "v_weapon_gimbals_state_toggle", st_gimbal}, {"MODE", "v_master_mode_cycle", st_scm}};
+    lv_obj_update_layout(s_picker);
+    int w = lv_obj_get_content_width(s_picker);
+    s_caps = ui_box(s_picker);   // (where update_origin keeps them up to date)
+    lv_obj_set_size(s_caps, w, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(s_caps, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_row(s_caps, 4, 0);
+    lv_obj_set_style_pad_column(s_caps, 4, 0);
+    lv_obj_set_style_pad_bottom(s_caps, 6, 0);
+    lv_obj_add_event_cb(s_caps, picker_switches_gone, LV_EVENT_DELETE, NULL);
+    for (int i = 0; i < 8; i++) {
+        lv_obj_t *b = ui_action_btn(s_caps, K[i].t, K[i].a, K[i].st, BTN_TAP);
+        lv_obj_set_size(b, (w - 12) / 4, 28);
+        lv_obj_set_style_pad_hor(b, 1, 0);
+        ground_hide(b, K[i].t);
+        ui_action_btn_update(b);
+    }
+}
+
 static void picker_open_cb(lv_event_t *e) {
     (void)e;
     if (s_picker) {
@@ -5012,13 +5098,21 @@ static void picker_open_cb(lv_event_t *e) {
     lv_obj_set_flex_flow(s_picker, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_flex_align(s_picker, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     ui_scrolls(s_picker);
-    int bw = (lv_area_get_width(&a) - UI_PAD * 12) / 3, bh = g_compact ? 30 : 40;
+    if (ui_narrow() && !s_on_foot) picker_switches();
+    // (Two across on a narrow screen, so the names fit.)
+    int bw = ui_narrow() ? (lv_area_get_width(&a) - UI_PAD * 6) / 2 - 1 : (lv_area_get_width(&a) - UI_PAD * 12) / 3, bh = ui_narrow() ? 27 : g_compact ? 30 : 40;
     int list[PG_COUNT], n = page_list(list);
     for (int k = 0; k < n; k++) {
         int i = list[k];
         lv_obj_t *b = ui_nav_btn(s_picker, ui_page_title(i), picker_pick_cb, (void *)(intptr_t)i, i == s_page);
         lv_obj_set_size(b, bw, bh);
+        lv_obj_set_style_pad_hor(b, 2, 0);
     }
+    // More than fits: from the top (centred, its first rows would be out of reach).
+    lv_obj_update_layout(s_picker);
+    if (lv_obj_get_scroll_top(s_picker) + lv_obj_get_scroll_bottom(s_picker) > 0 || (n && lv_obj_get_y(lv_obj_get_child(s_picker, 0)) < 0))
+        lv_obj_set_flex_align(s_picker, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
+    ui_fit_all(s_picker);
 }
 
 static lv_obj_t *origin_tabs(lv_obj_t *parent, int first, int w, int h) {
@@ -7103,11 +7197,14 @@ static void fit_hdg_spd(void) {
 static void update_origin(void) {
     char b[32];
     float v;
-    if (vmfd_get_f(VF_HEADING, &v)) {
+    if (!s_origin_hdg) {
+        // (No heading in this frame.)
+    } else if (vmfd_get_f(VF_HEADING, &v)) {
         snprintf(b, sizeof b, "%03.0f\xC2\xB0", fmodf(v + 360.0f, 360.0f));
         ui_set_text(s_origin_hdg, b);
     } else ui_set_text(s_origin_hdg, "---\xC2\xB0");
-    if (vmfd_get_f(VF_SPEED, &v)) {
+    if (!s_origin_spd) {
+    } else if (vmfd_get_f(VF_SPEED, &v)) {
         const char *unit;
         char n[24];
         ui_fmt_speed(n, sizeof n, v, &unit);
@@ -7121,7 +7218,7 @@ static void update_origin(void) {
         lv_obj_t *c = lv_obj_get_child(s_caps, (int32_t)i);
         if (lv_obj_check_type(c, &lv_button_class)) {
             btn_t *d = lv_obj_get_user_data(c);
-            if (T->chrome != VT_CHROME_STD || !d) { ui_action_btn_update(c); continue; }
+            if (T->chrome != VT_CHROME_STD || !d || ui_narrow()) { ui_action_btn_update(c); continue; }
             // Two sets of styles, one over the other: only when its state changes, or each undoes
             // the other and the button is drawn again and again.
             int s = d->state ? d->state() : -1;
@@ -7354,7 +7451,8 @@ void ui_rebuild(void) {
     if (s_on_foot && !page_fits(s_page) && (!s_director || !g_settings.auto_page)) s_page = FOOT_PAGES[0];
     if (s_ground && !page_fits(s_page)) s_page = PG_FLT;   // the Drive page
     lv_obj_set_style_bg_grad_dir(scr, LV_GRAD_DIR_NONE, 0);
-    if (g_layout == VMFD_LAYOUT_MFD && T->chrome == VT_CHROME_ORIGIN) build_mfd_origin(scr);
+    if (ui_narrow()) build_mfd_narrow(scr);
+    else if (g_layout == VMFD_LAYOUT_MFD && T->chrome == VT_CHROME_ORIGIN) build_mfd_origin(scr);
     else if (g_layout == VMFD_LAYOUT_MFD && T->chrome == VT_CHROME_STD) build_mfd_std(scr);
     else if (g_layout == VMFD_LAYOUT_MFD) build_mfd(scr);
     else if (g_layout == VMFD_LAYOUT_GAUGE) gauge_build(scr);
@@ -7698,7 +7796,7 @@ void vmfd_ui_tick(void) {
     }
     update_chrome();
     if (g_layout == VMFD_LAYOUT_MFD) {
-        if (T->chrome == VT_CHROME_ORIGIN || T->chrome == VT_CHROME_STD) update_origin();
+        if (VT_GAME_STYLE || ui_narrow()) update_origin();
         if (s_page != PG_SET) pages_update(s_page);
         for (uint32_t i = 0; s_actions && i < lv_obj_get_child_count(s_actions); i++) {
             lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
@@ -7723,6 +7821,7 @@ int ui_board_layout(void) { return (int)s_board_layout; }
 
 // A main panel on a screen taller than wide: page columns stack instead of standing side by side.
 bool ui_portrait(void) { return g_layout == VMFD_LAYOUT_MFD && g_h > g_w * 115 / 100; }
+bool ui_narrow(void) { return ui_portrait() && g_w < 400; }
 
 // Once a page is built: each stacked column full width (the pages size their columns for a row,
 // as thin strips beside each other), sharing the height as they shared the width.

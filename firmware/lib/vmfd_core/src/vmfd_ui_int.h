@@ -112,6 +112,7 @@ void ui_warp_update(lv_obj_t *o);
 void ui_holo_buttons_beside(lv_obj_t *holo);
 int ui_board_layout(void);
 bool ui_portrait(void);
+bool ui_narrow(void);               // a small main panel stood up (240 or 320 wide): its own frame, the page the full width
 bool ui_trip_centred(void);         // StarTrip's centre layout (bar across, buttons in a band)
 bool ui_actions_column(void);       // the page's buttons stand in a column at the side
 void ui_portrait_fix(lv_obj_t *root);

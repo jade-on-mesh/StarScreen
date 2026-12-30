@@ -608,8 +608,8 @@ static void build_cmbt(void) {
     lv_obj_set_style_pad_row(subs, 2, 0);
     for (int i = 0; i < 6; i++) M.t_sub[i] = ui_chip(subs, SUB_NAMES[i]);
 
-    lv_obj_t *right = stack(cols, 2);
-    lv_obj_t *hp = panel(right, "hits", 3, true);
+    lv_obj_t *right = stack(cols, ui_narrow() ? 4 : 2);
+    lv_obj_t *hp = panel(right, "hits", ui_narrow() ? 4 : 3, true);
     lv_obj_t *ringrow = ui_box(hp);
     lv_obj_set_width(ringrow, LV_PCT(100));
     lv_obj_set_flex_grow(ringrow, 1);
@@ -1548,7 +1548,7 @@ static void build_trade(void) {
     lv_obj_set_size(head, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(head, 6, 0);
+    lv_obj_set_style_pad_column(head, ui_narrow() ? 3 : 6, 0);
     M.tr_where = ui_label(head, F.value, T->text, "--");
     lv_obj_set_flex_grow(M.tr_where, 1);
     lv_obj_set_width(M.tr_where, 1);
@@ -1556,9 +1556,9 @@ static void build_trade(void) {
     M.tr_cargo = ui_chip(head, "--- SCU");
     M.tr_age = ui_chip(head, "--");
 #ifndef VMFD_LV_BUILTIN_MEM
-    cmd_btn(head, "My list", ui_list_cb, (void *)(intptr_t)LIST_SHOPPING, g_compact ? 62 : 84, g_compact ? 26 : 32);
+    cmd_btn(head, "My list", ui_list_cb, (void *)(intptr_t)LIST_SHOPPING, ui_narrow() ? 50 : g_compact ? 62 : 84, g_compact ? 26 : 32);
 #endif
-    cmd_btn(head, LV_SYMBOL_REFRESH, refresh_cb, NULL, g_compact ? 34 : 44, g_compact ? 26 : 32);
+    cmd_btn(head, LV_SYMBOL_REFRESH, refresh_cb, NULL, ui_narrow() ? 26 : g_compact ? 34 : 44, g_compact ? 26 : 32);
     M.tr_msg = wrap_label(col, F.body, T->dim, "");
 
     // The trade run you're on: the stop, what to sell and buy there, and your two answers.
@@ -1585,9 +1585,11 @@ static void build_trade(void) {
     lv_obj_set_width(M.tr_body, LV_PCT(100));
     lv_obj_set_flex_grow(M.tr_body, 1);
     lv_obj_set_height(M.tr_body, 1);
-    lv_obj_set_flex_flow(M.tr_body, LV_FLEX_FLOW_ROW);
+    bool slim = ui_narrow();   // what's traded here above the runs, each the full width
+    lv_obj_set_flex_flow(M.tr_body, slim ? LV_FLEX_FLOW_COLUMN : LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(M.tr_body, gap, 0);
-    lv_obj_t *here = panel(M.tr_body, "here", 1, false);
+    if (slim) lv_obj_set_style_pad_row(M.tr_body, gap, 0);
+    lv_obj_t *here = panel(M.tr_body, slim ? NULL : "here", 1, slim);
     M.tr_here = lv_obj_get_parent(here);
     // The name gets the room: prices and stock are a few digits.
     // Prices are per SCU; stock is what it sells, wanted what it buys.
@@ -1610,7 +1612,7 @@ static void build_trade(void) {
     lv_obj_set_style_pad_right(hr, g_compact ? 5 : 8, 0);
     M.tr_list = list;
     grid_row(list, 5, TR_COLS, M.tr_rows[0], T->text);   // (the others when the page has its size)
-    lv_obj_t *rp = panel(M.tr_body, g_compact ? "runs" : "runs, hold, money", 1, false);
+    lv_obj_t *rp = panel(M.tr_body, slim ? NULL : g_compact ? "runs" : "runs, hold, money", 1, slim);
     M.tr_tabs = ui_row(rp, 4);
     static const char *tabs[4] = {"From here", "System", "Hold", "Money"}, *small[4] = {"Here", "All", "Hold", "Money"};
     for (int i = 0; i < 4; i++) {
@@ -2399,9 +2401,11 @@ static void build_log(void) {
     lv_obj_set_width(body, LV_PCT(100));
     lv_obj_set_flex_grow(body, 1);
     lv_obj_set_height(body, 1);
-    lv_obj_set_flex_flow(body, LV_FLEX_FLOW_ROW);
+    bool slim = ui_narrow();   // the flights above their figures
+    lv_obj_set_flex_flow(body, slim ? LV_FLEX_FLOW_COLUMN : LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(body, gap, 0);
-    lv_obj_t *fl = panel(body, "flights", 2, false);
+    if (slim) lv_obj_set_style_pad_row(body, gap, 0);
+    lv_obj_t *fl = panel(body, slim ? NULL : "flights", 2, slim);
     ui_scrolls(fl);
     lv_obj_set_scrollbar_mode(fl, LV_SCROLLBAR_MODE_OFF);
     for (int i = 0; i < 6; i++) {
@@ -2410,7 +2414,8 @@ static void build_log(void) {
         lv_obj_t *l = lv_obj_get_child(M.r_flights[i], 0);
         if (l) { lv_obj_set_width(l, LV_PCT(100)); lv_obj_set_style_text_font(l, F.small, 0); one_line(l); }
     }
-    lv_obj_t *db = panel(body, "debrief", 3, false);
+    lv_obj_t *db = panel(body, slim ? NULL : "debrief", 3, slim);
+    if (slim) lv_obj_set_style_pad_right(db, 6, 0);
     ui_scrolls(db);
     lv_obj_set_scrollbar_mode(db, LV_SCROLLBAR_MODE_AUTO);
     // The flight's path over its figures (on a small screen the figures scroll under it).

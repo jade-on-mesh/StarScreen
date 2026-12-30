@@ -1098,7 +1098,15 @@ void shipmap_build_ship(lv_obj_t *content, lv_obj_t *rail) {
     int hs = ch - foot;
     if (hs > cw - 2 * (g_compact ? 90 : 150)) hs = cw - 2 * (g_compact ? 90 : 150);
     s_holo = ui_holo(root, hs, hs, true);
-    lv_obj_align(s_holo, LV_ALIGN_TOP_MID, 0, 0);
+    // (Narrow: the boxes in the corners above and below the ship, not beside it.)
+    bool slim = ui_narrow();
+    int boxh = lv_font_get_line_height(F.small) + lv_font_get_line_height(F.body) + 8;
+    if (slim) {
+        hs = ch - foot - boxh * 2;
+        if (hs > cw - 80) hs = cw - 80;
+        lv_obj_set_size(s_holo, hs, hs);
+    }
+    lv_obj_align(s_holo, LV_ALIGN_TOP_MID, 0, slim ? boxh : 0);
 
     lv_obj_t *tl = ui_box(root);
     lv_obj_set_size(tl, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
@@ -1110,19 +1118,25 @@ void shipmap_build_ship(lv_obj_t *content, lv_obj_t *rail) {
     s_group_v = capbox(tr, "Group", true);
     lv_obj_t *bl = ui_box(root);
     lv_obj_set_size(bl, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_align(bl, LV_ALIGN_LEFT_MID, 0, g_compact ? 10 : 20);
+    if (slim) lv_obj_align(bl, LV_ALIGN_BOTTOM_LEFT, 0, -foot);
+    else lv_obj_align(bl, LV_ALIGN_LEFT_MID, 0, g_compact ? 10 : 20);
     s_shield_v = capbox(bl, "Shield", false);
     lv_obj_t *br = ui_box(root);
     lv_obj_set_size(br, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_align(br, LV_ALIGN_RIGHT_MID, 0, g_compact ? 10 : 20);
+    if (slim) lv_obj_align(br, LV_ALIGN_BOTTOM_RIGHT, 0, -foot);
+    else lv_obj_align(br, LV_ALIGN_RIGHT_MID, 0, g_compact ? 10 : 20);
     s_hull_v = capbox(br, "Hull", true);
-    ui_holo_buttons_under(s_holo, br);   // zoom and reset under Hull, clear of the ship
+    ui_holo_buttons_under(s_holo, slim ? tr : br);   // zoom and reset under Hull, clear of the ship
 
     // Which ship this is, bottom left above the weapons.
     s_ship_name = ui_label(root, F.label, T->text, "");
     lv_obj_align(s_ship_name, LV_ALIGN_BOTTOM_LEFT, 0, -foot);
     lv_label_set_long_mode(s_ship_name, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(s_ship_name, (cw - hs) / 2 + hs / 4);
+    lv_obj_set_width(s_ship_name, slim ? cw - 124 : (cw - hs) / 2 + hs / 4);
+    if (slim) {
+        lv_obj_align(s_ship_name, LV_ALIGN_BOTTOM_MID, 0, -foot);
+        lv_obj_set_style_text_align(s_ship_name, LV_TEXT_ALIGN_CENTER, 0);
+    }
 
     // Weapons along the bottom: a tick per weapon, lit when ready.
     s_wpn_row = ui_row(root, g_compact ? 6 : 12);

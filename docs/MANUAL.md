@@ -36,6 +36,9 @@ Looking for one thing? In the app, open **Manual** and type it in the search box
 
 ![The page menu](manual/menu.webp)
 
+On a small screen standing upright, the lamps are across the top and the ship's switches (VTOL, GEAR, GSAF, LGHT,
+CPLD, ESP, LOCK, MODE) are at the top of the page menu, so each page gets the full width.
+
 These work on every page:
 
 | Touch | What happens |

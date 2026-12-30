@@ -43,7 +43,7 @@ static struct {
     lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off, *p_region, *p_up, *p_cig;
     lv_obj_t *v_body, *v_inj, *qt_spare;
     lv_obj_t *h_mode1, *h_mode2, *h_spd_bar, *h_spd, *h_g, *h_ab, *h_h, *h_ab_bar, *h_decoy, *h_noise, *h_dsq, *h_nsq;
-    lv_obj_t *f_h2_arc, *f_qt_arc, *f_h2_val, *f_qt_val, *t_scale, *t_val, *t_unit;
+    lv_obj_t *f_bar[2], *f_h2_arc, *f_qt_arc, *f_h2_val, *f_qt_val, *t_scale, *t_val, *t_unit;
     lv_obj_t *o_cols[5], *o_stat[4], *o_out, *o_pwr_dot[9], *v_heart, *p_col[12], *p_out, *p_sys;
 } W;
 
@@ -73,6 +73,20 @@ static lv_obj_t *grow_panel(lv_obj_t *parent, const char *title, int grow) {
     lv_obj_set_height(p, LV_PCT(100));
     lv_obj_set_flex_grow(p, grow);
     return c;
+}
+
+// A readout on one line, its name at the left and its value at the right (narrow screens).
+static void readout_line(lv_obj_t *r, int w_pct) {
+    lv_obj_t *v = lv_obj_get_child(r, 1);
+    lv_obj_set_size(r, lv_pct(w_pct), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(r, 6, 0);
+    lv_obj_set_width(v, 1);
+    lv_obj_set_flex_grow(v, 1);
+    lv_obj_set_height(v, lv_font_get_line_height(lv_obj_get_style_text_font(v, 0)));
+    lv_label_set_long_mode(v, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(v, LV_TEXT_ALIGN_RIGHT, 0);
 }
 
 static void fmt_pct(char *b, size_t n, float r) { snprintf(b, n, "%.0f%%", r * 100.0f); }
@@ -119,7 +133,7 @@ static lv_obj_t *compass(lv_obj_t *parent, int size) {
     lv_obj_t *col = ui_col(box, 0);
     lv_obj_set_flex_align(col, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_center(col);
-    W.heading = ui_label(col, size < 160 ? F.body : F.value, T->text, "---");
+    W.heading = ui_label(col, size < 100 && ui_narrow() ? F.small : size < 160 ? F.body : F.value, T->text, "---");
     if (size >= 160) ui_label(col, F.small, T->dim, ui_up("hdg"));
     return s;
 }
@@ -456,6 +470,7 @@ static void build_flt_origin(void) {
     W.h_ab = ui_label(ab, F.body, T->text, "--");
     W.h_h = ui_label(ab, F.body, T->text, "--");
     W.h_ab_bar = ui_zonebar(band, zb, g_compact ? 18 : 24, 120, 700);
+    if (ui_narrow()) { lv_obj_add_flag(W.h_spd_bar, LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(W.h_ab_bar, LV_OBJ_FLAG_HIDDEN); }
     lv_obj_t *cm = ui_col(band, 2);
     lv_obj_t *r1 = ui_row(cm, 4);
     lv_obj_set_width(r1, LV_SIZE_CONTENT);
@@ -478,8 +493,20 @@ static void build_flt_origin(void) {
     lv_obj_set_flex_grow(row, 1);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     int d = ch - (g_compact ? 34 : 48) - gap * 2 - (g_compact ? 22 : 30);
-    if (d > cw * 0.34f) d = (int)(cw * 0.34f);
-    fuel_ring(row, d);
+    if (ui_narrow()) {
+        // No width for both rings: the fuels are two bars under the compass and the tape.
+        d = ch - 34 - gap * 3 - 54 - 34;
+        if (d > cw * 42 / 100) d = cw * 42 / 100;
+        lv_obj_t *fr = ui_row(s_content, gap * 2);
+        for (int i = 0; i < 2; i++) {
+            W.f_bar[i] = ui_barrow(fr, i ? "quantum" : "hydrogen");
+            lv_obj_set_width(W.f_bar[i], 1);
+            lv_obj_set_flex_grow(W.f_bar[i], 1);
+        }
+    } else {
+        if (d > cw * 0.34f) d = (int)(cw * 0.34f);
+        fuel_ring(row, d);
+    }
     W.compass = compass(row, (int)(d * 0.92f));
     lv_obj_t *tape = ui_box(row);
     lv_obj_set_size(tape, g_compact ? 66 : 96, d);
@@ -561,6 +588,12 @@ static void update_flt_origin(void) {
     lv_obj_set_style_bg_opa(W.h_dsq, dcy > 0 ? LV_OPA_COVER : LV_OPA_20, 0);
     lv_obj_set_style_bg_opa(W.h_nsq, noi > 0 ? LV_OPA_COVER : LV_OPA_20, 0);
 
+    if (W.f_bar[0]) {
+        if (h2 >= 0) { snprintf(b, sizeof b, "%.0f%%", h2 * 100); ui_barrow_set(W.f_bar[0], h2, b, veh && vmfd_b(VF_PWR_ENGINES) ? sev_low(h2, 0.3f, 0.15f) : SEV_OK); }
+        else ui_barrow_set(W.f_bar[0], 0, "--", SEV_NONE);
+        if (qf >= 0) { snprintf(b, sizeof b, "%.0f%%", qf * 100); ui_barrow_set(W.f_bar[1], qf, b, veh ? sev_low(qf, 0.25f, 0.1f) : SEV_OK); }
+        else ui_barrow_set(W.f_bar[1], 0, veh ? "N/A" : "--", SEV_NONE);
+    } else {
     // Fuel ring.
     lv_arc_set_value(W.f_h2_arc, h2 >= 0 ? (int32_t)(h2 * 1000) : 0);
     lv_arc_set_value(W.f_qt_arc, qf >= 0 ? (int32_t)(qf * 1000) : 0);
@@ -575,6 +608,7 @@ static void update_flt_origin(void) {
     bool engines = vmfd_b(VF_PWR_ENGINES);
     ui_flash(W.f_h2_val, veh && engines && h2 >= 0 && h2 < 0.15f);
     ui_flash(W.f_qt_val, veh && qf >= 0 && qf < 0.1f);
+    }
 
     // Compass.
     if (veh && vmfd_get_f(VF_HEADING, &v)) {
@@ -633,7 +667,7 @@ static void build_sys_origin(void);
 static lv_obj_t *power_cols(lv_obj_t *parent, int w, int h);
 static void power_cols_update(void);
 static void build_sys(void) {
-    if (VT_GAME_STYLE && g_layout == VMFD_LAYOUT_MFD) { build_sys_origin(); return; }
+    if ((VT_GAME_STYLE || ui_narrow()) && g_layout == VMFD_LAYOUT_MFD) { build_sys_origin(); return; }
     int ch = content_h(), gap = UI_PAD;
     lv_obj_t *cols = columns(s_content, gap);
     // The power split, as the ship's own power screen: output, then a column per group.
@@ -750,7 +784,7 @@ static lv_obj_t *levelcol(lv_obj_t *parent, const char *label, int w, int h) {
 static lv_obj_t *statcell(lv_obj_t *parent, const char *name, int w, int h) {
     lv_obj_t *b = ui_box(parent);
     lv_obj_set_size(b, w, h);
-    if (T->variant == VT_VAR_ANVIL) {
+    if (T->variant == VT_VAR_ANVIL && !ui_narrow()) {
         // Anvil: the caption on the screen, the value in a lit block with dark figures.
         lv_obj_t *row = ui_row(b, g_compact ? 4 : 8);
         lv_obj_set_size(row, w, h);
@@ -908,7 +942,7 @@ static lv_obj_t *power_cols(lv_obj_t *parent, int w, int h) {
         if (k < 4 && PCOL[k].dec) pcol_btn(c, LV_SYMBOL_MINUS, PCOL[k].dec, PCOL[k].min, cw);
         const char *nm = k < 4 ? (tight ? PCOL[k].shortname : PCOL[k].name) : (tight ? PL_MORE[k - 4].shortname : PL_MORE[k - 4].name);
         char one[2] = {k < 4 ? "WESC"[k] : PL_MORE[k - 4].code, 0};
-        if (g_compact && s_pl_n > 6) nm = one;   // a small screen with many columns: one letter each
+        if ((g_compact && s_pl_n > 6) || ui_narrow()) nm = one;   // a small screen with many columns: one letter each
         lv_obj_t *lb = ui_label(c, F.small, T->text, ui_up(nm));
         lv_label_set_long_mode(lb, LV_LABEL_LONG_CLIP);
         lv_obj_set_width(lb, LV_PCT(100));
@@ -958,11 +992,12 @@ static void build_sys_origin(void) {
     lv_obj_set_size(row, cw, ch);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
 
-    int sw = cw * 27 / 100;
+    int sw = cw * (ui_narrow() ? 24 : 27) / 100;
     lv_obj_t *stack = ui_col(row, g_compact ? 2 : 4);
     lv_obj_set_size(stack, sw, ch);
     int cellh = (ch - (g_compact ? 2 : 4) * 4) * 2 / 11;
-    static const char *names[4] = {"Shield", "Hull", "Hydrogen", "Quantum"};
+    const char *names[4] = {"Shield", "Hull", "Hydrogen", "Quantum"};
+    if (ui_narrow()) { names[0] = "Shld"; names[2] = "H2"; names[3] = "QT"; }
     for (int i = 0; i < 4; i++) W.o_stat[i] = statcell(stack, names[i], sw, cellh);
     lv_obj_t *out = ui_box(stack);
     lv_obj_set_width(out, sw);
@@ -986,7 +1021,7 @@ static void build_sys_origin(void) {
     static const char *fn4l[4] = {"Front", "Back", "Left", "Right"}, *fn4s[4] = {"Frt", "Bck", "Lft", "Rgt"};
     const char *const *fn4 = g_compact ? fn4s : fn4l;
     static const char *fn2[2] = {"Front", "Back"};
-    int pl = cw * 22 / 100;
+    int pl = cw * (ui_narrow() ? 34 : 22) / 100;
     int ncol = W.face_count + 1;
     int colw = (cw - sw - pl - gap * 6) / ncol - gap * 2;
     if (colw > (g_compact ? 44 : 70)) colw = g_compact ? 44 : 70;
@@ -1007,7 +1042,7 @@ static void build_sys_origin(void) {
         lv_obj_set_style_border_width(r, 1, 0);
         lv_obj_set_style_border_color(r, C(T->line), 0);
         lv_obj_set_style_border_opa(r, LV_OPA_50, 0);
-        lv_obj_t *l = ui_label(r, F.small, T->text, g_compact ? POWER[i].shortname : POWER[i].name);
+        lv_obj_t *l = ui_label(r, F.small, T->text, ui_narrow() && i == 0 ? "Power" : g_compact ? POWER[i].shortname : POWER[i].name);
         ui_tick_label(l);
         lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
         lv_obj_t *d = ui_box(r);
@@ -1069,7 +1104,7 @@ static void update_sys_origin(void) {
 }
 
 static void update_sys(void) {
-    if (VT_GAME_STYLE && g_layout == VMFD_LAYOUT_MFD) { update_sys_origin(); return; }
+    if ((VT_GAME_STYLE || ui_narrow()) && g_layout == VMFD_LAYOUT_MFD) { update_sys_origin(); return; }
     char b[24];
     float faces[4];
     int n = vmfd_get_f4(VF_SHIELD_FACES, faces);
@@ -1140,7 +1175,9 @@ static int dd_steps(int d, int w) {
 static void build_qt(void) {
     int ch = content_h(), gap = UI_PAD;
     lv_obj_t *cols = columns(s_content, gap);
-    lv_obj_t *drive = grow_panel(cols, "quantum drive", 5);
+    bool little = !ui_portrait() && content_w() < 200;   // StarTrip and the like on a 2.8" screen: the figures get all the room, the drive's state a line over them
+    bool slim = ui_narrow();   // the travel figures one to a line, and no title over the rings
+    lv_obj_t *drive = grow_panel(cols, slim ? NULL : "quantum drive", 5);
     lv_obj_set_flex_align(drive, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_flex_flow(drive, LV_FLEX_FLOW_COLUMN);
     lv_obj_update_layout(drive);
@@ -1183,18 +1220,41 @@ static void build_qt(void) {
         lv_obj_set_style_radius(W.qt_step[i], T->radius > 0 ? 3 : 0, 0);
     }
 
-    lv_obj_t *info = grow_panel(cols, "travel", 4);
+    lv_obj_t *info = grow_panel(cols, "travel", slim ? 7 : 4);
+    if (little) {
+        lv_obj_add_flag(lv_obj_get_parent(drive), LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_parent(W.qt_state, info);
+        lv_obj_set_parent(W.qt_pct, info);
+        lv_obj_add_flag(W.qt_pct, LV_OBJ_FLAG_HIDDEN);
+    }
     lv_obj_set_flex_flow(info, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(info, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    W.qt_dest = ui_readout(info, "destination", F.value);
+    W.qt_dest = ui_readout(info, "destination", slim ? F.body : F.value);
     lv_label_set_long_mode(lv_obj_get_child(W.qt_dest, 1), LV_LABEL_LONG_DOT);
     lv_obj_set_width(lv_obj_get_child(W.qt_dest, 1), LV_PCT(100));
     lv_obj_set_width(W.qt_dest, LV_PCT(100));
-    W.qt_eta = ui_readout(info, "eta", F.big);
+    W.qt_eta = ui_readout(info, "eta", slim ? F.body : F.big);
     W.qt_spare = ui_readout(info, "contract", F.body);
-    W.qt_dist = ui_readout(info, "distance", F.value);
+    W.qt_dist = ui_readout(info, "distance", slim ? F.body : F.value);
     W.qt_speed = ui_readout(info, "speed", F.body);
     W.qt_fuel = ui_barrow(info, "quantum fuel");
+    if (!slim && g_compact && g_h < 300) {
+        // A 2.8" screen on its side: the names short, and the destination a line to itself.
+        lv_obj_t *r[4] = {W.qt_eta, W.qt_spare, W.qt_dist, W.qt_speed};
+        static const char *const nm[4] = {"ETA", "Job", "Dist", "Speed"};
+        for (int i = 0; i < 4; i++) {
+            ui_set_text(lv_obj_get_child(r[i], 0), ui_up(nm[i]));
+            lv_obj_set_style_text_font(lv_obj_get_child(r[i], 1), F.body, 0);
+            readout_line(r[i], 100);
+        }
+        lv_obj_add_flag(lv_obj_get_child(W.qt_dest, 0), LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_style_text_font(lv_obj_get_child(W.qt_dest, 1), F.body, 0);
+        ui_set_text(lv_obj_get_child(lv_obj_get_child(W.qt_fuel, 0), 0), ui_up("Fuel"));
+    }
+    if (slim) {
+        lv_obj_t *r[5] = {W.qt_dest, W.qt_eta, W.qt_spare, W.qt_dist, W.qt_speed};
+        for (int i = 0; i < 5; i++) readout_line(r[i], 100);
+    }
 
     ui_action_btn(s_rail, "QT mode", "v_set_quantum_mode", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Engage", "v_toggle_qdrive_engagement", st_qt, BTN_TAP);
@@ -1279,7 +1339,8 @@ static void update_qt(void) {
 static void build_wpn(void) {
     int gap = UI_PAD;
     lv_obj_t *cols = columns(s_content, gap);
-    lv_obj_t *wl = grow_panel(cols, "weapons", 6);
+    bool slim = ui_narrow();
+    lv_obj_t *wl = grow_panel(cols, slim ? NULL : "weapons", slim ? 9 : 6);
     lv_obj_set_flex_flow(wl, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(wl, g_compact ? 2 : 4, 0);
     lv_obj_t *head = ui_row(wl, gap);
@@ -1354,14 +1415,18 @@ static void build_wpn(void) {
     lv_obj_set_flex_grow(right, 4);
     lv_obj_set_flex_flow(right, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(right, gap, 0);
-    lv_obj_t *cm = ui_panel(right, g_compact ? "decoys" : "countermeasures");
+    lv_obj_t *cm = ui_panel(right, slim ? NULL : g_compact ? "decoys" : "countermeasures");
     lv_obj_set_flex_grow(lv_obj_get_parent(cm), 1);
     lv_obj_set_width(lv_obj_get_parent(cm), LV_PCT(100));
     lv_obj_t *cmr = ui_row(cm, gap * 3);
     lv_obj_set_flex_align(cmr, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    W.w_decoy = ui_readout(cmr, "decoy", F.big);
-    W.w_noise = ui_readout(cmr, "noise", F.big);
-    if (T->frame == VT_FRAME_GLASS) {
+    W.w_decoy = ui_readout(cmr, "decoy", slim ? F.body : F.big);
+    W.w_noise = ui_readout(cmr, "noise", slim ? F.body : F.big);
+    if (slim) {
+        readout_line(W.w_decoy, 40);
+        readout_line(W.w_noise, 40);
+        lv_obj_set_style_pad_column(cmr, 0, 0);
+    } else if (T->frame == VT_FRAME_GLASS) {
         // A slanted stat panel, like the cockpit's power readouts.
         lv_obj_set_style_bg_color(cmr, C(T->panel), 0);
         lv_obj_set_style_bg_opa(cmr, LV_OPA_COVER, 0);
@@ -1372,7 +1437,7 @@ static void build_wpn(void) {
         if (T->chrome == VT_CHROME_ORIGIN) ui_shape(cmr, VT_SHAPE_SLANT);
         else { lv_obj_set_style_radius(cmr, T->radius, 0); lv_obj_set_style_pad_hor(cmr, g_compact ? 10 : 20, 0); }
     }
-    lv_obj_t *st = ui_panel(right, "settings");
+    lv_obj_t *st = ui_panel(right, slim ? NULL : "settings");
     lv_obj_set_flex_grow(lv_obj_get_parent(st), 1);
     lv_obj_set_width(lv_obj_get_parent(st), LV_PCT(100));
     lv_obj_set_flex_flow(st, LV_FLEX_FLOW_ROW_WRAP);
@@ -2593,33 +2658,56 @@ void ui_emergency_cb(lv_event_t *e) {
 static void build_self(void) {
     int gap = UI_PAD;
     lv_obj_t *cols = columns(s_content, gap);
-    lv_obj_t *vit = grow_panel(cols, "vitals", 5);
+    bool slim = ui_narrow();   // figures one line each, no heart trace
+    const lv_font_t *vf = slim ? F.body : F.value;
+    lv_obj_t *vit = grow_panel(cols, slim ? NULL : "vitals", slim ? 6 : 5);
     lv_obj_set_flex_flow(vit, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(vit, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     static const char *names[4] = {"health", "oxygen", "food", "water"};
-    for (int i = 0; i < 4; i++) W.v_bars[i] = ui_barrow(vit, names[i]);
+    lv_obj_t *pair = NULL;
+    for (int i = 0; i < 4; i++) {
+        if (slim && !(i & 1)) pair = ui_row(vit, gap * 3);   // two to a line
+        W.v_bars[i] = ui_barrow(slim ? pair : vit, names[i]);
+        if (slim) { lv_obj_set_width(W.v_bars[i], 1); lv_obj_set_flex_grow(W.v_bars[i], 1); }
+    }
     lv_obj_t *r = ui_row(vit, gap * 3);
-    W.v_hr = ui_readout(r, "heart rate", F.big);
-    W.v_temp = ui_readout(r, "body", F.value);
-    W.v_heart = ui_box(r);
-    lv_obj_set_height(W.v_heart, lv_font_get_line_height(F.big) + lv_font_get_line_height(F.label));
-    lv_obj_set_flex_grow(W.v_heart, 1);
-    lv_obj_add_event_cb(W.v_heart, heart_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
-    W.v_intox = ui_chip(vit, "SOBER");
-    lv_obj_t *env = grow_panel(cols, "environment", 4);
+    W.v_hr = ui_readout(r, slim ? "heart" : "heart rate", slim ? F.body : F.big);
+    W.v_temp = ui_readout(r, "body", vf);
+    if (slim) {
+        readout_line(W.v_hr, 46);
+        readout_line(W.v_temp, 46);
+        lv_obj_set_flex_align(r, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(r, 0, 0);
+    } else {
+        W.v_heart = ui_box(r);
+        lv_obj_set_height(W.v_heart, lv_font_get_line_height(F.big) + lv_font_get_line_height(F.label));
+        lv_obj_set_flex_grow(W.v_heart, 1);
+        lv_obj_add_event_cb(W.v_heart, heart_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+        W.v_intox = ui_chip(vit, "SOBER");
+    }
+    lv_obj_t *env = grow_panel(cols, slim ? NULL : "environment", slim ? 5 : 4);
     lv_obj_set_flex_flow(env, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(env, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lv_obj_t *e1 = ui_row(env, gap * 3);
     lv_obj_set_flex_flow(e1, LV_FLEX_FLOW_ROW_WRAP);  // a second line rather than past the edge
-    W.v_ext = ui_readout(e1, "outside", F.value);
-    W.v_rad = ui_readout(e1, "radiation", F.value);
+    W.v_ext = ui_readout(e1, "outside", vf);
+    W.v_rad = ui_readout(e1, slim ? "rad" : "radiation", vf);
     lv_obj_t *e2 = ui_row(env, gap * 3);
     lv_obj_set_flex_flow(e2, LV_FLEX_FLOW_ROW_WRAP);
-    W.v_press = ui_readout(e2, "pressure", F.value);
-    W.v_grav = ui_readout(e2, "gravity", F.value);
+    W.v_press = ui_readout(e2, slim ? "air" : "pressure", vf);
+    W.v_grav = ui_readout(e2, "gravity", vf);
+    if (slim) {
+        lv_obj_t *q[4] = {W.v_ext, W.v_rad, W.v_press, W.v_grav};
+        for (int i = 0; i < 4; i++) readout_line(q[i], 46);
+        for (int i = 0; i < 2; i++) {
+            lv_obj_set_flex_align(i ? e2 : e1, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+            lv_obj_set_style_pad_column(i ? e2 : e1, 0, 0);
+        }
+    }
     lv_obj_t *e3 = ui_row(env, 4);
     lv_obj_set_flex_flow(e3, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_style_pad_row(e3, 4, 0);
+    if (slim) W.v_intox = ui_chip(e3, "SOBER");
     W.v_breath = ui_chip(e3, "AIR");
     W.v_arm = ui_chip(e3, "ARMISTICE");
     W.v_cs = ui_chip(e3, "CRIMESTAT");
@@ -4203,7 +4291,8 @@ static void build_perf_origin(void) {
     lv_obj_t *stack = ui_col(row, g_compact ? 2 : 4);
     lv_obj_set_size(stack, sw, ch);
     int cellh = (ch - (g_compact ? 2 : 4) * 2) / 3;
-    static const char *names[3] = {"fps", "ping", "server fps"};
+    const char *names[3] = {"fps", "ping", "server fps"};
+    if (ui_narrow()) names[2] = "srv";
     lv_obj_t **dst[3] = {&W.p_fps, &W.p_ping, &W.p_srv};
     for (int i = 0; i < 3; i++) {
         lv_obj_t *b = ui_box(stack);
@@ -4214,7 +4303,7 @@ static void build_perf_origin(void) {
         lv_obj_set_style_border_color(b, C(T->accent2), 0);
         ui_shape(b, VT_SHAPE_TAB_L);
         lv_obj_t *r = ui_readout(b, names[i], i == 0 ? F.big : F.value);
-        lv_obj_set_style_pad_left(r, cellh * 0.5f, 0);
+        lv_obj_set_style_pad_left(r, ui_narrow() ? 14 : cellh * 0.5f, 0);
         lv_obj_align(r, LV_ALIGN_LEFT_MID, 0, 0);
         *dst[i] = r;
     }
@@ -4241,7 +4330,7 @@ static void build_perf_origin(void) {
 }
 
 static void build_perf(void) {
-    if (VT_GAME_STYLE && g_layout == VMFD_LAYOUT_MFD) { build_perf_origin(); return; }
+    if ((VT_GAME_STYLE || ui_narrow()) && g_layout == VMFD_LAYOUT_MFD) { build_perf_origin(); return; }
     int gap = UI_PAD;
     lv_obj_t *cols = columns(s_content, gap);
     lv_obj_t *cl = grow_panel(cols, "client", 1);
@@ -5565,7 +5654,7 @@ void pages_build(int page, lv_obj_t *content, lv_obj_t *rail) {
     lv_obj_set_flex_flow(content, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_row(content, 0, 0);
     switch (page) {
-        case PG_FLT: if (ui_driving()) build_drive(); else if (VT_GAME_STYLE) build_flt_origin(); else build_flt(); break;
+        case PG_FLT: if (ui_driving()) build_drive(); else if (VT_GAME_STYLE || ui_narrow()) build_flt_origin(); else build_flt(); break;
         case PG_SHIP: shipmap_build_ship(content, rail); break;
         case PG_MAP: shipmap_build_map(content, rail); break;
         case PG_SYS: build_sys(); break;
@@ -5589,7 +5678,7 @@ void pages_build(int page, lv_obj_t *content, lv_obj_t *rail) {
 
 void pages_update(int page) {
     switch (page) {
-        case PG_FLT: if (ui_driving()) update_drive(); else if (VT_GAME_STYLE) update_flt_origin(); else update_flt(); break;
+        case PG_FLT: if (ui_driving()) update_drive(); else if (VT_GAME_STYLE || ui_narrow()) update_flt_origin(); else update_flt(); break;
         case PG_SHIP: shipmap_update_ship(); break;
         case PG_MAP: shipmap_update_map(); break;
         case PG_SYS: update_sys(); break;
