@@ -51,6 +51,11 @@ spare monitor into multifunction displays that follow your ship live: flight, po
 navigation, combat, missions and trade. Each ship maker gets its own look, and the panels press your
 game binds for you. Download it from [Releases](https://github.com/jade-on-mesh/StarScreen/releases).
 
+**Eight radio stations are built in:** [The People's Radio](https://thepeoplesradio.space), HCN Radio One, HCN Radio
+Two, HCN Investigative, HCN Beats and HCN Classical (with [HCN](https://www.hcnradio.com/)'s permission),
+[The Base](https://thebase.sc) and [Space Travel Radio](https://www.spacetravelradio.de/). Touch a logo on the
+RADIO page or say *"play The Base"*, through your PC or a panel's speaker. More under [Radio](#radio).
+
 <table>
 <tr>
 <td width="50%"><img src="docs/img/quantum-tunnel.gif" alt="The quantum tunnel"><br><b>Quantum travel</b><br><sub>A tunnel on every panel, in your theme's colours if you like.</sub></td>
