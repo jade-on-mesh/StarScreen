@@ -1254,6 +1254,17 @@ static void build_qt(void) {
     if (slim) {
         lv_obj_t *r[5] = {W.qt_dest, W.qt_eta, W.qt_spare, W.qt_dist, W.qt_speed};
         for (int i = 0; i < 5; i++) readout_line(r[i], 100);
+        // The rings take what height is left above the figures (as ui_portrait_fix will share it out).
+        lv_obj_set_width(lv_obj_get_parent(drive), LV_PCT(100));
+        lv_obj_set_width(lv_obj_get_parent(info), LV_PCT(100));
+        lv_obj_update_layout(cols);
+        int h = lv_obj_get_content_height(drive) - 2;
+        if (h < d && h > 40) {
+            lv_obj_set_size(box, h, h);
+            lv_obj_set_size(W.qt_spool, h, h);
+            lv_obj_set_size(W.qt_calib, h - 2 * w - 8, h - 2 * w - 8);
+            lv_obj_set_size(W.qt_warp, h, h);
+        }
     }
 
     ui_action_btn(s_rail, "QT mode", "v_set_quantum_mode", NULL, BTN_TAP);
