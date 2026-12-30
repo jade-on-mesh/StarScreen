@@ -566,6 +566,19 @@ fn the_base_art(agent: &ureq::Agent, title: &str) -> Option<crate::planet::Plane
     (words(&playing) == words(title)).then(|| picture(agent, "https://thebase.sc/api/data/albumart.jpg")).flatten()
 }
 
+/// Star Citizen Radio's cover for the track playing, from what Live365 lists for it.
+fn live365_art(agent: &ureq::Agent, title: &str) -> Option<crate::planet::PlanetTex> {
+    let now: serde_json::Value = agent.get("https://api.live365.com/station/a31263").call().ok()?.into_json().ok()?;
+    picture(agent, &live365_image(&now["current-track"], title)?)
+}
+
+/// The picture Live365 gives for `title`, if it's the one playing and not its blank stand-in.
+fn live365_image(t: &serde_json::Value, title: &str) -> Option<String> {
+    let playing = crate::stations::tidy_title("scr", &format!("{} - {}", t["artist"].as_str()?, t["title"].as_str()?));
+    let art = t["art"].as_str()?;
+    (words(&playing) == words(title) && art.starts_with("https://") && !art.contains("blankart")).then(|| art.to_owned())
+}
+
 /// The cover the station itself sends for the track playing (Shoutcast 2's /playingart), if any.
 fn station_art(agent: &ureq::Agent, base: &str, which: &str) -> Option<crate::planet::PlanetTex> {
     let r = agent.get(&format!("{base}/{which}")).query("sid", "1").call().ok()?;
@@ -586,23 +599,24 @@ fn art_for(title: String, s: &Settings, run: u64) {
     let built_in = crate::stations::by_key(&s.station).map(|b| b.logo);
     let (logo, url) = (s.logo.clone(), s.url.clone());
     let the_base = s.station == "thebase";
-    let no_art = s.station == "str";
+    let live365 = s.station == "scr";
+    let no_art = matches!(s.station.as_str(), "str" | "scr");
     // The web player goes with the stream it was set for (the default station's, unless changed).
     let player = (!s.player.is_empty() && (s.url == DEFAULT_URL || s.player != DEFAULT_PLAYER)).then(|| (s.player.clone(), s.player_channel.clone()));
     std::thread::spawn(move || {
         let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(8)).timeout_read(Duration::from_secs(15)).build();
-        // (STR's server sends no pictures: don't wait for them.)
+        // (STR's and Live365's servers send no pictures: don't wait for them.)
         let base = dnas_base(&url).filter(|_| !no_art);
         // The station's own picture for the track: its web player's, else the stream server's.
         // Both can come a moment after the title (the player looks every few seconds): look three times.
         let mut pic = None;
-        if player.is_some() || base.is_some() || the_base {
+        if player.is_some() || base.is_some() || the_base || live365 {
             for wait in [1500u64, 6000, 8000] {
                 std::thread::sleep(Duration::from_millis(wait));
                 if *TITLE.lock().expect("radio") != title || RUN.load(Ordering::Relaxed) != run {
                     return;
                 }
-                pic = if the_base { the_base_art(&agent, &title) } else { None }.or_else(|| player.as_ref().and_then(|(p, c)| player_art(&agent, p, c, &title))).or_else(|| base.as_ref().and_then(|b| station_art(&agent, b, "playingart")));
+                pic = if the_base { the_base_art(&agent, &title) } else if live365 { live365_art(&agent, &title) } else { None }.or_else(|| player.as_ref().and_then(|(p, c)| player_art(&agent, p, c, &title))).or_else(|| base.as_ref().and_then(|b| station_art(&agent, b, "playingart")));
                 if pic.is_some() {
                     break;
                 }
@@ -1281,7 +1295,7 @@ fn song_choices(reply: &str) -> Vec<String> {
 /// Not a song: the station's own spots.
 pub fn is_song(title: &str) -> bool {
     let t = title.to_lowercase();
-    !["fun fact", "station id", "commercial", "advert", "promo", "news", "jingle", "sweeper", "deep dive", "hottest mix", "interview", "shout out", "shoutout"]
+    !["fun fact", "station id", "commercial", "advert", "promo", "news", "scnn", "jingle", "sweeper", "deep dive", "hottest mix", "interview", "shout out", "shoutout"]
         .iter()
         .any(|w| t.contains(w))
 }
@@ -2236,6 +2250,15 @@ mod tests {
         assert_eq!(super::host_check_cookie("Request queued: Zardonic"), None);
     }
     use super::*;
+
+    #[test]
+    fn live365_covers() {
+        let t = |art: &str| serde_json::json!({"artist": "Papa Roach", "title": "Last Resort", "art": art});
+        let real = "https://is1-ssl.mzstatic.com/image/x/512x512bb.jpeg";
+        assert_eq!(live365_image(&t(real), "Papa Roach - Last Resort").as_deref(), Some(real));
+        assert_eq!(live365_image(&t(real), "Lit - My Own Worst Enemy"), None);
+        assert_eq!(live365_image(&t("https://broadcaster.live365.com/static/assets/img/blankart.jpg"), "Papa Roach - Last Resort"), None);
+    }
 
     #[test]
     fn the_radio_comes_back_after_an_update_once() {

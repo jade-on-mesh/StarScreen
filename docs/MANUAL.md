@@ -693,7 +693,7 @@ The TIME page has two views. **Waiting on** has everything you're waiting for, s
 |---|---|
 | *play the radio* · *play TPR* · *play the People's Radio* | The People's Radio. |
 | *play HCN 1* · *play HCN 2* · *play HCN Investigative* · *play HCN Beats* · *play HCN Classical* | HCN's five stations. |
-| *play The Base* · *play STR* · *play Space Travel Radio* | The Base, and STR. |
+| *play The Base* · *play STR* · *play Space Travel Radio* · *play Star Citizen Radio* | The Base, STR, and Star Citizen Radio. |
 | *tune to 305.5* | By frequency. |
 | *give me a rock station* · *put on something calm* | Picks a station that suits. |
 | *stop the radio* · *turn it up* · *turn it down* | As they say. |

@@ -1,6 +1,6 @@
 //! The radio's stations: The People's Radio (the default), HCN's five, carried with HCN's
-//! permission (hcnradio.com), The Base, at its own request (thebase.sc), and STR - Space Travel Radio
-//! (spacetravelradio.de). Picked by their logo on a panel or in the app, or by asking: "play TPR",
+//! permission (hcnradio.com), The Base, at its own request (thebase.sc), STR - Space Travel Radio
+//! (spacetravelradio.de), and Star Citizen Radio, with its permission (Live365). Picked by their logo on a panel or in the app, or by asking: "play TPR",
 //! "play HCN 1", or for a kind of music: "give me a rock station". A station of your own (an address
 //! set in Options) joins the list. What each plays is from what it has played and, for The People's
 //! Radio, its shows and their week (see `Slot`).
@@ -101,6 +101,16 @@ pub const STATIONS: &[Station] = &[
         styles: &["ambient", "chill", "chillout", "chill out", "chilled", "chilled out", "calm", "calming", "relaxing", "relaxed", "mellow", "soothing", "peaceful", "quiet", "downtempo", "down tempo", "lounge", "easy listening", "space music", "space pop", "spacey", "atmospheric", "new age", "meditation", "dreamy", "instrumental", "lo fi", "lofi"],
         also: &["soundtrack", "soundtracks", "electronic"],
     },
+    Station {
+        // (2012, the year Star Citizen was announced, until the station picks its own.)
+        key: "scr", short: "SC Radio", name: "Star Citizen Radio", freq: "2012.0",
+        url: "https://streaming.live365.com/a31263",
+        logo: include_bytes!("../assets/stations/scr.jpg"),
+        said: &["star citizen radio", "sc radio", "s c radio", "s c r"],
+        plays: "alternative and modern rock, mostly from the nineties and two thousands, with news and adverts from the 'verse",
+        styles: &["modern rock", "pop punk", "post grunge", "two thousands", "2000s", "2000s rock", "90s rock", "nineties rock"],
+        also: &["rock", "alternative", "alternative rock", "alt rock", "grunge", "punk", "punk rock", "nu metal", "nineties", "90s", "guitar", "news", "adverts", "commercials"],
+    },
 ];
 
 /// The key of the station whose address you set yourself.
@@ -183,7 +193,7 @@ fn even(t: &str) -> String {
             o => o,
         };
     }
-    let mut s = format!(" {} ", w.join(" "));
+    let mut s = format!(" {} ", w.join(" ")).replace(" star citizens ", " star citizen ");
     for (a, b) in [(" h c n ", " hcn "), (" h c and ", " hcn "), (" hc and ", " hcn "), (" hc n ", " hcn "), (" t p r ", " tpr "), (" s t r ", " str "), (" str radio ", " str "), (" tp r ", " tpr "), (" hcn1 ", " hcn 1 "), (" hcn2 ", " hcn 2 "), (" hcn radio ", " hcn "), (" tpr radio ", " tpr ")] {
         s = s.replace(a, b);
     }
@@ -466,6 +476,14 @@ pub fn tidy_title(key: &str, title: &str) -> String {
     if matches!(key, "tpr" | "thebase" | "str" | OWN) {
         return title.to_owned();
     }
+    // Star Citizen Radio's news is "SCNN - SCNN_EAC", and its apostrophes are backticks.
+    if key == "scr" {
+        let t = title.replace('_', " ").replace('`', "'");
+        return match t.split_once(" - ") {
+            Some((a, b)) if !a.is_empty() && b.strip_prefix(a).is_some_and(|r| r.starts_with(' ')) => format!("{a} -{}", &b[a.len()..]),
+            _ => t,
+        };
+    }
     let mut t = title.to_owned();
     for (open, close) in [('(', ')'), ('[', ']')] {
         let mut from = 0;
@@ -517,6 +535,7 @@ mod tests {
             ("tune to 305 5", "hcn1"), ("tune to 320", "beats"), ("tune the radio to 317 point 9", "classical"), ("tune to 1337", "tpr"),
             ("play the base", "thebase"), ("play the base radio", "thebase"), ("play the bass", "thebase"), ("tune in to the base", "thebase"), ("tune to 2001", "thebase"), ("go to the base radio", "thebase"),
             ("play str", "str"), ("play s t r", "str"), ("play space travel radio", "str"), ("tune in to space travel radio", "str"), ("tune to 1701", "str"),
+            ("play star citizen radio", "scr"), ("play sc radio", "scr"), ("play s c radio", "scr"), ("switch to star citizens radio", "scr"), ("put on star citizen radio", "scr"), ("tune to 2012", "scr"),
         ] {
             assert_eq!(asked(t).map(|i| STATIONS[i as usize].key), Some(k), "{t}");
         }
@@ -534,6 +553,7 @@ mod tests {
             ("play some chill ambient music", "str"), ("i want some pop music on the radio", "hcn1"), ("play classic rock", "hcn2"), ("switch to a classical music station", "classical"),
             ("i'd like some music to fly to that's relaxing", "str"), ("give me a talk station", "thebase"), ("play some rock or metal", "hcn2"), ("play some 80s music", "hcn1"),
             ("play some hip hop", "tpr"), ("i wanna hear some country music", "tpr"), ("give me an electro swing show", "tpr"), ("i'd like some r and b", "tpr"), ("give me a punk station", "hcn2"), ("play some smooth jazz", "classical"),
+            ("play some modern rock", "scr"), ("give me some pop punk", "scr"), ("play some 2000s rock", "scr"),
         ] {
             assert_eq!(by_style(t, None).map(|i| STATIONS[i as usize].key), Some(k), "{t}");
         }
@@ -600,6 +620,9 @@ mod tests {
         assert_eq!(tidy_title("investigative", "Ambush - AMBUSH - Come Angel Of Night (Lyric Video) - Napalm Records"), "Ambush - Come Angel Of Night");
         assert_eq!(tidy_title("classical", "Miles Davis Quintet - If I Were A Bell - The Miles Davis Quintet - Relaxin'"), "Miles Davis Quintet - If I Were A Bell");
         assert_eq!(tidy_title("hcn1", "HCN News"), "HCN News");
+        assert_eq!(tidy_title("scr", "SCNN - SCNN_EAC"), "SCNN - EAC");
+        assert_eq!(tidy_title("scr", "The Offspring - You`re Gonna Go Far, Kid"), "The Offspring - You're Gonna Go Far, Kid");
+        assert_eq!(tidy_title("scr", "Red Hot Chili Peppers - Snow (Hey Oh)"), "Red Hot Chili Peppers - Snow (Hey Oh)");
         assert_eq!(tidy_title("tpr", "The People's Radio News - The Deep Dive - One"), "The People's Radio News - The Deep Dive - One");
     }
 

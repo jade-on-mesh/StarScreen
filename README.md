@@ -53,7 +53,8 @@ game binds for you. Download it from [Releases](https://github.com/jade-on-mesh/
 
 **Eight radio stations are built in:** [The People's Radio](https://thepeoplesradio.space), HCN Radio One, HCN Radio
 Two, HCN Investigative, HCN Beats and HCN Classical (with [HCN](https://www.hcnradio.com/)'s permission),
-[The Base](https://thebase.sc) and [Space Travel Radio](https://www.spacetravelradio.de/). Touch a logo on the
+[The Base](https://thebase.sc) and [Space Travel Radio](https://www.spacetravelradio.de/), and
+[Star Citizen Radio](https://live365.com/station/a31263) joins in the next version. Touch a logo on the
 RADIO page or say *"play The Base"*, through your PC or a panel's speaker. More under [Radio](#radio).
 
 <table>
@@ -97,6 +98,12 @@ and more, for every panel or one each, in the app's Themes tab. Each picture is 
 From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a window on any monitor. The
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
+
+## Coming next
+
+- **Star Citizen Radio joins the radio**, with the station's permission: modern rock, mostly from the 90s and 2000s, with news and adverts from the 'verse ([Live365](https://live365.com/station/a31263)). Touch its logo, or say *play Star Citizen Radio* or *play SC Radio*. It's at 2012.0 in the 'verse for now.
+- **Small main panels standing upright** (2.8" and 4" CYD, CrowPanel 3.5"): every page has the full width of the screen, with the lamps across the top and the ship's switches at the top of the page menu. Quantum, Vitals, Flight, Power and Trade were cramped before. The Quantum page also reads properly on a 2.8" screen on its side.
+- **The VerseGuide module is on the VerseMFD Marketplace.**
 
 ## New in 2.0.24
 
@@ -1020,7 +1027,7 @@ parts follow the game's own animations at the game's speed.
 </p>
 
 The **RADIO** page and **Options › Radio** play internet radio through your PC's sound output or the
-speaker of a panel that has one (CrowPanel Advance 3.5", 5" and 7", CYD 2.8" and 4"). Eight stations are in:
+speaker of a panel that has one (CrowPanel Advance 3.5", 5" and 7", CYD 2.8" and 4"). These stations are in:
 
 | Station | In the 'verse | Say |
 |---|---|---|
@@ -1032,9 +1039,10 @@ speaker of a panel that has one (CrowPanel Advance 3.5", 5" and 7", CYD 2.8" and
 | HCN Classical | 317.9 | *play HCN Classical* |
 | [The Base](https://thebase.sc) | 2001.0 (for now) | *play The Base* |
 | [STR - Space Travel Radio](https://www.spacetravelradio.de/) | 1701.0 (for now) | *play STR*, *play Space Travel Radio* |
+| [Star Citizen Radio](https://live365.com/station/a31263) (from the next version) | 2012.0 (for now) | *play Star Citizen Radio*, *play SC Radio* |
 
 HCN's stations and logos are here with HCN's permission: [hcnradio.com](https://www.hcnradio.com/).
-The Base joined at its own request.
+The Base joined at its own request, and Star Citizen Radio is here with its permission.
 
 Touch a station's logo at the bottom of the RADIO page (swipe the row for more), click it in the app,
 or say it after *computer* or to your companion. *Put on*, *tune to* and *switch to* work like
@@ -1056,6 +1064,7 @@ ambient*, *put on something calm*, *another dance station*.
 | HCN Classical | classical, jazz, swing, blues | lounge |
 | The Base | film and game soundtracks, talk shows | orchestral |
 | Space Travel Radio | ambient, chillout, anything calm | electronic, soundtracks |
+| Star Citizen Radio | modern rock, 90s and 2000s rock, pop punk | alternative, grunge, nu metal, news from the 'verse |
 
 The People's Radio publishes its week of shows, which StarScreen reads twice a day (nothing about
 you is sent), so its other kinds count while one of those shows is on.

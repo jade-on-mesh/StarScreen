@@ -97,7 +97,9 @@ impl Book {
         let mut moved = false;
         if let Some(was) = self.now.insert(key.to_owned(), song.clone()) {
             let line = format!("{} - {}", was.artist, was.title);
-            if !was.title.is_empty() && crate::radio::is_song(&line) && !crate::radio::station_segment(&line, station) {
+            // Star Citizen Radio's few seconds of greetings between songs come with names like a song's.
+            let greeting = key == "scr" && ms - was.at < 25_000;
+            if !greeting && !was.title.is_empty() && crate::radio::is_song(&line) && !crate::radio::station_segment(&line, station) {
                 let v = self.past.entry(key.to_owned()).or_default();
                 v.push_front(was);
                 v.truncate(KEPT);

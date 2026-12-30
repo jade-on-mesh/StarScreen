@@ -972,7 +972,7 @@
   "rm.k.vaultcard": "Vault {n} card printer",
   "rm.k.cardany": "Card printer",
   "rm.key_vnoway": "No way on foot found from its card printer",
-  "rd.hcn_html": "HCN's stations are here with HCN's permission: <a href=\"https://www.hcnradio.com/\" target=\"_blank\" rel=\"noopener\">hcnradio.com</a>. The Base joined at its own request: <a href=\"https://thebase.sc\" target=\"_blank\" rel=\"noopener\">thebase.sc</a>. STR - Space Travel Radio: <a href=\"https://www.spacetravelradio.de/\" target=\"_blank\" rel=\"noopener\">spacetravelradio.de</a>.",
+  "rd.hcn_html": "HCN's stations are here with HCN's permission: <a href=\"https://www.hcnradio.com/\" target=\"_blank\" rel=\"noopener\">hcnradio.com</a>. The Base joined at its own request: <a href=\"https://thebase.sc\" target=\"_blank\" rel=\"noopener\">thebase.sc</a>. STR - Space Travel Radio: <a href=\"https://www.spacetravelradio.de/\" target=\"_blank\" rel=\"noopener\">spacetravelradio.de</a>. Star Citizen Radio is here with its permission: <a href=\"https://live365.com/station/a31263\" target=\"_blank\" rel=\"noopener\">live365.com</a>.",
   "rd.own": "Your own",
   "opt.ship_look": "How ships are drawn",
   "opt.ship_look.note": "On every panel, at once. Also in each panel's own Settings.",
