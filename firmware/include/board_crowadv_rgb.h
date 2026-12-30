@@ -3,9 +3,15 @@
 // Elecrow's own examples for these boards ("platfromIO_70_50_43", 7.0" V1.2+, 5.0" V1.1+).
 //
 // Backlight: newer boards (7.0" V1.2+, 5.0" V1.1+) have an STC8H1K28 at I2C 0x30 that takes
-// one-byte commands (0x10 brightest, 0x05 off; 0x19 wakes touch). Older ones (V1.0) have a
-// TCA9534 expander at 0x18 instead, its P1 switching the backlight and P2 resetting touch. We
-// probe for both.
+// one-byte commands. Which ones depends on the board, and it can't be asked:
+//   7.0" V1.2            0x05 off, 0x06..0x10 brightest; 0x19 wakes touch; 0x17 / 0x18 speaker on / off
+//   7.0" V1.3 and later  0 brightest .. 245 off;         250 wakes touch;  248 / 249 speaker on / off
+// So it's told by which command wakes the touch chip after power comes on, and remembered. Older
+// ones (V1.0) have a TCA9534 expander at 0x18 instead, its P1 switching the backlight and P2
+// resetting touch. We probe for both.
+//
+// Speaker: an I2S amplifier on the SPK connector, sharing its pins with the wireless module's
+// socket. The function switches on the back pick which (S1 S0 = 0 0 for microphone and speaker).
 //
 // The USB-C port goes through a CH340 USB-serial chip, so GPIO19/20 are free: GPIO19 is on the
 // board's I/O header and can drive a buzzer or a vibration motor.
@@ -17,6 +23,7 @@
 #include <LovyanGFX.hpp>
 #include <lgfx/v1/platforms/esp32s3/Bus_RGB.hpp>
 #include <lgfx/v1/platforms/esp32s3/Panel_RGB.hpp>
+#include <Preferences.h>
 
 #define VMFD_LAYOUT VMFD_LAYOUT_MFD
 // The display copy runs in the main loop here: the touch chip is read through the same display
@@ -31,11 +38,20 @@
 #endif
 #define BOARD_AUX_PIN 19
 #define BOARD_AUX_NAME "I/O header GPIO19"
+// The same pin selects a wireless module in its socket: left high, the module keeps off the
+// speaker's pins.
+#define BOARD_AUX_REST_HIGH 1
+#define BOARD_AUDIO_I2S 1
+#define BOARD_I2S_BCLK 5
+#define BOARD_I2S_WS 6
+#define BOARD_I2S_DOUT 4
+#define BOARD_AMP_CMD 1   // the amplifier's mute is the STC8's: board_amp(), from the main loop only (I2C)
 
 #define CROW_STC8 0x30
 #define CROW_TCA9534 0x18
 
 static bool s_crow_stc8;
+static uint8_t s_crow_cmds;   // whose commands the STC8 takes: 0 not known yet, 2 = V1.2's, 3 = V1.3's
 
 static bool crow_present(uint8_t addr) {
     uint8_t dummy = 0;
@@ -49,18 +65,35 @@ static void tca_write(uint8_t reg, uint8_t value) {
     lgfx::i2c::transactionWrite(0, CROW_TCA9534, b, 2, 100000);
 }
 
+// Wakes the touch chip with that command, INT (GPIO1) low, which also selects address 0x5D.
+static bool crow_wake(uint8_t cmd) {
+    crow_cmd(cmd);
+    pinMode(1, OUTPUT);
+    digitalWrite(1, LOW);
+    delay(120);
+    pinMode(1, INPUT);
+    delay(100);
+    return crow_present(0x5D);
+}
+
 static void board_pre_init(void) {
     lgfx::i2c::init(0, 15, 16);
     delay(50);
     if (crow_present(CROW_STC8)) {
         s_crow_stc8 = true;
-        // Wake the touch controller with INT (GPIO1) low, which also selects address 0x5D.
-        crow_cmd(0x19);
-        pinMode(1, OUTPUT);
-        digitalWrite(1, LOW);
-        delay(120);
-        pinMode(1, INPUT);
-        delay(100);
+        Preferences p;
+        p.begin("crow", false);
+        s_crow_cmds = p.getUChar("cmds", 0);
+        uint8_t was = s_crow_cmds;
+        // Awake already (a restart without the power going off): nothing to be learned from it.
+        bool awake = crow_present(0x5D);
+        if (crow_wake(was == 3 ? 250 : 0x19)) {
+            if (!awake) s_crow_cmds = was == 3 ? 3 : 2;
+        } else if (crow_wake(was == 3 ? 0x19 : 250)) {
+            s_crow_cmds = was == 3 ? 2 : 3;
+        }
+        if (s_crow_cmds != was) p.putUChar("cmds", s_crow_cmds);
+        p.end();
     } else if (crow_present(CROW_TCA9534)) {
         tca_write(0x03, 0xE1);  // P1..P4 outputs
         tca_write(0x01, 0x00);
@@ -157,16 +190,33 @@ public:
     }
 };
 
-// STC8: 0x05 (off) .. 0x10 (brightest). TCA9534: on or off only.
+// STC8: see the top. TCA9534: on or off only.
+static uint8_t s_crow_pct = 80;
 static void board_set_brightness(LGFX &lcd, uint8_t pct) {
     (void)lcd;
-    if (s_crow_stc8) {
+    s_crow_pct = pct;
+    if (s_crow_stc8 && s_crow_cmds == 3) {
+        crow_cmd((uint8_t)(pct >= 100 ? 0 : (100 - pct) * 245 / 100));
+    } else if (s_crow_stc8) {
         uint8_t level = pct == 0 ? 0x05 : (uint8_t)(0x06 + (pct > 100 ? 100 : pct) * 10 / 100);
         crow_cmd(level);
     } else {
         tca_write(0x01, pct > 0 ? 0x06 : 0x04);  // P1 backlight, P2 touch reset kept high
     }
 }
+
+// The amplifier. While it isn't known which commands it takes, both: V1.2's are only a brightness
+// to V1.3, put right after.
+static void board_amp(LGFX &lcd, bool on) {
+    if (!s_crow_stc8) return;
+    if (s_crow_cmds != 3) crow_cmd(on ? 0x17 : 0x18);
+    if (s_crow_cmds != 2) crow_cmd(on ? 248 : 249);
+    if (!s_crow_cmds) board_set_brightness(lcd, s_crow_pct);
+}
+static const char *board_note(void) {
+    return !s_crow_stc8 ? "backlight: V1.0 (TCA9534)" : s_crow_cmds == 3 ? "backlight and speaker: V1.3 or later" : s_crow_cmds == 2 ? "backlight and speaker: V1.2" : "backlight and speaker: version not known until the power has been off";
+}
+#define BOARD_NOTE board_note()
 
 #define BOARD_TOUCH_NEEDS_CAL 0
 #define BOARD_DRAW_LINES 48

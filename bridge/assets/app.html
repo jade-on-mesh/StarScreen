@@ -937,7 +937,7 @@ main:has(#loadout:not(.hide)){overflow:visible}
       </div>
       <label class="cp-b cp-builtin sw"><input type="checkbox" id="cp-lgpu"><span><b>Run the model on the graphics card</b><span class="dim">Much quicker answers, but it takes graphics memory from the game (about the model's size). Off: it runs on the processor, at low priority so the game comes first.</span></span></label>
       <div class="fields hide" id="cp-ldev-row"><label>Graphics card <select id="cp-ldev"></select><span class="dim">This PC has more than one. Pick the one that runs the model; a second card keeps it off the game's.</span></label></div>
-      <div class="fields"><label for="cp-out"><span data-i18n="cp.output">Speakers</span> <span class="row" style="gap:8px;align-items:center"><select id="cp-out" style="flex:1"><option value="" data-i18n="cp.output.default">System default</option></select><button class="btn ghost" id="cp-out-test" type="button" data-i18n="cp.output.test">Test</button></span><span class="dim" data-i18n="cp.output.note">Where the companion's voice plays: your speakers, a headset or another output. If it's unplugged, the default plays it.</span></label></div>
+      <div class="fields"><label for="cp-out"><span data-i18n="cp.output">Speakers</span> <span class="row" style="gap:8px;align-items:center"><select id="cp-out" style="flex:1"><option value="" data-i18n="cp.output.default">System default</option><option value="panel:" data-i18n="cp.output.panel">A panel's speaker</option></select><button class="btn ghost" id="cp-out-test" type="button" data-i18n="cp.output.test">Test</button></span><span class="dim" data-i18n="cp.output.note">Where the companion's voice plays: your speakers, a headset, or a panel with a speaker (CrowPanel Advance 3.5", 5" and 7", CYD 2.8" and 4"). If it's unplugged, your PC plays it.</span></label></div>
       <div class="fields"><label for="cp-vol"><span data-i18n="cp.volume">Volume</span> <span class="row" style="gap:8px;align-items:center"><input type="range" id="cp-vol" min="0" max="100" step="5" style="flex:1"><span id="cp-vol-t" class="dim" style="min-width:3em">100%</span></span></label></div>
       <label class="sw"><input type="checkbox" id="cp-warn"><span><b data-i18n="cp.warnings">Warnings in this voice</b><span class="dim" data-i18n="cp.warnings.note">The fixed cockpit warnings ("Shields down.", "Incoming missile.") are made once in your ElevenLabs voice and kept on this PC. No game numbers are sent; anything else is said by Windows.</span></span></label>
       <label class="sw"><input type="checkbox" id="cp-react"><span><b data-i18n="cp.reacts">Reacts to what happens</b><span class="dim" data-i18n="cp.reacts.note">A word in character when you power up, set a course, jump, arrive, land, take off, score a kill, take a new contract or go down. The lines are fixed text, made once in your voice and kept on this PC: nothing from the game is sent.</span></span></label>
@@ -965,7 +965,7 @@ main:has(#loadout:not(.hide)){overflow:visible}
       <div id="rd-st" class="rdst"></div>
       <p class="dim" data-i18n-html="rd.hcn_html">HCN's stations are here with HCN's permission: <a href="https://www.hcnradio.com/" target="_blank" rel="noopener">hcnradio.com</a>. The Base joined at its own request: <a href="https://thebase.sc" target="_blank" rel="noopener">thebase.sc</a>. STR - Space Travel Radio: <a href="https://www.spacetravelradio.de/" target="_blank" rel="noopener">spacetravelradio.de</a>.</p>
       <div class="fields">
-        <label><span data-i18n="rd.output">Play through</span> <select id="rd-out"><option value="windows" data-i18n="rd.output.windows">This PC's sound output</option><option value="panel" data-i18n="rd.output.panel">A panel's speaker (CrowPanel 3.5", CYD 2.8" and 4")</option></select></label>
+        <label><span data-i18n="rd.output">Play through</span> <select id="rd-out"><option value="windows" data-i18n="rd.output.windows">This PC's sound output</option><option value="panel" data-i18n="rd.output.panel">A panel's speaker (CrowPanel Advance 3.5", 5" and 7", CYD 2.8" and 4")</option></select></label>
         <label><span data-i18n="rd.station">A station of your own</span> <input type="text" id="rd-url" placeholder="https://…"><span class="dim" data-i18n="rd.station.note">The address of any Shoutcast or Icecast stream, MP3 or AAC. &quot;Play the radio&quot; then plays it. Empty: The People's Radio.</span></label>
       </div>
       <div class="fields" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;align-items:end">
@@ -1075,6 +1075,13 @@ main:has(#loadout:not(.hide)){overflow:visible}
       <details><summary class="dim" data-i18n="opt.pf.output">PlanetFab's output</summary><pre id="pf-log" style="max-height:220px;overflow:auto;white-space:pre-wrap"></pre></details>
     </div>
 
+    <div data-otab="panels" class="card" id="nt-card"><h2 data-i18n="card.night">Night dimming</h2>
+      <label class="sw"><input type="checkbox" id="nt-on"><span><b data-i18n="nt.on">Darker panels in the evening</b><span class="dim" data-i18n="nt.on_note">Every panel and Android device dims over half an hour from the evening time, and comes back the same way in the morning. Goes by this PC's clock.</span></span></label>
+      <div class="fields"><label for="nt-eve"><span data-i18n="nt.evening">Darker from</span> <input type="time" id="nt-eve" required></label>
+        <label for="nt-morn"><span data-i18n="nt.morning">Brighter from</span> <input type="time" id="nt-morn" required></label>
+        <label for="nt-level"><span data-i18n="nt.level">At night, of each panel's own brightness</span> <span class="row" style="gap:8px;align-items:center"><input type="range" id="nt-level" min="10" max="90" step="5" style="flex:1"><span id="nt-level-t" class="dim" style="min-width:3em"></span><button type="button" class="btn ghost" id="nt-try" data-i18n="nt.try">Show me</button></span></label></div>
+      <p id="nt-msg" class="dim" aria-live="polite"></p>
+    </div>
     <div data-otab="panels" class="card" id="snd-card"><h2 data-i18n="card.sounds">Cockpit sounds</h2>
       <p class="dim">The panels make their own sounds (no game audio): each maker has its clicks, page changes, power-up and an alarm. Hear them here on this PC, or on your panels.</p>
       <div class="row" style="gap:12px;align-items:center;flex-wrap:wrap;margin:10px 0 4px"><span>Play on</span><span class="row" style="gap:14px" role="radiogroup" aria-label="Play sounds on"><label><input type="radio" name="snd-where" value="pc" checked> This PC</label> <label><input type="radio" name="snd-where" value="panels"> My panels</label></span><button class="btn ghost" type="button" id="snd-startup">Play the startup sound</button><span class="dim">The jingle every panel plays with the StarScreen splash.</span></div>
@@ -1289,6 +1296,7 @@ function otab(name) {
   if (name === "panels") { tkLoad(); sndLoad(); }
   if (name === "tactile") bsLoad();
   if (name === "access") axLoad();
+  if (name === "panels") ntLoad();
 }
 document.querySelectorAll(".otabs [data-ot]").forEach((b) => b.onclick = () => otab(b.dataset.ot));
 {
@@ -2005,6 +2013,27 @@ async function axSave() {
 ["ax-shapes", "ax-big", "ax-speak", "ax-scan", "ax-step"].forEach((id) => $(id).addEventListener("change", axSave));
 $("ax-step").addEventListener("input", axStepText);
 $("ax-voice").onclick = () => otab("voice");
+
+// ---- Night dimming -------------------------------------------------------------------------------
+const ntTime = (m) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+const ntMin = (v) => { const [h, m] = v.split(":").map(Number); return h * 60 + m; };
+const ntText = () => { $("nt-level-t").textContent = $("nt-level").value + " %"; };
+async function ntLoad() {
+  let r; try { r = await api("/api/night"); } catch (e) { return; }
+  const c = r.config || {};
+  $("nt-on").checked = !!c.on; $("nt-eve").value = ntTime(c.evening); $("nt-morn").value = ntTime(c.morning); $("nt-level").value = c.level; ntText();
+}
+async function ntSave(show) {
+  if (!$("nt-eve").value || !$("nt-morn").value) return;
+  const config = { on: $("nt-on").checked, evening: ntMin($("nt-eve").value), morning: ntMin($("nt-morn").value), level: Number($("nt-level").value) };
+  const r = await api("/api/night", { config, try: show === true });
+  $("nt-msg").textContent = r.ok ? t("ax.saved") : (r.msg || ""); $("nt-msg").className = r.ok ? "ok" : "warn";
+}
+["nt-on", "nt-eve", "nt-morn"].forEach((id) => $(id).addEventListener("change", () => ntSave()));
+// (Letting go of the slider shows the level on the panels for a moment.)
+$("nt-level").addEventListener("change", () => ntSave(true));
+$("nt-level").addEventListener("input", ntText);
+$("nt-try").onclick = () => ntSave(true);
 
 // ---- Your things
 const IV_HOW = ["iv.stored", "iv.boxed", "iv.bought", "iv.dropped"];
@@ -2879,9 +2908,9 @@ async function refresh() {
 async function loadOutputs(current) {
   const sel = $("cp-out");
   if (!sel) return;
-  while (sel.options.length > 1) sel.remove(1);
+  while (sel.options.length > 2) sel.remove(2);
   const add = (v) => { const o = document.createElement("option"); o.value = v; o.textContent = v; sel.appendChild(o); };
-  if (current) add(current);  // keep the saved choice even if it's unplugged right now
+  if (current && current !== "panel:") add(current);  // keep the saved choice even if it's unplugged right now
   sel.value = current;
   try {
     const r = await api("/api/outputs");

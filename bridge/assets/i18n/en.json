@@ -343,7 +343,7 @@
   "cp.output": "Speakers",
   "cp.output.default": "System default",
   "cp.output.test": "Test",
-  "cp.output.note": "Where the companion's voice plays: your speakers, a headset or another output. If it's unplugged, the default plays it.",
+  "cp.output.note": "Where the companion's voice plays: your speakers, a headset, or a panel with a speaker (CrowPanel Advance 3.5\", 5\" and 7\", CYD 2.8\" and 4\"). If it's unplugged, your PC plays it.",
   "cp.warnings": "Warnings in this voice",
   "cp.warnings.note": "The fixed cockpit warnings (\"Shields down.\", \"Incoming missile.\") are made once in your ElevenLabs voice and kept on this PC. No game numbers are sent; anything else is said by Windows.",
   "cp.save": "Save",
@@ -586,7 +586,7 @@
   "rd.lead_html": "Internet radio on your PC's speakers or a panel's own speaker. Touch a station, or say <i>computer, play TPR</i> or <i>play HCN 1</i>. <i>Play the radio</i> puts on The People's Radio; <i>stop the radio</i>, <i>turn it up</i> and <i>turn it down</i> work too. It turns itself down while the companion talks, and the panels show what's playing.",
   "rd.output": "Play through",
   "rd.output.windows": "This PC's sound output",
-  "rd.output.panel": "A panel's speaker (CrowPanel 3.5\", CYD 2.8\" and 4\")",
+  "rd.output.panel": "A panel's speaker (CrowPanel Advance 3.5\", 5\" and 7\", CYD 2.8\" and 4\")",
   "rd.station": "A station of your own",
   "rd.station.note": "The address of any Shoutcast or Icecast stream, MP3 or AAC. \"Play the radio\" then plays it. Empty: The People's Radio.",
   "rd.picture": "Radio picture on the panels",
@@ -1194,5 +1194,13 @@
   "gl.plan_all": "Add these places to tonight's plan",
   "rd.wave.rainbow": "Rainbow equaliser: 64 bands, each its own colour",
   "rd.wave.cover": "Cover equaliser: 64 bands in the colours of the cover",
-  "rd.wave.pastel": "Pastel equaliser: 128 bands, pink to white to blue to violet"
+  "rd.wave.pastel": "Pastel equaliser: 128 bands, pink to white to blue to violet",
+  "cp.output.panel": "A panel's speaker",
+  "card.night": "Night dimming",
+  "nt.on": "Darker panels in the evening",
+  "nt.on_note": "Every panel and Android device dims over half an hour from the evening time, and comes back the same way in the morning. Goes by this PC's clock.",
+  "nt.evening": "Darker from",
+  "nt.morning": "Brighter from",
+  "nt.level": "At night, of each panel's own brightness",
+  "nt.try": "Show me"
 }

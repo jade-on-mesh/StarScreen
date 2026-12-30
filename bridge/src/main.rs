@@ -41,6 +41,8 @@ mod sounds;
 mod replay3d;
 mod career;
 mod a11y;
+mod brief;
+mod night;
 mod actions;
 mod alerts;
 mod combat;
@@ -1076,6 +1078,7 @@ async fn main() -> Result<()> {
     let mut shaker = shaker::Shaker::start(&paths::data_dir());
     sounds::init(&paths::data_dir());
     a11y::init(&paths::data_dir());
+    night::init(&paths::data_dir());
     let mut comms_say: Option<String> = None;
     // Read aloud from a panel (Accessibility): said by this PC's own voice, never a cloud one.
     let mut a11y_say: Option<String> = None;
@@ -2251,6 +2254,31 @@ async fn main() -> Result<()> {
                         missile_at = Some(now + Duration::from_millis(450));
                     }
                     voice::Cmd::Radio(1) => radio::stop(),
+                    voice::Cmd::VoiceOut(to) => {
+                        let mut c = companion::load_settings(&data_dir);
+                        let panel = to.unwrap_or(!c.output.starts_with(voiceaudio::PANEL));
+                        let able = !panel || radio::panel_ready();
+                        if able && companion.is_some() {
+                            c.output = voiceaudio::moved(&c.output, panel);
+                            if let Err(e) = companion::save_settings(&data_dir, &c) {
+                                tracing::warn!("companion.json: {e:#}");
+                            }
+                            *voiceaudio::OUTPUT.lock().expect("output") = c.output.clone();
+                            tracing::info!("companion: speaks through {}", if panel { "a panel's speaker" } else { "this PC" });
+                        }
+                        // (Her own "Done" is enough, unless it couldn't be.)
+                        match &companion {
+                            Some(k) if !from_companion || !able => {
+                                let _ = k.tx.send(companion::Req::Line(match (able, panel) {
+                                    (false, _) => "I can't: no panel with a speaker is connected.",
+                                    (_, true) => "I'm on the panel now.",
+                                    (_, false) => "I'm on the main speakers now.",
+                                }));
+                            }
+                            Some(_) => {}
+                            None => v.say("Only the companion's voice can play on a panel."),
+                        }
+                    }
                     voice::Cmd::RadioOut(to, play) => {
                         let on = radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);
                         let panel = to.unwrap_or(radio::load(&data_dir).output != "panel");
@@ -2355,6 +2383,13 @@ async fn main() -> Result<()> {
                         let t = |i| match live.get(i) { wire::Value::Str(s) => s.clone(), _ => String::new() };
                         let contract = if matches!(published.snap.get(fields_gen::id::HAS_CONTRACT), wire::Value::Bool(true)) { t(fields_gen::id::CONTRACT_TITLE) } else { String::new() };
                         answer_with(&companion, gathering::answer(&data_dir, a, &contract, &t(fields_gen::id::LOC_BODY)), |t| v.say(t));
+                    }
+                    voice::Cmd::Brief => {
+                        let objective = match (live.get(fields_gen::id::HAS_CONTRACT), live.get(fields_gen::id::CONTRACT_OBJECTIVE)) {
+                            (wire::Value::Bool(true), wire::Value::Str(s)) => s.clone(),
+                            _ => String::new(),
+                        };
+                        answer_with(&companion, brief::answer(&data_dir, logbook.open_titles(), objective), |t| v.say(t));
                     }
                     voice::Cmd::Events(a) => answer_with(&companion, events::answer(a), |t| v.say(t)),
                     voice::Cmd::Finds(a) => {
@@ -2994,6 +3029,7 @@ async fn main() -> Result<()> {
             hail::landed(&data_dir, &user);
         }
         // The radio: quiet under the companion's voice; what it's playing, for the panels.
+        night::tick();
         radio::DUCK.store(companion::STATUS.lock().expect("companion").state == 4, std::sync::atomic::Ordering::Relaxed);
         let radio_on = radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);
         snap.put(fields_gen::id::RADIO_ON, wire::Value::Bool(radio_on));

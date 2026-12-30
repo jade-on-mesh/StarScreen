@@ -1117,6 +1117,16 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e}")})),
             }
         }
+        ("GET", "/api/night") => json_ok(&stream, &json!({"ok": true, "config": crate::night::CONFIG.lock().expect("night").clone()})),
+        ("POST", "/api/night") => {
+            if body["try"] == true {
+                crate::night::show();
+            }
+            match serde_json::from_value::<crate::night::Config>(body["config"].clone()).map_err(anyhow::Error::from).and_then(|c| crate::night::save(&data_dir(), c)) {
+                Ok(()) => json_ok(&stream, &json!({"ok": true})),
+                Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),
+            }
+        }
         ("GET", "/api/a11y") => {
             json_ok(&stream, &json!({"ok": true, "config": crate::a11y::CONFIG.lock().expect("a11y").clone()}))
         }
@@ -1514,7 +1524,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 "windows": cfg!(windows),
                 "has_eleven_key": !c.eleven_key.is_empty(), "has_claude_key": !c.claude_key.is_empty(), "has_openai_key": !c.openai_key.is_empty(),
                 "voice_id": c.voice_id, "brain": c.brain, "agent_id": c.agent_id, "claude_model": c.claude_model,
-                "openai_base": c.openai_base, "openai_model": c.openai_model, "ptt": c.ptt, "name": c.name, "warnings": c.warnings, "volume": c.volume.unwrap_or(100), "output": c.output,
+                "openai_base": c.openai_base, "openai_model": c.openai_model, "ptt": c.ptt, "name": c.name, "warnings": c.warnings, "volume": c.volume.unwrap_or(100), "output": if c.output.starts_with(crate::voiceaudio::PANEL) { crate::voiceaudio::PANEL } else { &c.output },
                 "reactions": c.reactions.unwrap_or(true), "chatter": c.chatter.unwrap_or(true), "strict_lore": c.strict_lore, "quiet_radio": c.quiet_radio, "talk_over": c.talk_over.unwrap_or(true), "quantum": c.quantum, "share_flying": c.share_flying.unwrap_or(false), "effect": c.effect,
                 "builtin_model": c.builtin_model, "builtin_gpu": c.builtin_gpu, "builtin_device": c.builtin_device, "offline_voice": c.offline_voice, "local_voice": c.local_voice, "local_ears": c.local_ears,
                 "ready": c.config().is_some(), "state": st.state, "error": st.error, "log": st.log,
@@ -1579,7 +1589,8 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                     c.share_flying = Some(w);
                 }
                 if let Some(v) = body["output"].as_str() {
-                    c.output = v.chars().filter(|c| !c.is_control()).take(120).collect::<String>().trim().to_owned();
+                    // (On a panel, this PC's output is kept for when it comes back.)
+                    c.output = if v == crate::voiceaudio::PANEL { crate::voiceaudio::moved(&c.output, true) } else { v.chars().filter(|c| !c.is_control()).take(120).collect::<String>().trim().to_owned() };
                 }
             }
             crate::companion::save_settings(&data_dir(), &c)?;
@@ -1882,7 +1893,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 let fade = (i.min(9600 - i) as f32 / 800.0).min(1.0);
                 ((t * 660.0 * std::f32::consts::TAU).sin() * 9000.0 * fade) as i16
             }).collect();
-            let r = crate::voiceaudio::play(&tone, 16000, &std::sync::atomic::AtomicBool::new(false));
+            let r = crate::voiceaudio::play_voice(&tone, 16000, &std::sync::atomic::AtomicBool::new(false));
             *crate::voiceaudio::OUTPUT.lock().expect("output") = before;
             json_ok(&stream, &json!({"ok": r.is_ok(), "error": r.err().map(|e| format!("{e:#}"))}))
         }

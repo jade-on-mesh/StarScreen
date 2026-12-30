@@ -360,7 +360,7 @@ static inline int32_t wave(voice_t *v, uint32_t freq) {
 #define RADIO_HIGH 7500                 // one's differ: a sample more or less now and then, unheard, evens it out
 static uint8_t *s_radio;                // allocated when the radio first plays (the ESP32's static RAM is full)
 static volatile uint32_t s_radio_w, s_radio_r;
-static volatile bool s_radio_on;
+static volatile bool s_radio_on, s_radio_flush;
 static volatile uint32_t s_radio_last;   // s_clock when data last came
 
 static int16_t ulaw(uint8_t u) {
@@ -371,6 +371,7 @@ static int16_t ulaw(uint8_t u) {
 }
 
 void vmfd_audio_stream(const uint8_t *ulaw_bytes, size_t n) {
+    if (!n) { s_radio_flush = true; return; }   // cut short: what's waiting isn't played
     if (!s_radio) {
         uint8_t *b = (uint8_t *)malloc(RADIO_RING);
         if (!b) return;
@@ -416,6 +417,7 @@ void vmfd_audio_render(int16_t *out, int n) {
         s_haptic_req_ms = 0;
     }
     int vol = s_volume;
+    if (s_radio_flush) { s_radio_flush = false; s_radio_r = s_radio_w; }
     uint32_t have = s_radio_w - s_radio_r;
     if (!s_radio_on && have >= RADIO_START) s_radio_on = true;
     if (s_radio_on && have == 0) s_radio_on = false;

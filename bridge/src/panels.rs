@@ -286,6 +286,7 @@ fn run_session_inner(
     // Sounds: 0 sends the pack choice once the panel is up; previews from before it connected stay unplayed.
     let mut sound_gen: u32 = 0;
     let mut a11y_gen: u32 = 0;
+    let mut night_sent: u8 = 0;
     let mut preview_seq: u32 = crate::sounds::PREVIEW.lock().expect("sounds preview").0;
     let mut last_ping = Instant::now();
     let mut last_rx = Instant::now();
@@ -530,6 +531,12 @@ fn run_session_inner(
         }
         if let Some(t) = THEME_SET.lock().expect("themes").remove(&port) {
             out.extend(wire::frame(&wire::setting(2, t)));
+        }
+        // Night dimming: how much of its own brightness to use.
+        let share = crate::night::SHARE.load(std::sync::atomic::Ordering::Relaxed);
+        if share != night_sent {
+            night_sent = share;
+            out.extend(wire::frame(&wire::setting(8, share)));
         }
         // Cockpit sounds: the pack and alarm choice when it changes (and on connecting), previews
         // asked for since.

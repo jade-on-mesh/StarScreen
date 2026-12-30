@@ -837,6 +837,8 @@ void vmfd_send_trade_refresh(void) {
 // The bridge sends a set only once, so when what we hold stays behind what the bridge says is
 // current, ask it to send the models again.
 void vmfd_send_log(const char *t);
+// What the board found out about itself, for the log (boards with nothing to say leave this one).
+__attribute__((weak)) const char *vmfd_board_note(void) { return NULL; }
 void vmfd_models_check(void) {
     static uint32_t s_behind_since, s_asked;
     static int s_tries;        // asks for the set wanted now; three at most
@@ -974,6 +976,7 @@ static void handle_payload_(const uint8_t *p, size_t len) {
                 if (!asked) {
                     asked = true;
                     vmfd_send_update(4);
+                    if (vmfd_board_note()) vmfd_send_log(vmfd_board_note());
                 }
                 // Where this panel sits in a panel wall, for the app and the page picks.
                 vmfd_send_place(vmfd_core_settings()->reserved[3]);
@@ -1022,7 +1025,7 @@ static void handle_payload_(const uint8_t *p, size_t len) {
             apply_parts(p, len);
             break;
         case 0x10:  // AUDIO: the radio, [seq] then 16 kHz μ-law samples
-            if (len > 2) vmfd_audio_stream(p + 2, len - 2);
+            if (len >= 2) vmfd_audio_stream(p + 2, len - 2);
             break;
         default: break;  // PING and unknown
     }

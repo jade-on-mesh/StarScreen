@@ -194,6 +194,7 @@ void ui_nav_services(void);      // NAV with the destination list open on places
 bool ui_ask_sure(const char *action);      // for eject, self-destruct and the like: "Are you sure?" first (false: not one of those)
 void ui_emergency_cb(lv_event_t *e);   // eject and self-destruct, under their covers
 void ui_save_settings(void);
+void ui_apply_brightness(void);
 
 // Common state functions.
 int st_gear(void);

@@ -1422,7 +1422,8 @@ fn play_over(cfg: &Config, pcm: &[i16], rate: u32, stop: &AtomicBool) -> Result<
             let hears = cfg.talk_over && out.len() >= 40;
             while !done.load(Ordering::Relaxed) {
                 std::thread::sleep(Duration::from_millis(u64::from(voiceaudio::TALK_MS)));
-                let at = (t0.elapsed().as_millis() / u128::from(voiceaudio::TALK_MS)) as usize;
+                let heard = t0.elapsed().as_millis().saturating_sub(u128::from(voiceaudio::DELAY_MS.load(Ordering::Relaxed)));
+                let at = (heard / u128::from(voiceaudio::TALK_MS)) as usize;
                 // Sound takes a moment to get out and back in.
                 let played = out[at.saturating_sub(9).min(out.len())..(at + 1).min(out.len())].iter().copied().fold(0.0, f32::max);
                 let called = INTERRUPT.swap(false, Ordering::Relaxed);

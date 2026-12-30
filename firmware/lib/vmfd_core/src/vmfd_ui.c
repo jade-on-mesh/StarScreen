@@ -4316,7 +4316,16 @@ static void dead_tap_cb(lv_event_t *e) {
     if (s_dead_tint) lv_obj_add_flag(s_dead_tint, LV_OBJ_FLAG_HIDDEN);
 }
 vmfd_settings_t *vmfd_core_settings(void) { return &g_settings; }
+// The brightness set on the panel, or at night the share of it the app says (100 = all of it).
+static uint8_t s_share = 100;
+void ui_apply_brightness(void) { vmfd_board_set_brightness((uint8_t)(g_settings.brightness * s_share / 100)); }
+
 void vmfd_ui_setting(uint8_t key, uint8_t value) {
+    if (key == 8) {
+        s_share = value < 10 ? 10 : value > 100 ? 100 : value;
+        ui_apply_brightness();
+        return;
+    }
     // The theme picked in the app: for ships and on foot alike (AUTO keeps the on-foot theme).
     if (key == 2 && value <= VMFD_THEME_COUNT) {
         if (g_settings.theme != value || (value > 0 && g_settings.fallback != value - 1)) {
@@ -7854,7 +7863,7 @@ void vmfd_ui_init(vmfd_layout_t layout, int w, int h) {
         g_settings.reserved[0] = 2;
         vmfd_board_save_settings(&g_settings);
     }
-    vmfd_board_set_brightness(g_settings.brightness);
+    ui_apply_brightness();
     char report[2048] = {0};
     int bad = vmfd_theme_check_all(report, sizeof report);
     if (bad) {

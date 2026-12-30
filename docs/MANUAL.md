@@ -775,7 +775,7 @@ Touch a theme to use it. **Auto** follows your ship's maker. Scroll down for the
 |---|---|
 | **On-foot theme** | A different look when you're out of the ship. |
 | **StarTrip layout** | Left, right or centre. |
-| **Night red** | Turns the panel red after dark, easy on your eyes. |
+| **Night red** | Turns the panel red while night vision is on, easy on your eyes. |
 | **Follow the situation** | Pages change by themselves: Quantum when you jump, Combat when you're hit. |
 | **Screen effects**, **quantum tunnel**, **arrival cards** | Turn any of them off for a calmer panel. |
 | **Place in wall** | Where this panel sits, so hits flash from the right side. |
@@ -787,6 +787,8 @@ Touch a theme to use it. **Auto** follows your ship's maker. Scroll down for the
 | **Set up Wi-Fi** | So a panel can update without its cable. |
 
 Say *show settings* to open it.
+
+**Darker in the evening.** In the app, **Options › Panels › Night dimming** dims every panel and tablet in the evening and brings them back in the morning, at the times you set. It takes half an hour, so you don't see it happen. **Show me** gives you a look at the night level. Each panel's own **Brightness** still counts: at night it uses a share of it.
 
 ## Side panel, button box and round gauge
 
@@ -808,6 +810,11 @@ The **button box** is nothing but big buttons for your ship. White ones are on. 
 On the **round gauge**, touch for the next reading and hold for the one before: speed, altitude, heading, shields, hull, hydrogen, quantum, G force, health.
 
 ## Things to ask your companion
+
+| Say | What happens |
+|---|---|
+| *brief me* · *give me a briefing* · *catch me up* | Where you left your ship, the contracts that are open, what's next on tonight's plan, any event that's on, and what the radio is playing. |
+| *switch your voice to the panel speaker* · *switch your voice to Windows* | Moves the companion's voice to a panel's speaker, or back to your PC. Also under **Options › Voice and companion › Speakers**. |
 
 Besides everything above, you can simply talk: about the 'verse and its history, ships and their makers, places, people, or your own flying. A few to start with:
 

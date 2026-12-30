@@ -240,6 +240,17 @@ pub fn ask(t: &str) -> Option<Ask> {
     file(|f| f.events.iter().find(|e| e.name.to_lowercase() == r || e.say.iter().any(|s| s.trim_start_matches("the ") == r)).map(|e| e.key.clone())).map(|k| Ask::When(Box::leak(k.into_boxed_str())))
 }
 
+/// The events on now, for the briefing; empty when there are none.
+pub fn on_now() -> String {
+    file(|f| on_said(f, Utc::now()))
+}
+
+fn on_said(f: &File, now: DateTime<Utc>) -> String {
+    let v = coming(f, now);
+    let day = |ms: i64| { let d = local(ms); format!("{} {}", d.format("%B"), d.day()) };
+    v.iter().filter(|o| o.from <= now.timestamp_millis()).map(|o| format!("{} is on until {}.", o.name, day(o.to))).collect::<Vec<_>>().join(" ")
+}
+
 pub fn answer(a: Ask) -> String {
     file(|f| said(f, a, Utc::now()))
 }
@@ -280,6 +291,8 @@ mod tests {
         assert!(v[0].name == "Luminalia" && v[0].sure);
         assert_eq!((v[1].name.as_str(), v[1].sure), ("Red Festival", false));
         assert!(said(&f, Ask::What, at("2026-12-28T12:00:00Z")).starts_with("Luminalia is on until January 11. Red Festival is usually around February 6, in about 6 weeks."), "{}", said(&f, Ask::What, at("2026-12-28T12:00:00Z")));
+        assert_eq!(on_said(&f, at("2026-12-28T12:00:00Z")), "Luminalia is on until January 11.");
+        assert_eq!(on_said(&f, at("2027-05-20T12:00:00Z")), "");
         // Its usual days alone don't mean it's on.
         let v = coming(&f, at("2027-05-20T12:00:00Z"));
         assert_eq!((v[0].name.as_str(), v[0].sure), ("Alien Week", false));

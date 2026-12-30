@@ -620,7 +620,7 @@ fn art_for(title: String, s: &Settings, run: u64) {
 
 /// The boards whose panel has a speaker the radio can play through.
 pub fn has_speaker(board: &str) -> bool {
-    matches!(board, "crow35" | "cyd28" | "cyd40")
+    matches!(board, "crow35" | "crow50" | "crow70" | "cyd28" | "cyd40")
 }
 
 /// For the panels' row of logos: the station picked, by its place in the list, and whether you
@@ -1515,23 +1515,15 @@ pub fn output_ask(t: &str) -> Option<(Option<bool>, bool)> {
     if !matches!(rest[0], "to" | "on" | "through" | "from" | "onto" | "out") {
         return None;
     }
-    let to = rest[1..].iter().copied().filter(|x| !matches!(*x, "of" | "speaker" | "speakers" | "sound" | "audio" | "output" | "main" | "side" | "cockpit" | "default")).collect::<Vec<_>>().join(" ");
-    let panel = match to.as_str() {
-        "panel" | "panel's" | "panels" | "screen" | "display" | "touchscreen" | "cyd" => true,
-        "windows" | "system" | "pc" | "computer" | "desktop" | "pc's" | "computer's" | "headset" | "headphones" => false,
-        // "On the speakers" is this PC's; "on the cockpit speaker" a panel's.
-        "" if rest.contains(&"cockpit") => true,
-        "" if rest.contains(&"speakers") => false,
-        _ => return None,
-    };
+    let panel = place(&rest[1..])?;
     Some((Some(panel), play))
 }
 
 fn gain() -> f32 {
     let v = VOLUME.load(Ordering::Relaxed).min(100) as f32 / 100.0;
     let v = v * v; // loudness follows the square, so the steps sound even
-    // (On a panel's speaker the radio isn't in the companion's way: her voice comes from this PC.)
-    if DUCK.load(Ordering::Relaxed) && !TO_PANEL.load(Ordering::Relaxed) { v * 0.2 } else { v }
+    // (Only when both come from the same place: on speakers of its own the radio isn't in her way.)
+    if DUCK.load(Ordering::Relaxed) && (VOICES.load(Ordering::Relaxed) > 0) == TO_PANEL.load(Ordering::Relaxed) { v * 0.2 } else { v }
 }
 
 /// Strips Shoutcast's in-band metadata (every `metaint` bytes) from the stream, noting the title.
@@ -1856,14 +1848,10 @@ fn stream(s: &Settings, run: u64) -> Result<()> {
                 loud.run(&mut fresh);
                 mono.extend(fresh.iter().map(|v| (*v as f32 * g) as i16));
                 while mono.len() >= PANEL_FRAME {
-                    let frame: Vec<u8> = mono.drain(..PANEL_FRAME).map(mulaw).collect();
-                    let mut q = PANEL_AUDIO.lock().expect("radio");
-                    q.1.push_back(frame);
-                    while q.1.len() > 48 {
-                        q.1.pop_front();
-                        q.0 += 1;
-                    }
-                    drop(q);
+                    let mut frame: Vec<i16> = mono.drain(..PANEL_FRAME).collect();
+                    *FED.lock().expect("fed") = Some(Instant::now());
+                    mix_voice(&mut frame);
+                    push_frame(frame.into_iter().map(mulaw).collect());
                     // Real time, a third of a second ahead of the panel at most.
                     sent += PANEL_FRAME as u64;
                     let ahead = Duration::from_micros(sent * 1_000_000 / PANEL_RATE as u64).saturating_sub(t0.elapsed());
@@ -1886,16 +1874,167 @@ fn stream(s: &Settings, run: u64) -> Result<()> {
     Ok(())
 }
 
+fn push_frame(frame: Vec<u8>) {
+    let mut q = PANEL_AUDIO.lock().expect("radio");
+    q.1.push_back(frame);
+    while q.1.len() > 48 {
+        q.1.pop_front();
+        q.0 += 1;
+    }
+}
+
+// ---- The companion's voice on a panel's speaker ------------------------------------------------------
+// The panel plays one stream. With the radio on it too, her voice is mixed into the radio's own
+// messages (the radio dips); with the radio off or on this PC, it is the stream.
+
+struct Voice {
+    id: u64,
+    pcm: Vec<i16>,
+    pos: usize,
+}
+static VOICE: Mutex<Option<Voice>> = Mutex::new(None);
+/// Lines of hers on their way to a panel.
+static VOICES: AtomicU64 = AtomicU64::new(0);
+/// When the radio last sent a panel anything.
+static FED: Mutex<Option<Instant>> = Mutex::new(None);
+/// How far ahead of the panel her voice alone is sent: a little over what it holds before it plays.
+const VOICE_LEAD: Duration = Duration::from_millis(440);
+/// What the panel holds before it plays (RADIO_START in vmfd_audio.c), and a little silence to end on.
+const VOICE_LEAST: usize = 7200;
+const VOICE_TAIL: usize = 3200;
+
+fn radio_feeds() -> bool {
+    PLAYING.load(Ordering::Relaxed) && TO_PANEL.load(Ordering::Relaxed) && FED.lock().expect("fed").is_some_and(|t| t.elapsed() < Duration::from_millis(500))
+}
+
+/// The next of her voice on top of what's in the frame.
+fn mix_voice(frame: &mut [i16]) {
+    if let Some(v) = VOICE.lock().expect("voice").as_mut() {
+        for (s, x) in frame.iter_mut().zip(&v.pcm[v.pos.min(v.pcm.len())..]) {
+            *s = s.saturating_add(*x);
+        }
+        v.pos = (v.pos + frame.len()).min(v.pcm.len());
+    }
+}
+
+/// Says it on the panels with a speaker, and returns once it has been heard (or `stop` is set).
+/// `starts` is told how long until the first of it is heard.
+pub fn speak(samples: &[i16], rate: u32, volume: f32, stop: &AtomicBool, starts: impl Fn(Duration)) {
+    if samples.is_empty() {
+        return;
+    }
+    static IDS: AtomicU64 = AtomicU64::new(1);
+    let id = IDS.fetch_add(1, Ordering::Relaxed);
+    let mut pcm = Vec::new();
+    Down::new().run(samples, 1, rate, &mut pcm);
+    Loud::new().run(&mut pcm);
+    pcm.iter_mut().for_each(|s| *s = (f32::from(*s) * volume) as i16);
+    let spoken = pcm.len();
+    pcm.resize((spoken + VOICE_TAIL).max(VOICE_LEAST), 0);
+    let tail = pcm.len() - spoken;
+    // The radio is about a third of a second ahead of the panel, whose buffer comes on top.
+    let wait = if radio_feeds() { Duration::from_millis(800) } else { Duration::from_millis(120) };
+    VOICES.fetch_add(1, Ordering::Relaxed);
+    *VOICE.lock().expect("voice") = Some(Voice { id, pcm, pos: 0 });
+    starts(wait);
+    let mut own: Option<(Instant, u64)> = None;
+    let mut cut = false;
+    loop {
+        if stop.load(Ordering::Relaxed) {
+            cut = true;
+            break;
+        }
+        if VOICE.lock().expect("voice").as_ref().is_none_or(|v| v.id != id || v.pos >= v.pcm.len()) {
+            break;
+        }
+        if radio_feeds() {
+            own = None;
+            std::thread::sleep(Duration::from_millis(10));
+            continue;
+        }
+        let (t0, sent) = own.get_or_insert_with(|| (Instant::now(), 0));
+        if Duration::from_micros(*sent * 1_000_000 / PANEL_RATE as u64).saturating_sub(t0.elapsed()) > VOICE_LEAD {
+            std::thread::sleep(Duration::from_millis(10));
+            continue;
+        }
+        *sent += PANEL_FRAME as u64;
+        let mut frame = vec![0i16; PANEL_FRAME];
+        mix_voice(&mut frame);
+        push_frame(frame.into_iter().map(mulaw).collect());
+    }
+    if !cut {
+        // The last of it is still in the panel's buffer (its silent end needn't be waited for).
+        let left = if own.is_some() { VOICE_LEAD + wait } else { wait }.saturating_sub(Duration::from_millis(tail as u64 * 1000 / PANEL_RATE as u64));
+        let until = Instant::now() + left;
+        while Instant::now() < until && !cut {
+            std::thread::sleep(Duration::from_millis(10));
+            cut = stop.load(Ordering::Relaxed);
+        }
+    }
+    {
+        let mut v = VOICE.lock().expect("voice");
+        if v.as_ref().is_some_and(|v| v.id == id) {
+            *v = None;
+        }
+    }
+    if cut && !radio_feeds() {
+        // Quiet at once: nothing more is sent, and an empty message empties the panel's buffer.
+        let mut q = PANEL_AUDIO.lock().expect("radio");
+        q.0 += q.1.len() as u64;
+        q.1.clear();
+        q.1.push_back(Vec::new());
+        drop(q);
+        std::thread::sleep(Duration::from_millis(80));
+    }
+    VOICES.fetch_sub(1, Ordering::Relaxed);
+}
+
+/// "Switch your voice to the panel speaker", "talk through Windows" (folded): where her voice goes
+/// (`Some(None)`: the other one).
+pub fn voice_ask(t: &str) -> Option<Option<bool>> {
+    let w: Vec<&str> = t.split(' ').filter(|x| !matches!(*x, "the" | "my" | "a" | "back" | "over" | "this")).collect();
+    let (verb, rest) = w.split_first()?;
+    if matches!(*verb, "talk" | "speak" | "answer") {
+        let rest = rest.strip_prefix(&["to", "me"]).unwrap_or(rest);
+        return matches!(rest.first()?, &("on" | "through" | "from" | "out")).then(|| place(&rest[1..])).flatten().map(Some);
+    }
+    let rest = if *verb == "voice" { &w[..] } else if matches!(*verb, "switch" | "move" | "put" | "send" | "change" | "route" | "swap" | "set" | "transfer" | "toggle") { rest } else { return None };
+    let rest = match rest {
+        ["your" | "her" | "nova" | "nova's" | "companion's" | "companion", "voice", r @ ..] | ["voice" | "yourself" | "nova", r @ ..] => r,
+        _ => return None,
+    };
+    let named = matches!(rest.first(), Some(&("output" | "sound" | "audio" | "speaker" | "speakers")));
+    let rest = if named { &rest[1..] } else { rest };
+    match rest {
+        [] => named.then_some(None),
+        ["to" | "on" | "through" | "from" | "onto" | "out", r @ ..] => place(r).map(Some),
+        _ => None,
+    }
+}
+
+/// Which speaker is meant: a panel's (true) or this PC's.
+fn place(rest: &[&str]) -> Option<bool> {
+    let to = rest.iter().copied().filter(|x| !matches!(*x, "of" | "speaker" | "speakers" | "sound" | "audio" | "output" | "main" | "side" | "cockpit" | "default")).collect::<Vec<_>>().join(" ");
+    match to.as_str() {
+        "panel" | "panel's" | "panels" | "screen" | "display" | "touchscreen" | "cyd" => Some(true),
+        "windows" | "system" | "pc" | "computer" | "desktop" | "pc's" | "computer's" | "headset" | "headphones" => Some(false),
+        // "On the speakers" is this PC's; "on the cockpit speaker" a panel's.
+        "" if rest.contains(&"cockpit") => Some(true),
+        "" if rest.contains(&"speakers") => Some(false),
+        _ => None,
+    }
+}
+
 /// The panel stream's frames after `seq` (and the sequence number to ask from next time).
 pub fn panel_frames(after: u64) -> (u64, Vec<Vec<u8>>) {
     let q = PANEL_AUDIO.lock().expect("radio");
     let end = q.0 + q.1.len() as u64;
-    if !PLAYING.load(Ordering::Relaxed) || !TO_PANEL.load(Ordering::Relaxed) {
+    if !(PLAYING.load(Ordering::Relaxed) && TO_PANEL.load(Ordering::Relaxed)) && VOICES.load(Ordering::Relaxed) == 0 {
         return (end, Vec::new());
     }
     let from = after.max(q.0);
     // A panel that fell behind starts at the newest few, not a second late.
-    let from = from.max(end.saturating_sub(16));
+    let from = from.max(end.saturating_sub(24));
     (end, q.1.iter().skip((from - q.0) as usize).cloned().collect())
 }
 
@@ -2337,5 +2476,52 @@ mod tests {
         }
         println!("title {title:?}, {frames} frames at {rate} Hz");
         assert!(frames > 100 && rate == 44100);
+    }
+
+    #[test]
+    fn her_voice_on_a_panel() {
+        use std::sync::Arc;
+        let tone: Vec<i16> = (0..24_000).map(|i| ((i as f32 * 0.12).sin() * 8000.0) as i16).collect();
+        // A second of it, and what a panel is sent meanwhile.
+        let run = |cut_ms: Option<u64>| {
+            let stop = Arc::new(AtomicBool::new(false));
+            let (tone, s) = (tone.clone(), Arc::clone(&stop));
+            let mut seq = panel_frames(0).0;
+            let t0 = Instant::now();
+            let h = std::thread::spawn(move || speak(&tone, 24_000, 1.0, &s, |w| assert_eq!(w.as_millis(), 120)));
+            let mut got: Vec<(Duration, Vec<u8>)> = Vec::new();
+            while !h.is_finished() {
+                if cut_ms.is_some_and(|c| t0.elapsed() > Duration::from_millis(c)) {
+                    stop.store(true, Ordering::Relaxed);
+                }
+                let (n, f) = panel_frames(seq);
+                seq = n;
+                got.extend(f.into_iter().map(|f| (t0.elapsed(), f)));
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            h.join().unwrap();
+            (t0.elapsed().as_millis(), got)
+        };
+        let (ms, got) = run(None);
+        let sent: usize = got.iter().map(|g| g.1.len()).sum();
+        // All of it and its silent end, the first of it enough for the panel to start on.
+        assert!((16_000 + VOICE_TAIL - 400..=16_000 + VOICE_TAIL + 400).contains(&sent), "{sent}");
+        let early: usize = got.iter().filter(|g| g.0.as_millis() < 40).map(|g| g.1.len()).sum();
+        assert!((6800..=8192).contains(&early), "{early}");
+        assert!((1050..1600).contains(&ms), "{ms} ms");
+        assert!(got[4].1.iter().any(|b| *b != mulaw(0)) && got.last().unwrap().1.iter().all(|b| *b == mulaw(0)));
+        // Cut short: over at once, the last message an empty one.
+        let (ms, got) = run(Some(300));
+        assert!(ms < 700 && got.last().unwrap().1.is_empty(), "{ms} ms");
+        assert_eq!(VOICES.load(Ordering::Relaxed), 0);
+        // With the radio on the panel too, into its own messages.
+        *VOICE.lock().unwrap() = Some(Voice { id: 0, pcm: vec![1000; 500], pos: 0 });
+        let mut f = vec![32_000i16; PANEL_FRAME];
+        mix_voice(&mut f);
+        assert!(f.iter().all(|s| *s == i16::MAX));
+        let mut f = vec![-100i16; PANEL_FRAME];
+        mix_voice(&mut f);
+        assert_eq!((f[0], f[99], f[100]), (900, 900, -100));
+        *VOICE.lock().unwrap() = None;
     }
 }

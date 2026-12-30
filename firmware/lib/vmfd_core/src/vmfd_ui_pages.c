@@ -4464,7 +4464,7 @@ static void aux_cb(lv_event_t *e) {
 static void bright_cb(lv_event_t *e) {
     lv_obj_t *sl = lv_event_get_current_target(e);
     g_settings.brightness = (uint8_t)lv_slider_get_value(sl);
-    vmfd_board_set_brightness(g_settings.brightness);
+    ui_apply_brightness();
     if (lv_event_get_code(e) == LV_EVENT_RELEASED) ui_save_settings();
 }
 

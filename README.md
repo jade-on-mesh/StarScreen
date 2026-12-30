@@ -108,6 +108,19 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 - **Request only where it works.** The Radio page shows the button with The People's Radio picked; no other station
   takes requests, so there it goes and the other buttons share the room.
 
+- **Your companion on a panel's speaker.** Options › Voice and companion › *Speakers* now has *A panel's speaker*, or say
+  *"switch your voice to the panel speaker"* and *"switch your voice to Windows"*. The radio only dips for her when both
+  come from the same place. With no such panel connected, your PC plays her as before.
+- **"Brief me".** Where you left your ship, the contracts that are open, what's next on tonight's plan, any event that's
+  on, and the radio, in one answer.
+- **Night dimming.** Options › Panels: every panel and tablet darker in the evening and brighter in the morning, at the
+  times you set, by a share of its own brightness. Off until you turn it on.
+- **Sound on the 5" and 7" CrowPanel Advance.** Plug a speaker into SPK and set the function switches on the back to 0 0
+  (microphone and speaker): cockpit sounds, the radio and your companion play on it. The speaker shares its pins with the
+  socket for a wireless module, so it's one or the other. *Not yet tried on a real panel.*
+- **Brightness on newer 7" CrowPanel Advance boards (V1.3 and later).** They take other commands than V1.2 and hardly
+  dimmed at all. The panel now finds out which it is; if it can't tell, unplug it for a moment and plug it in again.
+
 ## New in 2.0.23
 
 - **Move the radio by voice.** *"Switch the radio to the panel speaker"*, *"switch the radio to Windows"* (or *"to
@@ -638,7 +651,7 @@ Telemetry stays on your PC and the panels plugged into it. Support and privacy q
 | Board | Layout | Sound | Connect |
 |---|---|---|---|
 | Waveshare ESP32-S3-Touch-LCD-7 (800×480) | Full MFD: 17 pages, page rail, action rail, caution strip | None built in; a buzzer or vibration motor on the Sensor header's GPIO6 (pick it in SET) | The port marked **USB** (native USB), not UART |
-| Elecrow CrowPanel Advance 7.0" (800×480 IPS) | Full MFD, like the Waveshare | None used; a buzzer or vibration motor on the I/O header's GPIO19 | Its USB-C port (CH340) |
+| Elecrow CrowPanel Advance 7.0" (800×480 IPS) | Full MFD, like the Waveshare | Speaker on its SPK connector (onboard I²S amplifier; function switches at 0 0), or a buzzer or vibration motor on the I/O header's GPIO19 | Its USB-C port (CH340) |
 | Elecrow CrowPanel Advance 5.0" (800×480 IPS) | Full MFD, like the Waveshare | As the 7.0" | Its USB-C port (CH340) |
 | Elecrow CrowPanel Advance 3.5" (480×320) | The same MFD, compact | Speaker on its SPK connector (onboard I²S amplifier) | Its USB-C port |
 | ESP32-32E 4.0" "CYD" E32R40T / E32N40T (320×480) | Side panel: master caution, 10 lamps, power, gear, IFCS | Speaker on its speaker connector (DAC and onboard amplifier) | Its USB-C port |
@@ -1001,7 +1014,7 @@ parts follow the game's own animations at the game's speed.
 </p>
 
 The **RADIO** page and **Options › Radio** play internet radio through your PC's sound output or the
-speaker of a panel that has one (CrowPanel 3.5", CYD 2.8" and 4"). Eight stations are in:
+speaker of a panel that has one (CrowPanel Advance 3.5", 5" and 7", CYD 2.8" and 4"). Eight stations are in:
 
 | Station | In the 'verse | Say |
 |---|---|---|
@@ -1021,7 +1034,7 @@ Touch a station's logo at the bottom of the RADIO page (swipe the row for more),
 or say it after *computer* or to your companion. *Put on*, *tune to* and *switch to* work like
 *play*, and so do the frequencies (*tune to 305.5*). *Play the radio* always means The People's
 Radio; the Play button starts the station you had last. *Stop the radio*, *turn it up* and *turn it
-down* do as they say, and the radio dips while the companion talks (not on a panel's speaker). (The small CYD panels show the
+down* do as they say, and the radio dips while the companion talks, when both play in the same place. (The small CYD panels show the
 stations by name: they have no memory for pictures.)
 
 Ask for a kind of music and it finds the station: *give me a rock station*, *I'd like to hear some
@@ -1066,8 +1079,8 @@ talk key, and **Save**. Windows only for listening and speaking.
   [Star Citizen Wiki](https://starcitizen.tools) (CC BY-SA) fills in what the Galactapedia doesn't
   cover. It answers in character in a sentence or three. The conversation shows in the app.
 - **Speakers:** pick where the companion's voice plays (Options › Voice companion › *Speakers*): your
-  speakers, a headset or any other output, with *Test* to hear which is which. If the one you picked
-  is unplugged, the default plays it.
+  speakers, a headset or any other output, or the speaker of a panel, with *Test* to hear which is which.
+  If the one you picked is unplugged, your PC's default plays it.
 - **Your own game stays home.** Questions about your ship and session (fuel, arrival, who is
   shooting, where you are, status, best contract, trade run, this rock, servers) are caught before
   anything is sent and answered on your PC by the Windows voice. The brain gets your words and the
@@ -1497,6 +1510,8 @@ against each vendor's published pins and timings but haven't run on the hardware
   I²C header; check the board's schematic.
 - **CrowPanel Advance 3.5":** pins from Elecrow's V1.2–V1.4 driver. Older revisions differ.
   Speaker: I²S on GPIO13/11/12 with the amplifier on GPIO21 (active low), from Elecrow's audio lesson.
+- **CrowPanel Advance 5" and 7" speaker:** I²S on GPIO5/6/4; the amplifier's mute is a command to the STC8 at I²C 0x30,
+  and which one depends on the board's version (`board_crowadv_rgb.h`), from Elecrow's lessons.
 - **CYD speaker:** DAC on GPIO26, amplifier enable GPIO4 (active low), from lcdwiki.
 - **Voice** needs a Windows speech recogniser for your language (Settings › Time & language ›
   Speech). Spoken warnings work without one.

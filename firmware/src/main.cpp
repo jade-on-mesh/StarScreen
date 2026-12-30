@@ -108,6 +108,9 @@ extern "C" bool vmfd_board_has_speaker(void) {
 }
 
 extern "C" const char *vmfd_board_id(void) { return VMFD_BOARD_ID; }
+#ifdef BOARD_NOTE
+extern "C" const char *vmfd_board_note(void) { return BOARD_NOTE; }
+#endif
 
 extern "C" const char *vmfd_board_aux_pin_name(void) {
 #ifdef BOARD_AUX_PIN
@@ -118,6 +121,7 @@ extern "C" const char *vmfd_board_aux_pin_name(void) {
 }
 
 static volatile uint32_t s_audio_last_busy;
+static volatile bool s_audio_heard;   // something has been played since the start
 
 #ifdef BOARD_AUDIO_DAC
 // The ESP32's own DAC runs from 160 MHz divided by (rate x 32), and the divider holds no more than 255. The
@@ -149,7 +153,7 @@ static void audio_task(void *arg) {
     for (;;) {
         vmfd_audio_render(mono, 256);
         bool busy = vmfd_audio_busy();
-        if (busy) s_audio_last_busy = millis();
+        if (busy) { s_audio_last_busy = millis(); s_audio_heard = true; }
 #if defined(BOARD_AUDIO_I2S) || defined(BOARD_AUDIO_DAC)
         // The amplifier is on only while there is something to hear (no hiss in between).
         bool want = millis() - s_audio_last_busy < 300;
@@ -247,6 +251,9 @@ static void aux_tick(void) {
         tone_now = 0;
         motor = false;
         if (mode == 1) { ledcSetup(0, 2000, 10); ledcAttachPin(BOARD_AUX_PIN, 0); ledcWrite(0, 0); }
+#ifdef BOARD_AUX_REST_HIGH
+        else if (mode == 0) pinMode(BOARD_AUX_PIN, INPUT_PULLUP);
+#endif
         else { pinMode(BOARD_AUX_PIN, OUTPUT); digitalWrite(BOARD_AUX_PIN, LOW); }
     }
     if (mode == 1) {
@@ -260,6 +267,16 @@ static void aux_tick(void) {
         bool m = vmfd_audio_haptic();
         if (m != motor) { digitalWrite(BOARD_AUX_PIN, m ? HIGH : LOW); motor = m; }
     }
+#endif
+}
+
+// An amplifier switched over the touch chip's bus, so from this loop. It stays on for some seconds
+// after the last sound: switching it takes a moment, and the start of the next would be missed.
+static void amp_tick(void) {
+#ifdef BOARD_AMP_CMD
+    static int on = -1;
+    int want = s_audio_heard && millis() - s_audio_last_busy < 8000;
+    if (want != on) { board_amp(lcd, want); on = want; }
 #endif
 }
 
@@ -803,6 +820,7 @@ void loop() {
     lv_timer_handler();
     vmfd_heap_probe("after drawing the screen");
     aux_tick();
+    amp_tick();
 #ifdef BOARD_WIFI_OTA
     mem_service();
     accept_after_boot();

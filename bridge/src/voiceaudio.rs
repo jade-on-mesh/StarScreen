@@ -12,8 +12,46 @@ pub static VOLUME: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::ne
 /// default). Matched loosely, so a device that's been renamed by Windows still works.
 pub static OUTPUT: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
+/// In front of `OUTPUT` when the voice plays on a panel's speaker. What follows is this PC's output:
+/// used while no such panel is connected, and gone back to when the voice moves back.
+pub const PANEL: &str = "panel:";
+
 fn output() -> Option<String> {
-    OUTPUT.lock().ok().map(|o| o.trim().to_owned()).filter(|o| !o.is_empty())
+    OUTPUT.lock().ok().map(|o| pc_output(&o).to_owned()).filter(|o| !o.is_empty())
+}
+
+/// The output on this PC in an output setting.
+pub fn pc_output(o: &str) -> &str {
+    o.strip_prefix(PANEL).unwrap_or(o).trim()
+}
+
+/// The setting, moved to a panel's speaker or back to this PC.
+pub fn moved(o: &str, panel: bool) -> String {
+    format!("{}{}", if panel { PANEL } else { "" }, pc_output(o))
+}
+
+/// Whether the companion's voice plays on a panel now: it's set to, and one with a speaker is there.
+pub fn on_panel() -> bool {
+    OUTPUT.lock().is_ok_and(|o| o.starts_with(PANEL)) && crate::radio::panel_ready()
+}
+
+/// How long after it's sent the voice playing now is heard (a panel's buffer), in ms.
+pub static DELAY_MS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// The companion's voice, where it's set to play: a panel's speaker or this PC.
+pub fn play_voice(samples: &[i16], rate: u32, stop: &AtomicBool) -> Result<()> {
+    if !on_panel() {
+        DELAY_MS.store(0, std::sync::atomic::Ordering::Relaxed);
+        return play(samples, rate, stop);
+    }
+    let v = f32::from(VOLUME.load(std::sync::atomic::Ordering::Relaxed).min(100)) / 100.0;
+    crate::radio::speak(samples, rate, v, stop, |wait| {
+        DELAY_MS.store(wait.as_millis() as u32, std::sync::atomic::Ordering::Relaxed);
+        if let Some(s) = SHOWN.lock().expect("shown").as_mut() {
+            s.zero = Some(std::time::Instant::now() + wait);
+        }
+    });
+    Ok(())
 }
 
 /// The sound outputs the companion can play on (Windows' wave outputs; PulseAudio/PipeWire sinks).
@@ -59,7 +97,7 @@ fn played(samples: u64, rate: u32) {
 pub fn play_shown(samples: &[i16], rate: u32, stop: &AtomicBool) -> Result<()> {
     let seq = SHOWN_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     *SHOWN.lock().expect("shown") = Some(Shown { seq, env: envelope(samples, rate), zero: None });
-    let r = play(samples, rate, stop);
+    let r = play_voice(samples, rate, stop);
     *SHOWN.lock().expect("shown") = None;
     r
 }

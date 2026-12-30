@@ -395,6 +395,16 @@ pub fn whats_on(key: &str) -> String {
     on_line(&week(), chrono::Utc::now().timestamp(), wanted, clock)
 }
 
+/// The radio, for the briefing: what's playing, or the show on The People's Radio when it's off.
+pub fn briefly() -> String {
+    if crate::radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed) {
+        let (name, title) = (crate::radio::STATION.lock().expect("radio").clone(), crate::radio::TITLE.lock().expect("radio").clone());
+        return if title.is_empty() { format!("You're listening to {name}.") } else { format!("You're listening to {name}: {title}.") };
+    }
+    let now = chrono::Utc::now().timestamp();
+    airing(&week(), now).map_or(String::new(), |s| format!("On The People's Radio, {} is on until {}.", s.show, clock(s.end)))
+}
+
 /// The show that's on and the next, for the panels, while The People's Radio is the station picked.
 pub fn publish(at: u8, snap: &mut crate::snapshot::Snapshot) {
     use crate::fields_gen::id;
