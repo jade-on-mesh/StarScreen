@@ -105,6 +105,8 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 - **Place names stay whole in StarTrip.** On some screens the location card broke *Spaceport* into pieces.
 - **StarTrip and others on a 2.8" CYD stood upright:** the columns at the sides are slimmer, and the page gets the room.
 - **Lists of destinations** stay readable under your finger.
+- **Request only where it works.** The Radio page shows the button with The People's Radio picked; no other station
+  takes requests, so there it goes and the other buttons share the room.
 
 ## New in 2.0.23
 

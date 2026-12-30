@@ -4607,7 +4607,8 @@ static void build_page(void) {
         int n = (int)lv_obj_get_child_count(s_actions), gap = lv_obj_get_style_pad_column(s_actions, 0), W = lv_obj_get_content_width(s_actions), sum = gap * (n - 1), shown = 0;
         for (int i = 0; i < n; i++) if (!lv_obj_has_flag(lv_obj_get_child(s_actions, i), LV_OBJ_FLAG_HIDDEN)) { sum += lv_obj_get_width(lv_obj_get_child(s_actions, i)); shown++; } else sum -= gap;
         int each = shown ? (W - gap * (shown - 1)) / shown : 0;
-        if (sum > W && each >= (g_compact ? 44 : 72))
+        // (The radio's are four or five, by the station: they always fill the row.)
+        if ((sum > W || s_page == PG_RADIO) && each >= (g_compact ? 44 : 72))
             for (int i = 0; i < n; i++) lv_obj_set_width(lv_obj_get_child(s_actions, i), each);
     }
     ui_nav_symbols(s_actions);

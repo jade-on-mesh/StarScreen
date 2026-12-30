@@ -678,7 +678,7 @@ The TIME page has two views. **Waiting on** has everything you're waiting for, s
 |---|---|
 | **A station's logo** | Plays it. Swipe the row for more. |
 | **Play**, **Stop** | The station you had last. |
-| **Request** | Search The People's Radio's library and ask for a song. |
+| **Request** | Search The People's Radio's library and ask for a song. It's there while The People's Radio is picked: the other stations don't take requests. |
 | **Vol +**, **Vol −** | Louder, quieter. |
 | **The waveform** | Changes how it looks: bars, fine lines, a 32-band equaliser, then two of 64 bands: **Rainbow**, each band its own colour, and **Cover**, in the colours of the cover or the station's logo. Last, **Pastel**: 128 bands from light pink through white and light blue to pale violet. |
 

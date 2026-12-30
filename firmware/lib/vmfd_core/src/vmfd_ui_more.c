@@ -322,7 +322,8 @@ static struct {
     int r_selected;
     uint32_t r_last_seek;
     // radio
-    lv_obj_t *rd_box, *rd_art, *rd_disc, *rd_station, *rd_title, *rd_status, *rd_wave, *rd_show, *rd_ask, *rd_txt;
+    lv_obj_t *rd_box, *rd_art, *rd_disc, *rd_station, *rd_title, *rd_status, *rd_wave, *rd_show, *rd_txt;
+    bool rd_ask;   // the page was built with a Request button
     uint32_t rd_fit;
     int32_t rd_art_gen;
     // The row of stations under the waveform.
@@ -2914,6 +2915,13 @@ static void rd_strip_update(void) {
     }
 }
 
+// Song requests go to The People's Radio (always first in the list): no button for them on another station.
+static bool rd_takes_requests(void) {
+    int32_t at = 0;
+    vmfd_get_i(VF_RADIO_STATION_AT, &at);
+    return at == 0 && vmfd_get_s(VF_SONG_NOTE) != NULL;
+}
+
 static void build_radio(void) {
     lv_obj_t *col = ui_box(s_content);
     lv_obj_set_size(col, LV_PCT(100), LV_PCT(100));
@@ -2986,8 +2994,8 @@ static void build_radio(void) {
     M.rd_at = -1;
     ui_action_btn(s_rail, "Play", "starscreen_radio_play", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Stop", "starscreen_radio_stop", NULL, BTN_TAP);
-    M.rd_ask = ui_nav_btn(s_rail, "Request", ui_songs_cb, NULL, false);
-    lv_obj_add_flag(M.rd_ask, LV_OBJ_FLAG_HIDDEN);
+    M.rd_ask = rd_takes_requests();
+    if (M.rd_ask) ui_nav_btn(s_rail, "Request", ui_songs_cb, NULL, false);
     ui_action_btn(s_rail, "Vol +", "starscreen_radio_up", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Vol -", "starscreen_radio_down", NULL, BTN_TAP);
     M.rd_art_gen = -1;
@@ -3053,7 +3061,10 @@ static void update_radio(void) {
     else snprintf(air, sizeof air, "On the air");
     ui_set_text(M.rd_status, !on ? (M.rd_n ? "Off. Tap Play or a station." : "Off. Tap Play to listen.") : fx_radio_level(0, &lv) ? air : "Tuning in...");
     rd_strip_update();
-    show(M.rd_ask, vmfd_get_s(VF_SONG_NOTE) != NULL);
+    if (M.rd_ask != rd_takes_requests()) {   // built again, so the buttons that stay share the room
+        M.rd_ask = !M.rd_ask;
+        ui_rebuild_soon();
+    }
     {
         // The People's Radio's shows: the one on now, and the next.
         char a[FMAX][FLEN], b[FMAX][FLEN], s[176] = "";
