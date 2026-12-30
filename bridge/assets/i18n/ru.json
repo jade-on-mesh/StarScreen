@@ -372,7 +372,7 @@
   "opt.planetfab_dir": "Карты PlanetFab",
   "opt.planetfab_dir.note_html": "Где хранятся карты из раздела <b>«Карты планет»</b> ниже (или ваши собственные равнопромежуточные экспорты PlanetFab). Они читаются с этого ПК и никуда не передаются. Без них StarScreen рисует каждое тело по-своему.",
   "opt.versemfd": "Использовать VerseGuide (через VerseMFD)",
-  "opt.versemfd.note": "Когда VerseGuide выдаёт позицию, его карточка места, направления и путеводитель по курсу заменяют собственные данные StarScreen. Нужны VerseMFD с VerseGuide Desktop и добавленный в VerseMFD модуль StarScreen (ожидает проверки VerseGuide).",
+  "opt.versemfd.note": "Когда VerseGuide выдаёт позицию, его карточка места, направления и путеводитель по курсу заменяют собственные данные StarScreen. Нужны VerseMFD с VerseGuide Desktop и добавленный в VerseMFD модуль StarScreen (StarScreen Touchscreens, есть в его Marketplace).",
   "opt.versemfd_port": "Порт модуля",
   "opt.wing_title": "Крыло",
   "opt.keys.title": "Клавиши для команд",

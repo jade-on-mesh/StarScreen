@@ -1380,12 +1380,14 @@ checked unchanged in 4.10.3; `tools/gen_mining_table.py` regenerates them.
 
 ## VerseMFD and VerseGuide (optional)
 
-[VerseMFD](https://mfd.verseguide.com) users can feed StarScreen's touchscreens through the module in
-`integrations/versemfd-module/`: it forwards VerseMFD's VerseGuide values (location card, directions,
+[VerseMFD](https://mfd.verseguide.com) users can feed StarScreen's touchscreens through the
+**StarScreen Touchscreens** module, on the
+[VerseMFD Marketplace](https://mfd.verseguide.com/#/marketplace/modules?open=starscreen-g4haf) (its source is in
+`integrations/versemfd-module/`): it forwards VerseMFD's VerseGuide values (location card, directions,
 heading guide, sun) to the bridge. Turn it on in the app's **Options → Navigation** (**Use VerseGuide
-instead**), add the module in VerseMFD, and keep VerseGuide Desktop running: when VerseGuide gives a
+instead**), press **Add to VerseMFD** on the module's Marketplace page, and keep VerseGuide Desktop running: when VerseGuide gives a
 position, its card and directions replace StarScreen's own (the destination picker and the rest
-stay). The module is waiting for VerseGuide's review. Everything stays on your PC. This is the only route StarScreen uses for VerseGuide, as
+stay). VerseGuide has reviewed and approved the module. Everything stays on your PC. This is the only route StarScreen uses for VerseGuide, as
 VerseGuide asked.
 
 ## Planets and moons
