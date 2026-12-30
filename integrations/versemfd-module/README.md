@@ -27,7 +27,7 @@ VerseGuide (LordSkippy) has said VerseGuide's data may reach StarScreen through 
 on VerseMFD's Marketplace, limited to `plugins.verseguide` and `127.0.0.1:2955`.
 
 Version 1.0.0 was submitted to the Marketplace on 29 December 2026 as `starscreen-g4haf` and is waiting for review.
-Until it's approved, VerseMFD gives a copy installed by hand empty VerseGuide values. 1.0.1, here, has a clearer
+Until it's approved, VerseMFD gives a copy installed by hand empty VerseGuide values. 2.0.0, here, has a clearer
 status line and the Marketplace's description; it goes up as an update later, and every version is reviewed.
 
 To test a changed version before its review: mfd.verseguide.com/#/marketplace/access starts a 7-day test for a

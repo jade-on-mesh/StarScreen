@@ -87,7 +87,7 @@ vmfd.onWs(function (e) {
   if (e.id !== ws) return;
   if (e.type === "open") {
     connecting = false;
-    send({ t: "hello", app: "VerseMFD module starscreen", version: "1.0.1" });
+    send({ t: "hello", app: "VerseMFD module starscreen", version: "2.0.0" });
     send({ t: "vg", snapshot: true, values: full });
     status(liveStatus());
   } else if (e.type === "message") {
