@@ -93,8 +93,43 @@ impl Drop for Link {
     }
 }
 
-trait Stream: Read + Write {}
-impl<T: Read + Write> Stream for T {}
+/// (Its timeouts are set on the connection itself: on Windows, one set on a `try_clone` stays there.)
+enum Stream {
+    Plain(TcpStream),
+    Tls(Box<rustls::StreamOwned<rustls::ClientConnection, TcpStream>>),
+}
+
+impl Stream {
+    fn wait(&self, ms: u64) {
+        let s = match self {
+            Stream::Plain(s) => s,
+            Stream::Tls(s) => &s.sock,
+        };
+        let _ = s.set_read_timeout(Some(Duration::from_millis(ms)));
+    }
+}
+impl Read for Stream {
+    fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            Stream::Plain(s) => s.read(b),
+            Stream::Tls(s) => s.read(b),
+        }
+    }
+}
+impl Write for Stream {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        match self {
+            Stream::Plain(s) => s.write(b),
+            Stream::Tls(s) => s.write(b),
+        }
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            Stream::Plain(s) => s.flush(),
+            Stream::Tls(s) => s.flush(),
+        }
+    }
+}
 
 fn session(server: &str, keys: &Keys, rx: &Receiver<Out>, tx: &Sender<In>, state: &AtomicU8, stop: &AtomicBool) -> Result<(), String> {
     let (scheme, rest) = server.split_once("://").ok_or("the address isn't one")?;
@@ -104,10 +139,8 @@ fn session(server: &str, keys: &Keys, rx: &Receiver<Out>, tx: &Sender<In>, state
     let tcp = TcpStream::connect_timeout(&addr, Duration::from_secs(8)).map_err(|_| format!("nothing answers at {host}"))?;
     let _ = tcp.set_nodelay(true);
     // (Long while shaking hands, then short, to look in on what's to be sent.)
-    let _ = tcp.set_read_timeout(Some(Duration::from_secs(10)));
     let _ = tcp.set_write_timeout(Some(Duration::from_secs(10)));
-    let timed = tcp.try_clone().map_err(|e| e.to_string())?;
-    let stream: Box<dyn Stream> = if scheme == "wss" {
+    let stream = if scheme == "wss" {
         let roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
         #[allow(deprecated)]
         let cfg = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
@@ -116,14 +149,15 @@ fn session(server: &str, keys: &Keys, rx: &Receiver<Out>, tx: &Sender<In>, state
             .with_root_certificates(roots)
             .with_no_client_auth();
         let name = host.to_owned().try_into().map_err(|_| "the address isn't one".to_owned())?;
-        Box::new(rustls::StreamOwned::new(rustls::ClientConnection::new(Arc::new(cfg), name).map_err(|e| e.to_string())?, tcp))
+        Stream::Tls(Box::new(rustls::StreamOwned::new(rustls::ClientConnection::new(Arc::new(cfg), name).map_err(|e| e.to_string())?, tcp)))
     } else {
-        Box::new(tcp)
+        Stream::Plain(tcp)
     };
+    stream.wait(10_000);
     let (mut ws, _) = tungstenite::client(format!("{server}/"), stream).map_err(|_| format!("{host} answers, but isn't a friends server"))?;
     let lost = |_: tungstenite::Error| "the connection was lost".to_owned();
     ws.send(Message::Binary(keys.room.to_vec())).map_err(lost)?;
-    let _ = timed.set_read_timeout(Some(Duration::from_millis(100)));
+    ws.get_ref().wait(100);
     while rx.try_recv().is_ok() {}
     state.store(ONLINE, Ordering::Relaxed);
     let _ = tx.send(In::Online);
