@@ -854,7 +854,7 @@ On the **round gauge**, touch for the next reading and hold for the one before: 
 
 ![The keyboard's deck: flying, radio, navigation, a missile warning and a quantum jump](manual/galleon.webp)
 
-StarScreen can run this keyboard's deck and its lights. Close Corsair's Stream Deck app first, as only one program can have the deck. Then open **Options › Panels**, find **Corsair Galleon 100 SD keyboard**, and switch on **Use the deck** and **Light the keyboard**. StarScreen takes them when the game starts and gives them back when it closes.
+StarScreen can run this keyboard's deck and its lights. This is experimental: it hasn't been tried on a real one yet. Close Corsair's Stream Deck app first, as only one program can have the deck. Then open **Options › Panels**, find **Corsair Galleon 100 SD keyboard**, and switch on **Use the deck** and **Light the keyboard**. StarScreen takes them when the game starts and gives them back when it closes.
 
 | On the deck | What it does |
 |---|---|
