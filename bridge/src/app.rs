@@ -916,6 +916,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
         ("POST", "/api/quit") => {
             json_ok(&stream, &json!({"ok": true}))?;
             std::thread::sleep(Duration::from_millis(200));
+            crate::deck::let_go();
             crate::localllm::stop();
             std::process::exit(0);
         }
@@ -1196,6 +1197,15 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e}")})),
             }
         }
+        ("GET", "/api/deck") => {
+            let c = crate::deck::CONFIG.lock().expect("deck config").clone();
+            let (deck, lights) = crate::deck::STATUS.lock().expect("deck status").clone();
+            json_ok(&stream, &json!({"ok": true, "config": c, "deck": deck, "lights": lights}))
+        }
+        ("POST", "/api/deck") => match serde_json::from_value::<crate::deck::Config>(body["config"].clone()).map_err(anyhow::Error::from).and_then(|c| Ok(crate::deck::save(&crate::paths::data_dir(), c)?)) {
+            Ok(()) => json_ok(&stream, &json!({"ok": true})),
+            Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),
+        },
         ("GET", "/api/lights") => {
             let c = crate::lights::CONFIG.lock().expect("lights").clone();
             let st = crate::lights::STATUS.lock().expect("lights status").clone();
@@ -2213,6 +2223,7 @@ pub(crate) fn png_uri(png: &[u8]) -> String {
 }
 
 fn restart() {
+    crate::deck::let_go();
     std::thread::sleep(Duration::from_millis(300));
     if let Ok(exe) = std::env::current_exe() {
         // The new copy waits for this one's port; this one leaves at once.

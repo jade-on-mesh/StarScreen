@@ -55,6 +55,9 @@ pub struct Sure(Option<Pending>);
 
 pub static SURE: Mutex<Sure> = Mutex::new(Sure(None));
 
+/// Yes or no pressed on a key (the deck), waiting to be acted on.
+pub static PRESSED: Mutex<Option<bool>> = Mutex::new(None);
+
 impl Sure {
     /// Holds a command until it's confirmed. False: it's being asked about this very moment.
     pub fn hold(&mut self, phrase: &'static str, cmd: Cmd, now: Instant) -> bool {
@@ -74,6 +77,11 @@ impl Sure {
 
     pub fn waiting(&self, now: Instant) -> bool {
         self.0.as_ref().is_some_and(|p| now.duration_since(p.at) < WAIT)
+    }
+
+    /// What's being asked about, for a key to answer.
+    pub fn about_what(&self, now: Instant) -> Option<&'static str> {
+        self.0.as_ref().filter(|p| now.duration_since(p.at) < WAIT).map(|p| p.phrase)
     }
 
     /// Whether what waits is the answer to a missile (missile.rs): more words mean yes to that.

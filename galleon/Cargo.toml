@@ -15,6 +15,10 @@ name = "StarScreen-Galleon-Test"
 path = "src/test_program.rs"
 
 [dependencies]
+tiny-skia = "0.12"
+ab_glyph = "0.2"
+jpeg-encoder = "0.7"
+
 [target.'cfg(windows)'.dependencies]
 hidapi = { version = "2.6", default-features = false, features = ["windows-native"] }
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp"] }
@@ -23,6 +27,7 @@ windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_
 hidapi = { version = "2.6", default-features = false, features = ["linux-native-basic-udev"] }
 
 [dev-dependencies]
+png = "0.17"
 jpeg-decoder = { version = "0.3", default-features = false }
 
 [profile.release]

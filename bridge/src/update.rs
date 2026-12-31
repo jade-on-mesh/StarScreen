@@ -310,6 +310,7 @@ impl Updater {
         }
         tracing::info!("updated the bridge to {}; starting it again", rel.version);
         crate::radio::leave_note(&crate::paths::data_dir());
+        crate::deck::let_go();
         std::process::Command::new(&exe).args(&args).spawn().context("starting the new bridge")?;
         crate::localllm::stop();
         std::process::exit(0);

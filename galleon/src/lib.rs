@@ -2,6 +2,8 @@
 pub mod device;
 #[cfg(test)]
 pub mod fake;
+pub mod icons;
+pub mod look;
 pub mod proto;
 pub mod trial;
 #[cfg(any(windows, target_os = "linux"))]

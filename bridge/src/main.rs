@@ -15,6 +15,7 @@ mod voicecat;
 mod watches;
 mod orglogo;
 mod landing;
+mod deck;
 mod demo;
 mod extras;
 mod face;
@@ -718,6 +719,7 @@ async fn main() -> Result<()> {
             tracing::info!("{e:#}");
         }
     }
+    deck::start(pub_rx.clone(), act_tx.clone(), shared.clone());
     if let Some(path) = &args.record_wire {
         let link = panels::RecordLink::create(path).with_context(|| format!("can't create {}", path.display()))?;
         let (p, a, sh) = (pub_rx.clone(), act_tx.clone(), shared.clone());
@@ -1884,6 +1886,31 @@ async fn main() -> Result<()> {
         // Voice commands.
         if let Some(v) = &mut voice {
             v.tune(sure::SURE.lock().expect("sure").waiting(now));
+            // Yes or no on the deck's keys.
+            let pressed = sure::PRESSED.lock().expect("sure").take();
+            if let Some(yes) = pressed {
+                let evading = sure::SURE.lock().expect("sure").evading(now);
+                let held = sure::SURE.lock().expect("sure").take(now);
+                if let Some((phrase, cmd)) = held {
+                    tracing::info!("deck: sure? {} ({phrase})", if yes { "yes" } else { "no" });
+                    if evading {
+                        if yes {
+                            missiles.go(&live, now);
+                        }
+                    } else {
+                        let line = if yes { sure::about(&cmd).map_or("Done.", |a| a.done) } else { sure::declined(Some(&cmd)) };
+                        match &companion {
+                            Some(c) => {
+                                let _ = c.tx.send(companion::Req::Line(line));
+                            }
+                            None => v.say(line),
+                        }
+                        if yes {
+                            todo.push((phrase, cmd, false, true));
+                        }
+                    }
+                }
+            }
             while let Ok(h) = v.rx.try_recv() {
                 match h {
                     voice::Heard::Ready => {
@@ -3365,6 +3392,7 @@ async fn main() -> Result<()> {
     }
 
     task.abort();
+    deck::let_go();
     // Give the recorder a moment to flush its last chunk.
     tokio::time::sleep(Duration::from_millis(200)).await;
     drop(source);

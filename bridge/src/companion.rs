@@ -120,6 +120,12 @@ pub struct Status {
 /// Set by the app when the settings change, or to say a test line.
 pub static RELOAD: AtomicBool = AtomicBool::new(false);
 pub static TEST: AtomicBool = AtomicBool::new(false);
+/// Her key on the keyboard's deck is held: the same as the push-to-talk key.
+pub static DECK_TALK: AtomicBool = AtomicBool::new(false);
+
+fn talk_held(ptt: Option<i32>) -> bool {
+    DECK_TALK.load(Ordering::Relaxed) || ptt.is_some_and(voiceaudio::key_down)
+}
 
 /// Adds the ship's own (local) answer to the conversation shown in the app.
 pub fn note_ship(text: &str) {
@@ -337,8 +343,7 @@ impl Companion {
 
     /// Call often: starts listening when the push-to-talk key goes down.
     pub fn poll_ptt(&mut self) {
-        let Some(vk) = self.cfg.ptt else { return };
-        let down = voiceaudio::key_down(vk);
+        let down = talk_held(self.cfg.ptt);
         if down && !self.ptt_was && STATUS.lock().expect("companion").state == 4 {
             INTERRUPT.store(true, Ordering::Relaxed);
         }
@@ -887,7 +892,7 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, back: Duration,
     let audio = voiceaudio::listen(back, &mut |s, t| {
         if ptt {
             // Until the key is let go (at least half a second, at most 30 s).
-            return t > Duration::from_secs(30) || (t > Duration::from_millis(500) && !vk.is_some_and(voiceaudio::key_down));
+            return t > Duration::from_secs(30) || (t > Duration::from_millis(500) && !talk_held(vk));
         }
         // Wake word: until you've stopped speaking for 1.2 s, or nothing for as long as she waits, or 15 s.
         let lvl = voiceaudio::level(s, (RATE / 10) as usize);
@@ -1240,6 +1245,14 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, back: Duration,
         };
         log_line("ai", line);
         return cached(cfg, data_dir, line, stop).map(|_| None);
+    }
+    // "Which key raises the gear?": from your own binds, and lit on the keyboard.
+    if let Some(line) = crate::deck::key_ask(&text) {
+        log_line("ai", &line);
+        speak(cfg, &line, stop)?;
+        mem.push(text, line.clone());
+        mem.save(data_dir);
+        return Ok(Some(line));
     }
     // Your own ship, with a cloud brain: answered on this PC (a model on this PC is told the ship's state).
     if let Some(Local::WhereAmI) = local_question(&text) {

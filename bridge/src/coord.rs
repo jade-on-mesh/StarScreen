@@ -462,6 +462,30 @@ impl Coord {
         }
     }
 
+    /// The panels the keyboard's deck turns pages on: the one in the centre, on the left and on the
+    /// right of the wall; without places set, the first three in the order they connected.
+    pub fn deck_panels(&self) -> [Option<(u64, String)>; 3] {
+        let mut out: [Option<(u64, String)>; 3] = Default::default();
+        let as_it_is = |p: &Panel| (p.id, p.page.clone());
+        for (i, place) in [2, 1, 3].into_iter().enumerate() {
+            out[i] = self.panels.iter().find(|p| p.place == place).map(as_it_is);
+        }
+        let mut rest = self.panels.iter().filter(|p| !(1..=3).contains(&p.place));
+        for o in out.iter_mut().filter(|o| o.is_none()) {
+            *o = rest.next().map(as_it_is);
+        }
+        out
+    }
+
+    /// Puts a page on a panel as if it had been picked there.
+    pub fn deck_page(&mut self, id: u64, page: &str) {
+        self.force(id, page);
+        let ctx = self.context.clone();
+        if let Some(p) = self.panels.iter_mut().find(|p| p.id == id) {
+            (p.touched, p.user_at, p.pin) = (Instant::now(), Some(Instant::now()), Some(ctx));
+        }
+    }
+
     /// Battle stations: combat on the main panel, systems on the next, flight on the third.
     pub fn battle_stations(&mut self) {
         let mut order: Vec<u64> = {

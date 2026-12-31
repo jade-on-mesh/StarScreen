@@ -1204,5 +1204,16 @@
   "nt.try": "Show me",
   "rd.follow": "Artists you follow",
   "rd.follow.note": "With a semicolon between them, or touch the star beside a song on a panel. In the game, you're told when one comes on: on the station that's playing, or on The People's Radio, which StarScreen then looks at once a minute.",
-  "rd.channel": "Channel"
+  "rd.channel": "Channel",
+  "card.deck": "Corsair Galleon 100 SD keyboard",
+  "dk.lead": "StarScreen on the keyboard's own deck: 12 keys, the screen above them and both dials. It takes them when Star Citizen starts and gives them back when it closes.",
+  "dk.deck": "Use the deck",
+  "dk.deck_note": "Close the Stream Deck app first: only one program can have the deck.",
+  "dk.lights": "Light the keyboard",
+  "dk.lights_note": "Every key in one color, and the bar on top follows the game: red in danger, blue in quantum, gold when landed. Your own lighting comes back when the game closes.",
+  "dk.bright": "Deck brightness",
+  "dk.level": "Key light",
+  "dk.theme": "Keys in your ship's color",
+  "dk.theme_note": "The same color as the panels' theme. Off: the color you pick here.",
+  "dk.color": "Key color"
 }
