@@ -1397,7 +1397,7 @@ async function frLoad() {
   const none = (k) => { const p = document.createElement("p"); p.className = "dim"; p.textContent = t(k); return p; };
   $("fr-places").replaceChildren(...(r.places.length ? r.places.map((p) => frRow(p.what, [p.plan.length ? p.plan.join(", ") : p.where, p.own ? t("fr.by_you") : t("fr.by", { name: p.from }), p.to && t("fr.only", { name: p.to }), p.left, r.groups.length > 1 && p.group].filter(Boolean).join(". "), [
     [t("fr.go"), () => frDo({ op: "lead", n: p.n }, t("fr.led", { name: p.where }))],
-    [p.plan.length ? t("fr.join_plan") : t("fr.tonight"), () => frDo({ op: "tonight", n: p.n })],
+    ...(p.own && p.plan.length ? [] : [[p.plan.length ? t("fr.join_plan") : t("fr.tonight"), () => frDo({ op: "tonight", n: p.n })]]),
     [p.own ? t("fr.take_back") : t("fr.hide"), () => frDo({ op: "remove", n: p.n })],
   ])) : [none("fr.no_places")]));
   $("fr-said").replaceChildren(...r.said.slice(0, 8).map((m) => frRow((m.from || t("fr.you")) + ": " + m.text, new Date(m.at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), [])));

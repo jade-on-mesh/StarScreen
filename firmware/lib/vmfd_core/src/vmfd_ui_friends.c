@@ -263,6 +263,7 @@ void friends_update(void) {
         int at = lv_obj_get_index(P.row[open]), now = lv_obj_get_index(P.acts);
         if (now != at + 1) lv_obj_move_to_index(P.acts, now < at ? at : at + 1);
         ui_set_text(lv_obj_get_child(P.plan, 0), ui_up(s_kind[open] & 2 ? "Join this plan" : "Add to Tonight"));
+        shown(P.plan, s_kind[open] != 3);   // (your own plan is yours already)
         ui_set_text(lv_obj_get_child(P.off, 0), ui_up(s_kind[open] & 1 ? "Take it back" : "Remove for me"));
     }
 }
