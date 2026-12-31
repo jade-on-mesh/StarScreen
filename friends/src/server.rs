@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -56,6 +57,41 @@ pub struct Server {
     state: Mutex<State>,
     file: Option<PathBuf>,
     limits: Limits,
+    stop: AtomicBool,
+}
+
+/// A server inside another program (StarScreen itself), until it's stopped or dropped.
+pub struct Host {
+    pub server: Arc<Server>,
+    port: u16,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Host {
+    pub fn start(file: PathBuf, listen: (&str, u16)) -> std::io::Result<Host> {
+        let l = TcpListener::bind(listen)?;
+        let port = l.local_addr()?.port();
+        let server = Server::new(Some(file), Limits::default());
+        let s = Arc::clone(&server);
+        let thread = std::thread::Builder::new().name("friends server".into()).spawn(move || s.run(l))?;
+        Ok(Host { server, port, thread: Some(thread) })
+    }
+
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+}
+
+impl Drop for Host {
+    fn drop(&mut self) {
+        self.server.stop.store(true, Ordering::SeqCst);
+        // (It waits for somebody to come: that's us.)
+        let _ = TcpStream::connect_timeout(&([127, 0, 0, 1], self.port).into(), Duration::from_secs(1));
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+        self.server.tidy();
+    }
 }
 
 fn now() -> u64 {
@@ -72,7 +108,7 @@ impl Server {
                 Err(e) => eprintln!("the saved places couldn't be read ({e}); starting without them"),
             }
         }
-        Arc::new(Server { state: Mutex::new(state), file, limits })
+        Arc::new(Server { state: Mutex::new(state), file, limits, stop: AtomicBool::new(false) })
     }
 
     /// (groups, connections, messages kept)
@@ -107,14 +143,28 @@ impl Server {
         }
     }
 
-    /// Serves until the process ends.
+    fn stopped(&self) -> bool {
+        self.stop.load(Ordering::SeqCst)
+    }
+
+    /// Serves until the process ends, or a `Host` stops it.
     pub fn run(self: &Arc<Server>, l: TcpListener) {
         let me = Arc::clone(self);
-        std::thread::spawn(move || loop {
-            std::thread::sleep(Duration::from_secs(5));
-            me.tidy();
+        std::thread::spawn(move || {
+            while !me.stopped() {
+                std::thread::sleep(Duration::from_secs(5));
+                me.tidy();
+            }
         });
-        for c in l.incoming().flatten() {
+        for c in l.incoming() {
+            if self.stopped() {
+                return;
+            }
+            let Ok(c) = c else {
+                // (Out of sockets, say: not round and round at full speed.)
+                std::thread::sleep(Duration::from_millis(50));
+                continue;
+            };
             let id = {
                 let mut s = self.state.lock().expect("state");
                 if s.connections >= self.limits.connections {
@@ -186,7 +236,7 @@ impl Server {
         let mut heard = Instant::now();
         // Twenty messages a second, with some to spare for coming back online.
         let (mut budget, mut filled) = (100.0f32, Instant::now());
-        loop {
+        while !self.stopped() {
             while let Ok(m) = rx.try_recv() {
                 ws.send(Message::Binary(m))?;
             }
@@ -213,6 +263,8 @@ impl Server {
                 Err(e) => return Err(e.into()),
             }
         }
+        let _ = ws.close(None);
+        Ok(())
     }
 
     fn take(&self, room: &str, from: u64, w: Wire) {

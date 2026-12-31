@@ -1225,7 +1225,7 @@
   "fr.create": "Start a group",
   "fr.gname": "Group name",
   "fr.server": "Its server's address",
-  "fr.server_note": "The address of the PC or Raspberry Pi running the StarScreen friends server. Your friends have to be able to reach it too.",
+  "fr.server_note": "The address of the machine running the group's server: this PC (below), another Windows PC, or a Raspberry Pi. Your friends have to be able to reach it too.",
   "fr.do_create": "Start it",
   "fr.places": "Shared places",
   "fr.share": "Share a place",
@@ -1273,5 +1273,14 @@
   "fr.you": "You",
   "fr.do_plan": "Share tonight's plan",
   "fr.join_plan": "Join this plan",
-  "fr.server_guide": "How to set one up on a Raspberry Pi"
+  "fr.server_guide": "How to set one up, and let friends reach it from anywhere",
+  "fr.host": "Run a server on this PC",
+  "fr.host_on": "Run my group's server in StarScreen",
+  "fr.host_note": "It's there for your friends while StarScreen is open and this PC is awake. Shared places are kept until you're back.",
+  "fr.host_is": "Running. On your home network it's at {address}. Connected: {n}.",
+  "fr.host_far": "That address works at home. For friends anywhere else, install Tailscale on this PC (it's free, and only this PC needs it), sign in, then run this in PowerShell. It shows the address to use as the group's server.",
+  "fr.host_copy": "Copy",
+  "fr.host_copied": "Copied",
+  "fr.host_ts": "Get Tailscale",
+  "fr.host_always": "For a Windows PC that's always on, use StarScreen-Friends-Server.exe from StarScreen's releases instead. It starts with Windows and doesn't need StarScreen."
 }

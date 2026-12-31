@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use friends::client::{In, Link, Out, ONLINE};
-use friends::server::{Limits, Server};
+use friends::server::{Host, Limits, Server};
 use friends::{random, Group};
 use serde_json::json;
 
@@ -127,4 +127,36 @@ fn nobody_home() {
         std::thread::sleep(Duration::from_millis(50));
     }
     assert_eq!(l.trouble(), "nothing answers at 127.0.0.1");
+}
+
+#[test]
+fn a_server_inside_the_app_starts_and_stops() {
+    let dir = std::env::temp_dir().join(format!("friends-host-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("kept.json");
+    let h = Host::start(file.clone(), ("127.0.0.1", 0)).unwrap();
+    let port = h.port();
+    let g = Group::new("Red Wing", &format!("ws://127.0.0.1:{port}")).unwrap();
+    let a = join(&g);
+    a.send(Out::Keep(random(), 3600, json!({"what": "Loot"})));
+    let t = Instant::now();
+    while h.server.count().2 == 0 && t.elapsed() < Duration::from_secs(3) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let t = Instant::now();
+    drop(h);
+    assert!(t.elapsed() < Duration::from_secs(3));
+    let t = Instant::now();
+    while a.state() == ONLINE && t.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_ne!(a.state(), ONLINE);
+    // On again at the same address, with what was kept, and the friend finds it by itself.
+    let h = Host::start(file, ("127.0.0.1", port)).unwrap();
+    assert_eq!(h.server.count().2, 1);
+    let t = Instant::now();
+    while a.state() != ONLINE && t.elapsed() < Duration::from_secs(20) {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(a.state(), ONLINE);
 }

@@ -73,6 +73,8 @@ pub struct Book {
     pub groups: Vec<Group>,
     /// New places and messages said aloud.
     pub say: bool,
+    /// The groups' server runs in here, while StarScreen is open.
+    pub host: bool,
     mine: Vec<Mine>,
     /// Places you don't want to see: id and when they run out anyway.
     hidden: Vec<(String, i64)>,
@@ -82,7 +84,7 @@ pub struct Book {
 
 impl Default for Book {
     fn default() -> Book {
-        Book { name: String::new(), groups: Vec::new(), say: true, mine: Vec::new(), hidden: Vec::new(), met: Vec::new() }
+        Book { name: String::new(), groups: Vec::new(), say: true, host: false, mine: Vec::new(), hidden: Vec::new(), met: Vec::new() }
     }
 }
 
@@ -392,6 +394,8 @@ pub fn tick(dir: &Path, fix: Option<&Fix>) -> bool {
     // (StarMap is always locked before this: never the other way round.)
     let system = fix.and_then(|f| DATA.lock().expect("starmap").container(&f.body).map(|c| c.body.system.clone())).unwrap_or_default();
     let plan = plan_stops(dir).len();
+    let host = with(dir, |s| s.book.host);
+    hosting(dir, host);
     let aloud = with(dir, |s| {
         s.plan = plan;
         let mut got = Vec::new();
@@ -963,6 +967,43 @@ pub fn answer(dir: &Path, a: Ask, dest: Option<String>) -> String {
     }
 }
 
+// ---- A server of your own ---------------------------------------------------------------------------
+
+#[derive(Default)]
+struct Hosting {
+    host: Option<friends::server::Host>,
+    trouble: String,
+    /// When it couldn't start: tried again after a while.
+    tried: Option<Instant>,
+}
+static HOSTING: Mutex<Hosting> = Mutex::new(Hosting { host: None, trouble: String::new(), tried: None });
+
+/// Starts or stops the server in here, as it's set.
+fn hosting(dir: &Path, on: bool) {
+    let mut h = HOSTING.lock().expect("hosting");
+    if !on {
+        *h = Hosting::default();
+    } else if h.host.is_none() && h.tried.is_none_or(|t| t.elapsed() > Duration::from_secs(20)) {
+        h.tried = Some(Instant::now());
+        match friends::server::Host::start(dir.join("friends-server.json"), ("0.0.0.0", friends::PORT)) {
+            Ok(x) => {
+                tracing::info!("friends server: listening on port {}", friends::PORT);
+                (h.host, h.trouble) = (Some(x), String::new());
+            }
+            Err(e) => {
+                tracing::warn!("friends server: port {}: {e}", friends::PORT);
+                h.trouble = if e.kind() == std::io::ErrorKind::AddrInUse { "A friends server is running on this PC already, or another program has its port (7742)".into() } else { e.to_string() };
+            }
+        }
+    }
+}
+
+fn hosting_report(on: bool) -> J {
+    let h = HOSTING.lock().expect("hosting");
+    json!({"on": on, "running": h.host.is_some(), "trouble": h.trouble, "connected": h.host.as_ref().map_or(0, |x| x.server.count().1),
+        "address": crate::wifi::local_addr().map(|a| a.to_string()).unwrap_or_default()})
+}
+
 /// The app's Friends card.
 pub fn report(dir: &Path) -> J {
     with(dir, |s| {
@@ -981,7 +1022,7 @@ pub fn report(dir: &Path) -> J {
             .collect();
         let group = |k: &str| s.book.groups.iter().find(|g| g.key == k).map_or("", |g| g.name.as_str()).to_owned();
         let places: Vec<J> = s.places.iter().rev().map(|p| json!({"n": p.n, "own": p.own, "plan": p.place.stops.iter().map(|x| x.0.clone()).collect::<Vec<_>>(), "group": group(&p.group), "what": p.place.what, "where": near(&p.place), "system": p.place.system, "from": p.place.from, "to": p.place.to, "left": left(p.place.until), "until": p.place.until})).collect();
-        json!({"name": s.book.name, "say": s.book.say, "groups": groups, "places": places, "waiting": s.waiting.is_some(), "now": t,
+        json!({"name": s.book.name, "say": s.book.say, "host": hosting_report(s.book.host), "groups": groups, "places": places, "waiting": s.waiting.is_some(), "now": t,
             "said": s.said.iter().rev().map(|m| json!({"at": m.0, "group": m.1, "from": m.2, "text": m.3})).collect::<Vec<_>>()})
     })
 }
@@ -1049,6 +1090,13 @@ pub fn command(dir: &Path, b: &J) -> Result<J, String> {
             st.rejoin();
             ok(left, "You're not in that group")
         }),
+        "host" => {
+            let on = b["on"].as_bool().unwrap_or(false);
+            with(dir, |st| (st.book.host, st.dirty) = (on, true));
+            HOSTING.lock().expect("hosting").tried = None;
+            hosting(dir, on);
+            Ok(json!({"ok": true}))
+        }
         "say_aloud" => with(dir, |st| {
             st.book.say = b["on"].as_bool().unwrap_or(true);
             st.dirty = true;

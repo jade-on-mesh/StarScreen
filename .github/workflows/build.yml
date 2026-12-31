@@ -244,7 +244,7 @@ jobs:
         include:
           - { os: ubuntu-22.04-arm, name: starscreen-friends-linux-arm64, from: starscreen-friends }
           - { os: ubuntu-22.04, name: starscreen-friends-linux-x86_64, from: starscreen-friends }
-          - { os: windows-latest, name: starscreen-friends.exe, from: starscreen-friends.exe }
+          - { os: windows-latest, name: StarScreen-Friends-Server.exe, from: starscreen-friends.exe }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -257,6 +257,30 @@ jobs:
           cargo build --release
           mkdir -p out
           cp target/release/${{ matrix.from }} out/${{ matrix.name }}
+      - name: Set it up on this Windows, and take it off again
+        if: runner.os == 'Windows'
+        working-directory: friends/out
+        shell: pwsh
+        run: |
+          $exe = ".\StarScreen-Friends-Server.exe"
+          & $exe --install; if ($LASTEXITCODE) { throw "install" }
+          $r = Invoke-WebRequest http://localhost:7742 -UseBasicParsing; "$($r.Content)"
+          $p = Get-CimInstance Win32_Process -Filter "Name='StarScreen-Friends-Server.exe'"
+          $o = Invoke-CimMethod -InputObject $p -MethodName GetOwner; "Runs as $($o.User)"
+          if ($o.User -ne "LOCAL SERVICE") { throw "runs as $($o.User)" }
+          (Get-ScheduledTask "StarScreen Friends Server").Settings | Format-List ExecutionTimeLimit, RestartCount, DisallowStartIfOnBatteries
+          Get-NetFirewallRule -DisplayName "StarScreen Friends Server" | Format-List Profile, Direction, Action
+          # Once more over itself, as an update does.
+          & $exe --install; if ($LASTEXITCODE) { throw "update" }
+          # It can keep places in its folder.
+          & cargo run --release --quiet --manifest-path ../Cargo.toml --example keeps; if ($LASTEXITCODE) { throw "keeps" }
+          Start-Sleep 7
+          if (!(Test-Path "$env:ProgramData\StarScreen Friends Server\friends-kept.json")) { throw "nothing kept" }
+          & $exe --remove; if ($LASTEXITCODE) { throw "remove" }
+          if (Get-ScheduledTask "StarScreen Friends Server" -ErrorAction SilentlyContinue) { throw "the task is still there" }
+          if (Test-Path "$env:ProgramFiles\StarScreen Friends Server") { throw "the files are still there" }
+          if (Test-Path "$env:ProgramData\StarScreen Friends Server") { throw "the places are still there" }
+          if (Get-Process StarScreen-Friends-Server -ErrorAction SilentlyContinue) { throw "still running" }
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
@@ -322,7 +346,7 @@ jobs:
           ls -la
           sha256sum StarScreen-*.bin starscreen-bridge.exe StarScreen.exe StarScreen-Panel.exe StarScreen-windows.zip \
             starscreen-bridge-linux-x86_64 StarScreen-linux-x86_64 StarScreen-linux-x86_64.tar.gz StarScreen-android.apk \
-            starscreen-friends-linux-arm64 starscreen-friends-linux-x86_64 starscreen-friends.exe > SHA256SUMS
+            starscreen-friends-linux-arm64 starscreen-friends-linux-x86_64 StarScreen-Friends-Server.exe > SHA256SUMS
           cat SHA256SUMS
       - name: Publish the release
         env:
@@ -330,7 +354,7 @@ jobs:
         run: |
           FILES="dist/StarScreen-windows.zip dist/StarScreen.exe dist/StarScreen-Panel.exe dist/StarScreen-*.bin dist/starscreen-bridge.exe \
             dist/StarScreen-linux-x86_64.tar.gz dist/StarScreen-linux-x86_64 dist/starscreen-bridge-linux-x86_64 \
-            dist/StarScreen-android.apk dist/starscreen-friends-linux-arm64 dist/starscreen-friends-linux-x86_64 dist/starscreen-friends.exe dist/SHA256SUMS"
+            dist/StarScreen-android.apk dist/starscreen-friends-linux-arm64 dist/starscreen-friends-linux-x86_64 dist/StarScreen-Friends-Server.exe dist/SHA256SUMS"
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             # A release made on GitHub's page first (which also made the tag): add the files to it.
             gh release upload "$GITHUB_REF_NAME" $FILES --clobber

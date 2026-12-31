@@ -745,7 +745,7 @@ The station gets your pilot name, and either that you've landed or your crew's n
 
 ![The Wing page with friends online and the places they shared](manual/friends.webp)
 
-Share places and short messages with people you choose. One of you runs a small server ([how to set one up](https://github.com/jade-on-mesh/StarScreen/blob/main/docs/FRIENDS_SERVER.md)) and starts a group in the app, under **Options › Wing › Friends**. The others paste the invite. You can be in several groups.
+Share places and short messages with people you choose. One of you runs a small server: a switch in StarScreen, a Windows PC that's always on, or a Raspberry Pi ([how to set one up](https://github.com/jade-on-mesh/StarScreen/blob/main/docs/FRIENDS_SERVER.md)) and starts a group in the app, under **Options › Wing › Friends**. The others paste the invite. You can be in several groups.
 
 Your friends get your name, that you're online, and what you share. They never get your ship, and never where you are unless you share the spot you're standing on. The server can't read any of it. The invite holds the group's key, so send it only to people you want in the group.
 

@@ -1006,9 +1006,18 @@ main:has(#loadout:not(.hide)){overflow:visible}
           <label for="fr-gname"><span data-i18n="fr.gname">Group name</span> <input type="text" id="fr-gname" maxlength="30" autocomplete="off"></label>
           <label for="fr-server"><span data-i18n="fr.server">Its server's address</span> <input type="text" id="fr-server" autocomplete="off" placeholder="192.168.1.20"></label>
         </div>
-        <p class="dim" data-i18n="fr.server_note">The address of the PC or Raspberry Pi running the StarScreen friends server. Your friends have to be able to reach it too.</p>
-        <p class="dim"><a href="https://github.com/jade-on-mesh/StarScreen/blob/main/docs/FRIENDS_SERVER.md" target="_blank" rel="noopener" data-i18n="fr.server_guide">How to set one up on a Raspberry Pi</a></p>
+        <p class="dim" data-i18n="fr.server_note">The address of the machine running the group's server: this PC (below), another Windows PC, or a Raspberry Pi. Your friends have to be able to reach it too.</p>
+        <p class="dim"><a href="https://github.com/jade-on-mesh/StarScreen/blob/main/docs/FRIENDS_SERVER.md" target="_blank" rel="noopener" data-i18n="fr.server_guide">How to set one up, and let friends reach it from anywhere</a></p>
         <button type="button" class="btn" id="fr-do-create" data-i18n="fr.do_create">Start it</button>
+      </details>
+      <details class="sub"><summary data-i18n="fr.host">Run a server on this PC</summary>
+        <label class="sw"><input type="checkbox" id="fr-host"><span><b data-i18n="fr.host_on">Run my group's server in StarScreen</b><span class="dim" data-i18n="fr.host_note">It's there for your friends while StarScreen is open and this PC is awake. Shared places are kept until you're back.</span></span></label>
+        <p id="fr-host-is" class="dim" aria-live="polite" style="display:none"></p>
+        <div id="fr-host-how" style="display:none">
+          <p class="dim" data-i18n="fr.host_far">That address works at home. For friends anywhere else, install Tailscale on this PC (it's free, and only this PC needs it), sign in, then run this in PowerShell. It shows the address to use as the group's server.</p>
+          <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><code id="fr-host-cmd">tailscale funnel --bg 7742</code><button type="button" class="btn" id="fr-host-copy" data-i18n="fr.host_copy">Copy</button><a href="https://tailscale.com/download" target="_blank" rel="noopener" data-i18n="fr.host_ts">Get Tailscale</a></div>
+        </div>
+        <p class="dim" data-i18n="fr.host_always">For a Windows PC that's always on, use StarScreen-Friends-Server.exe from StarScreen's releases instead. It starts with Windows and doesn't need StarScreen.</p>
       </details>
       <p id="fr-msg" class="dim" aria-live="polite"></p>
       <div id="fr-in">
@@ -1383,6 +1392,13 @@ async function frLoad() {
   if (same) return;
   if (document.activeElement !== $("fr-name")) $("fr-name").value = r.name;
   $("fr-aloud").checked = r.say;
+  const h = r.host;
+  $("fr-host").checked = h.on;
+  $("fr-host-is").style.display = h.on ? "" : "none";
+  $("fr-host-is").className = h.on && !h.running ? "warn" : "dim";
+  $("fr-host-is").textContent = h.running ? t("fr.host_is", { address: h.address || "localhost", n: h.connected }) : h.trouble;
+  $("fr-host-how").style.display = h.running ? "" : "none";
+  if (h.running && !$("fr-server").value && document.activeElement !== $("fr-server")) $("fr-server").value = h.address;
   $("fr-in").style.display = r.groups.length ? "" : "none";
   $("fr-groups").replaceChildren(...r.groups.map((g) => {
     let sub = t(frState[g.state] || "fr.st0");
@@ -1421,6 +1437,8 @@ $("fr-do-here").onclick = () => frDo({ op: "share_here", what: $("fr-what").valu
 $("fr-do-plan").onclick = () => frDo({ op: "share_plan", hours: +$("fr-hours").value, ...frWho() });
 $("fr-do-say").onclick = async () => { if (await frDo({ op: "say", text: $("fr-text").value, ...frWho() }, t("fr.sent"))) $("fr-text").value = ""; };
 $("fr-text").onkeydown = (e) => { if (e.key === "Enter") $("fr-do-say").click(); };
+$("fr-host").onchange = () => frDo({ op: "host", on: $("fr-host").checked });
+$("fr-host-copy").onclick = async () => { try { await navigator.clipboard.writeText($("fr-host-cmd").textContent); $("fr-msg").textContent = t("fr.host_copied"); $("fr-msg").className = "dim"; } catch (e) { /* it can be marked and copied */ } };
 $("fr-aloud").onchange = () => frDo({ op: "say_aloud", on: $("fr-aloud").checked });
 setInterval(() => { if ($("fr-card").offsetParent) frLoad(); }, 2000);
 
