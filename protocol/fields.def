@@ -945,3 +945,15 @@
 0x1BD0  radio_note           str     What came of a touch on that list, or that somebody you follow is on
 0x1BD1  radio_said           i32     Goes up with every new radio_note
 0x1BD2  desk_wake            u8      The keyboard lights up first when the ship powers on: a panel starts this many tenths of a second after (0 no such keyboard)
+0x1BD3  friends_on           u8      Friends (shared places, friends.rs): 0 no group, 1 in one, not connected, 2 connected
+0x1BD4  friends_groups       str     Your groups' names, "Red Wing|Black Star" (the first four)
+0x1BD5  friends_n            i32     How many places your friends (and you) have shared
+0x1BD6  friends_note         str     What came of a touch, or somebody's message
+0x1BD7  friends_said         i32     Goes up with every new friends_note
+0x1BD8  friend_place0        str     A shared place, the newest first: "n|1 yours, 2 a plan|what|where|from|how long"
+0x1BD9  friend_place1        str     See friend_place0
+0x1BDA  friend_place2        str     See friend_place0
+0x1BDB  friend_place3        str     See friend_place0
+0x1BDC  friend_place4        str     See friend_place0
+0x1BDD  friend_place5        str     See friend_place0
+0x1BDE  friends_plan         i32     How many of tonight's stops could be shared with friends (0: no plan)

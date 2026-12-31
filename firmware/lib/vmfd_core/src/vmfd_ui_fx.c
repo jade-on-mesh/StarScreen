@@ -1339,6 +1339,7 @@ static void alerts(void) {
             if (t && *t) ui_toast(t, SEV_CAUTION);
         }
     }
+    friends_tick();
     // Crew mode: a call from someone on your crew.
     {
         static int32_t prev = -1;

@@ -1270,5 +1270,8 @@
   "fr.shared": "Shared.",
   "fr.here_wait": "Getting your position: it's shared in a moment.",
   "fr.sent": "Sent.",
-  "fr.you": "You"
+  "fr.you": "You",
+  "fr.do_plan": "Share tonight's plan",
+  "fr.join_plan": "Join this plan",
+  "fr.server_guide": "How to set one up on a Raspberry Pi"
 }

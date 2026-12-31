@@ -798,6 +798,11 @@ async fn main() -> Result<()> {
                     (req.reply)(1);
                     continue;
                 }
+                if let Some(op) = req.action.strip_prefix("starscreen_friends_") {
+                    friends::TOUCHED.lock().expect("friends touched").push(op.to_owned());
+                    (req.reply)(1);
+                    continue;
+                }
                 if let Some(op) = req.action.strip_prefix("starscreen_wing_") {
                     let said = if op == "ready" { starglance::ready().to_owned() } else { starglance::objective_done() };
                     tracing::info!("wing: {said}");
@@ -2463,6 +2468,7 @@ async fn main() -> Result<()> {
                         answer_with(&companion, brief::answer(&data_dir, logbook.open_titles(), objective), |t| v.say(t));
                     }
                     voice::Cmd::Events(a) => answer_with(&companion, events::answer(a), |t| v.say(t)),
+                    voice::Cmd::Friends(a) => answer_with(&companion, friends::answer(&data_dir, a, nav.dest().map(|t| t.key())), |t| v.say(t)),
                     voice::Cmd::Finds(a) => {
                         let fix = nav.fix();
                         let t = finds::answer(&paths::data_dir(), a, &live, fix.as_ref(), || nav.command(navigator::Cmd::Locate));
@@ -2736,6 +2742,8 @@ async fn main() -> Result<()> {
             if wing.is_none() && sg.is_none() {
                 friends::publish(&mut snap);
             }
+            friends::panels(&mut snap);
+            friends::touched(&paths::data_dir(), nav.dest().map(|t| t.key()));
         }
         if let Some(g) = &sg {
             g.publish(&mut snap);

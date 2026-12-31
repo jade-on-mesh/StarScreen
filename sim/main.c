@@ -370,6 +370,7 @@ static void ptr_read(lv_indev_t *in, lv_indev_data_t *d) {
 void ui_plan_show(int a, int b);
 void ui_rock_show(int mass, int res);
 void ui_list_open(int list);
+void friends_share(bool dest);
 static void send_planet_n(uint8_t kind, uint16_t w16, uint16_t h16, const uint16_t *px, size_t nwords);
 static void send_planet(uint8_t kind, uint16_t w16, uint16_t h16, const uint16_t *px) { send_planet_n(kind, w16, h16, px, (size_t)w16 * h16); }
 static float s_pic_f[4];   // the picture header's four numbers, for the next one sent
@@ -560,6 +561,7 @@ int main(int argc, char **argv) {
     const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0, extra_frames = 0, after_frames = 0, seq_frames = 0, trip_mirror = 0, tap_x = -1, tap_y = -1, a11y = 0, hold_x = -1, hold_y = -1, scan_steps = 0; const char *holo_file = NULL;
     const char *station_file = NULL;
     int taps = 1, npics = 0;
+    bool share = false;
     struct { int kind; const char *file; } pics[8]; const char *body_file = NULL; const char *logo_file = NULL;
     int fx_which = 0, effects = 0;
     const char *bridge_page = NULL;
@@ -624,6 +626,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--place-pic") && i + 3 < argc) { place_pic = argv[++i]; pic_w = atoi(argv[++i]); pic_h = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--station") && i + 1 < argc) station_file = argv[++i];   // a station's lines: any file of 15-word lines with its ship's points before them (.holoN.bin); add --set 0x162B=i:1
         else if (!strcmp(argv[i], "--then") && i + 2 < argc && nthen < 16) { then_x[nthen] = atoi(argv[++i]); then_y[nthen++] = atoi(argv[++i]); }   // another tap, 0.8 s after the one before
+        else if (!strcmp(argv[i], "--share")) share = true;   // sharing a place with friends, over the page
         else if (!strcmp(argv[i], "--taps") && i + 1 < argc) taps = atoi(argv[++i]);   // that tap, this many times
         else if (!strcmp(argv[i], "--pic") && i + 2 < argc && npics < 8) { pics[npics].kind = atoi(argv[++i]); pics[npics++].file = argv[++i]; }   // a picture as the bridge sends it: w h (u16), four floats, 16-bit words
         else if (!strcmp(argv[i], "--check")) check_only = 1;
@@ -1014,6 +1017,7 @@ int main(int argc, char **argv) {
                 for (int k = 0; k < 3; k++) { s_now += 20; lv_indev_read(hp); lv_timer_handler(); }
                 settle(4);
             }
+            if (share) { friends_share(true); settle(3); }
             if (list_n && list_n != 2) { ui_list_open(list_n); settle(3); }
             for (int li = 0; li < nlists; li++) {
                 FILE *f = fopen(list_file[li], "rb");

@@ -1968,6 +1968,7 @@ static void build_wing(void) {
     ui_scrolls(col);
     lv_obj_set_scroll_dir(col, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(col, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_set_style_pad_right(col, g_compact ? 6 : 10, 0);   // the bar's own room
     lv_obj_t *head = ui_box(col);
     lv_obj_set_size(head, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
@@ -2034,7 +2035,7 @@ static void build_wing(void) {
     lv_obj_set_style_pad_column(grid, gap, 0);
     lv_obj_set_style_pad_row(grid, gap, 0);
     lv_obj_update_layout(s_content);
-    int cw = (lv_obj_get_content_width(s_content) - gap) / 2;
+    int cw = (lv_obj_get_content_width(grid) - gap) / 2;
     for (int i = 0; i < 6; i++) {
         lv_obj_t *card = ui_panel(grid, NULL);
         lv_obj_t *outer = lv_obj_get_parent(card);
@@ -2075,12 +2076,15 @@ static void build_wing(void) {
         M.w_hull[i] = mini_bar(M.w_bars[i], T->ok);
         M.w_bell[i] = cmd_btn(card, LV_SYMBOL_BELL, ping_cb, (void *)(intptr_t)i, g_compact ? 34 : 44, g_compact ? 26 : 32);
     }
+    friends_build(col);
     M.w_note = wrap_label(col, F.small, T->dim, "");
     M.w_crew = wrap_label(col, F.body, T->text, "");
 }
 
 static void update_wing(void) {
     update_crew();
+    friends_update();
+    int fr = vmfd_i(VF_FRIENDS_ON, 0);
     int st = vmfd_i(VF_WING_STATE, 0);
     int src = vmfd_i(VF_WING_SRC, 0);
     bool sg = src == 2;
@@ -2093,12 +2097,12 @@ static void update_wing(void) {
     else snprintf(b, sizeof b, "%s  %s  %d", name && *name ? ui_up(name) : ui_up("Wing"), (sg ? sg_states : relay_states)[st & 3], n);
     ui_set_text(M.w_state, b);
     const char *msg = NULL;
-    if (st == 0) msg = "Wing is off. Start the bridge with --starglance to show your Starglance wing, or with --wing HOST:7741 --wing-key \"your phrase\" --wing-handle NAME for pings.";
+    if (st == 0) msg = "Nobody to show yet. In the StarScreen app, Options, Wing: start a group with your friends, or show your Starglance wing.";
     else if (sg && st == 3) msg = name && *name ? name : "Starglance isn't answering.";
-    else if (n == 0) msg = sg ? "No one in your wing is online." : "No wingmates online.";
+    else if (n == 0) msg = sg ? "No one in your wing is online." : fr ? "None of your friends is online." : "No wingmates online.";
     ui_set_text(M.w_msg, msg ? msg : "");
     show(M.w_msg, msg != NULL);
-    show(M.w_pingall, !sg);
+    show(M.w_pingall, !sg && !fr);
     update_op(sg);
     const char *e0 = sg ? vmfd_get_s(VF_WING_EV0) : NULL, *e1 = sg ? vmfd_get_s(VF_WING_EV1) : NULL;
     char ev[140] = "";
@@ -2109,6 +2113,7 @@ static void update_wing(void) {
         if (p0 && p1 && !g_compact) snprintf(ev + l, sizeof ev - l, "\n%.*s  %s", (int)(p1 - e1), e1, p1 + 1);
     }
     ui_set_text(M.w_note, ev[0] ? ev : sg ? "From Starglance on this PC: what your wingmates share with your fleet."
+                             : fr ? "Your friends get your name, that you're online, and what you share. Nothing from the game."
                              : "Your wing sees your handle and your pings, nothing from the game.");
     {
         // Your party and who's aboard, from the game's own notices (Game.log).
@@ -2134,7 +2139,7 @@ static void update_wing(void) {
         int age = atoi(f[1]);
         char d[FMAX][FLEN];
         int dk = sg ? split(vmfd_get_s((uint16_t)(VF_WINGB0 + i)), d) : 0;
-        show(M.w_bell[i], !sg);
+        show(M.w_bell[i], !sg && !fr);
         show(M.w_ship[i], dk >= 1 && d[0][0]);
         show(M.w_place[i], dk >= 2 && d[1][0]);
         if (dk >= 1) ui_set_text(M.w_ship[i], d[0]);

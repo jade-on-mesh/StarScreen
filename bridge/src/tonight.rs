@@ -111,6 +111,27 @@ pub fn add_place(dir: &Path, key: String, name: &str) -> String {
     if add(dir, Stop { key, name: name.to_owned(), stay_min: 10.0, ..Default::default() }) { format!("Added {name}") } else { full() }
 }
 
+/// A friend's plan joined: its stops after yours, those you have already left out.
+pub fn join(dir: &Path, from: &str, stops: Vec<(String, String)>, of: usize) -> String {
+    let had = stops.len();
+    let mut n = 0;
+    change(dir, |p| {
+        for (key, name) in stops {
+            if p.stops.len() < plan::MOST && !p.stops.iter().any(|s| s.key == key && !s.done) {
+                p.stops.push(Stop { key, name, stay_min: 10.0, ..Default::default() });
+                n += 1;
+            }
+        }
+        n > 0
+    });
+    match (n, had) {
+        (0, 0) => "None of those places is on StarMap".into(),
+        (0, _) => format!("You have {from}'s stops already"),
+        _ if n < of => format!("Added {n} of {from}'s {of} stops"),
+        _ => format!("Joined {from}'s plan: {n} stop{}", if n == 1 { "" } else { "s" }),
+    }
+}
+
 fn full() -> String {
     format!("The plan is full: {} stops", plan::MOST)
 }
@@ -208,7 +229,7 @@ fn tick_off(dir: &Path, k: usize) -> bool {
     })
 }
 
-fn trade_run(dir: &Path) -> bool {
+pub fn trade_run(dir: &Path) -> bool {
     crate::tradeplan::run(dir).is_some_and(|r| !r.over)
 }
 

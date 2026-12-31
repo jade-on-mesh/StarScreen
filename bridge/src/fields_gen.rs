@@ -1739,6 +1739,30 @@ pub mod id {
     pub const RADIO_SAID: u16 = 0x1BD1;
     /// The keyboard lights up first when the ship powers on: a panel starts this many tenths of a second after (0 no such keyboard)
     pub const DESK_WAKE: u16 = 0x1BD2;
+    /// Friends (shared places, friends.rs): 0 no group, 1 in one, not connected, 2 connected
+    pub const FRIENDS_ON: u16 = 0x1BD3;
+    /// Your groups' names, "Red Wing|Black Star" (the first four)
+    pub const FRIENDS_GROUPS: u16 = 0x1BD4;
+    /// How many places your friends (and you) have shared
+    pub const FRIENDS_N: u16 = 0x1BD5;
+    /// What came of a touch, or somebody's message
+    pub const FRIENDS_NOTE: u16 = 0x1BD6;
+    /// Goes up with every new friends_note
+    pub const FRIENDS_SAID: u16 = 0x1BD7;
+    /// A shared place, the newest first: "n|1 yours, 2 a plan|what|where|from|how long"
+    pub const FRIEND_PLACE0: u16 = 0x1BD8;
+    /// See friend_place0
+    pub const FRIEND_PLACE1: u16 = 0x1BD9;
+    /// See friend_place0
+    pub const FRIEND_PLACE2: u16 = 0x1BDA;
+    /// See friend_place0
+    pub const FRIEND_PLACE3: u16 = 0x1BDB;
+    /// See friend_place0
+    pub const FRIEND_PLACE4: u16 = 0x1BDC;
+    /// See friend_place0
+    pub const FRIEND_PLACE5: u16 = 0x1BDD;
+    /// How many of tonight's stops could be shared with friends (0: no plan)
+    pub const FRIENDS_PLAN: u16 = 0x1BDE;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -2609,4 +2633,16 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1BD0, "radio_note", Ty::Str),
     (0x1BD1, "radio_said", Ty::I32),
     (0x1BD2, "desk_wake", Ty::U8),
+    (0x1BD3, "friends_on", Ty::U8),
+    (0x1BD4, "friends_groups", Ty::Str),
+    (0x1BD5, "friends_n", Ty::I32),
+    (0x1BD6, "friends_note", Ty::Str),
+    (0x1BD7, "friends_said", Ty::I32),
+    (0x1BD8, "friend_place0", Ty::Str),
+    (0x1BD9, "friend_place1", Ty::Str),
+    (0x1BDA, "friend_place2", Ty::Str),
+    (0x1BDB, "friend_place3", Ty::Str),
+    (0x1BDC, "friend_place4", Ty::Str),
+    (0x1BDD, "friend_place5", Ty::Str),
+    (0x1BDE, "friends_plan", Ty::I32),
 ];

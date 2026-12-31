@@ -741,6 +741,34 @@ The station gets your pilot name, and either that you've landed or your crew's n
 | *tell my wing I'm ready* · *ready check* | You're ready for the operation. |
 | *objective done* | Marks it done. |
 
+## Your friends
+
+Share places and short messages with people you choose. One of you runs a small server ([how to set one up](https://github.com/jade-on-mesh/StarScreen/blob/main/docs/FRIENDS_SERVER.md)) and starts a group in the app, under **Options › Wing › Friends**. The others paste the invite. You can be in several groups.
+
+Your friends get your name, that you're online, and what you share. They never get your ship, and never where you are unless you share the spot you're standing on. The server can't read any of it. The invite holds the group's key, so send it only to people you want in the group.
+
+On the **Wing** page:
+
+| Touch | What happens |
+|---|---|
+| **On my way**, **Ready**, **Need a hand**, **Help!** | Sends that to all your groups. |
+| **Share a place** | Shares where you stand, where you're heading, or tonight's plan. Pick what it is, who sees it and for how long. |
+| A shared place | **Set course**, **Add to Tonight**, or **Remove for me**. One of your own you can take back. |
+| A shared plan | **Join this plan** adds its stops to yours. |
+
+Something shared with one friend only shows up for that friend, but it isn't a secret from the group: everybody there has the same key.
+
+| Say | What happens |
+|---|---|
+| *tell my friends I'm on my way* | Sends any words to all your groups. For one friend or one group, say the name in place of "my friends". |
+| *share this spot* · *share this spot as good mining for an hour* | Asks the game where you are, then shares it. It lasts tonight unless you say how long. |
+| *share my destination* | Shares where Navigation leads. |
+| *share tonight's plan* · *join the shared plan* | Sends your plan's stops, or adds a friend's to yours. |
+| *what did my friends share* · *who's online* | Reads it out. |
+| *take me to the shared place* | Sets a course for the newest one. |
+
+A plan goes along as its places only, not what you do there.
+
 ## Messages
 
 ![The Comms page](manual/comms.webp)

@@ -160,6 +160,10 @@ void ui_tonight_strip_update(lv_obj_t *b, bool room);
 void ui_pick_add(void);                                  // the list of places, to add stops from
 void alerts_build(lv_obj_t *content, lv_obj_t *rail);   // what needs your attention (vmfd_ui_alerts.c)
 void alerts_update(void);
+void friends_build(lv_obj_t *col);           // your friends' places, on the WING page (vmfd_ui_friends.c)
+void friends_update(void);
+void friends_tick(void);
+void friends_share(bool dest);               // the sheet for sharing a place (dest: the one you're heading for)
 void ui_list_open(int list);                 // one of the bridge's lists, over the page
 void loot_build(lv_obj_t *content);         // your things, on their own page
 void loot_update(void);

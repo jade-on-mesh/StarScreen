@@ -106,6 +106,8 @@ pub enum Cmd {
     Load(crate::hold::Ask),
     /// Log a find, or be led back to one.
     Finds(crate::finds::Ask),
+    /// Friends: a message, a place shared, what they shared (friends.rs).
+    Friends(crate::friends::Ask),
     /// Follow the artist on the radio (true), or stop.
     Follow(bool),
     /// Where things stand, on sitting down (brief.rs).
@@ -123,7 +125,7 @@ pub enum Cmd {
 impl Cmd {
     /// Whether it's a question, whose answer is said out loud.
     pub fn answers(&self) -> bool {
-        matches!(self, Cmd::Status | Cmd::Brief | Cmd::Follow(_) | Cmd::WhereAmI | Cmd::Ask(_) | Cmd::Parked(_) | Cmd::Load(_) | Cmd::Finds(_) | Cmd::Events(_) | Cmd::Racing(_) | Cmd::Tonight(_) | Cmd::Gather(_) | Cmd::TradeFrom(_) | Cmd::ListWatches | Cmd::Timers(_))
+        matches!(self, Cmd::Status | Cmd::Brief | Cmd::Follow(_) | Cmd::WhereAmI | Cmd::Ask(_) | Cmd::Parked(_) | Cmd::Load(_) | Cmd::Finds(_) | Cmd::Friends(_) | Cmd::Events(_) | Cmd::Racing(_) | Cmd::Tonight(_) | Cmd::Gather(_) | Cmd::TradeFrom(_) | Cmd::ListWatches | Cmd::Timers(_))
     }
 }
 
@@ -444,6 +446,17 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         ("log this find", Finds(crate::finds::Ask::Log("", 0))),
         ("where are my finds", Finds(crate::finds::Ask::Where(""))),
         ("take me to my last find", Finds(crate::finds::Ask::Go(""))),
+        ("what did my friends share", Friends(crate::friends::Ask::What)),
+        ("who's online", Friends(crate::friends::Ask::Online)),
+        ("which friends are online", Friends(crate::friends::Ask::Online)),
+        ("tell my friends i'm on my way", Friends(crate::friends::Ask::Say("On my way", ""))),
+        ("tell my friends i'm ready", Friends(crate::friends::Ask::Say("Ready", ""))),
+        ("tell my friends i need help", Friends(crate::friends::Ask::Say("Help!", ""))),
+        ("share this spot", Friends(crate::friends::Ask::Here("", "", 0))),
+        ("share my destination", Friends(crate::friends::Ask::Dest("", 0))),
+        ("share tonight's plan", Friends(crate::friends::Ask::Plan(""))),
+        ("join the shared plan", Friends(crate::friends::Ask::Join(""))),
+        ("take me to the shared place", Friends(crate::friends::Ask::Go(""))),
         ("racing standings", Racing(RACES)),
         ("what are the racing standings", Racing(RACES)),
         ("murray cup standings", Racing(RACES)),
@@ -784,6 +797,10 @@ pub fn command_by_text(text: &str, wake: &str) -> Option<(&'static str, Cmd)> {
     // A song request: "tell the people's radio to play daft punk", "play neural link on the radio".
     if let Some(song) = radio_request_text(&t) {
         return Some(("a request to The People's Radio", Cmd::RadioRequest(Box::leak(song.into_boxed_str()))));
+    }
+    // Friends, before the plan: "share tonight's plan" is theirs.
+    if let Some(a) = crate::friends::ask(&t) {
+        return Some(("your friends", Cmd::Friends(a)));
     }
     // Your hold, your finds and the calendar.
     if let Some(a) = crate::hold::ask(&t) {

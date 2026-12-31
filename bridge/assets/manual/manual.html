@@ -55,7 +55,7 @@ mark { background: var(--mark); color: var(--mark-text); border-radius: 3px; }
 <body>
 <header><input id="q" type="search" placeholder="Search: gear, refuel, song…" aria-label="Search the manual" autocomplete="off"><span id="n" role="status"></span></header>
 <div class="wrap">
-<details id="toc" open><summary>Contents</summary><a href="#the-ten-things-to-learn-first">The ten things to learn first</a><a href="#finding-your-way-around-a-panel">Finding your way around a panel</a><a href="#talking-to-it">Talking to it</a><a href="#flight">Flight</a><a href="#your-ship">Your ship</a><a href="#power">Power</a><a href="#quantum-travel">Quantum travel</a><a href="#navigation">Navigation</a><a href="#star-map-and-location-maps">Star map and location maps</a><a href="#weapons-and-combat">Weapons and combat</a><a href="#flight-settings">Flight settings</a><a href="#mining-salvage-and-scanning">Mining, salvage and scanning</a><a href="#trade-and-your-hold">Trade and your hold</a><a href="#contracts">Contracts</a><a href="#your-body-and-suit">Your body and suit</a><a href="#loot-and-your-things">Loot and your things</a><a href="#alerts">Alerts</a><a href="#time-timers-and-the-calendar">Time: timers and the calendar</a><a href="#radio">Radio</a><a href="#your-wing">Your wing</a><a href="#messages">Messages</a><a href="#flight-recorder">Flight recorder</a><a href="#how-your-game-is-running">How your game is running</a><a href="#panel-settings">Panel settings</a><a href="#side-panel-button-box-and-round-gauge">Side panel, button box and round gauge</a><a href="#things-to-ask-your-companion">Things to ask your companion</a><a href="#orders-that-keep-running">Orders that keep running</a><a href="#what-s-in-the-app">What&#x27;s in the app</a><a href="#if-something-doesn-t-work">If something doesn&#x27;t work</a><a href="#every-way-to-say-it">Every way to say it</a></details>
+<details id="toc" open><summary>Contents</summary><a href="#the-ten-things-to-learn-first">The ten things to learn first</a><a href="#finding-your-way-around-a-panel">Finding your way around a panel</a><a href="#talking-to-it">Talking to it</a><a href="#flight">Flight</a><a href="#your-ship">Your ship</a><a href="#power">Power</a><a href="#quantum-travel">Quantum travel</a><a href="#navigation">Navigation</a><a href="#star-map-and-location-maps">Star map and location maps</a><a href="#weapons-and-combat">Weapons and combat</a><a href="#flight-settings">Flight settings</a><a href="#mining-salvage-and-scanning">Mining, salvage and scanning</a><a href="#trade-and-your-hold">Trade and your hold</a><a href="#contracts">Contracts</a><a href="#your-body-and-suit">Your body and suit</a><a href="#loot-and-your-things">Loot and your things</a><a href="#alerts">Alerts</a><a href="#time-timers-and-the-calendar">Time: timers and the calendar</a><a href="#radio">Radio</a><a href="#your-wing">Your wing</a><a href="#your-friends">Your friends</a><a href="#messages">Messages</a><a href="#flight-recorder">Flight recorder</a><a href="#how-your-game-is-running">How your game is running</a><a href="#panel-settings">Panel settings</a><a href="#side-panel-button-box-and-round-gauge">Side panel, button box and round gauge</a><a href="#things-to-ask-your-companion">Things to ask your companion</a><a href="#orders-that-keep-running">Orders that keep running</a><a href="#what-s-in-the-app">What&#x27;s in the app</a><a href="#if-something-doesn-t-work">If something doesn&#x27;t work</a><a href="#every-way-to-say-it">Every way to say it</a></details>
 <main id="m">
 <h1>StarScreen manual</h1>
 <p>Everything you can do on a panel by touching it, and everything you can do by talking.</p>
@@ -652,6 +652,27 @@ mark { background: var(--mark); color: var(--mark-text); border-radius: 3px; }
 <tr><td><q class="say">tell my wing I'm ready</q> <q class="say">ready check</q></td><td>You're ready for the operation.</td></tr>
 <tr><td><q class="say">objective done</q></td><td>Marks it done.</td></tr>
 </tbody></table>
+</section><section id="your-friends">
+<h2>Your friends</h2>
+<p>Share places and short messages with people you choose. One of you runs a small server ([how to set one up](https://github.com/jade-on-mesh/StarScreen/blob/main/docs/FRIENDS_SERVER.md)) and starts a group in the app, under <b>Options › Wing › Friends</b>. The others paste the invite. You can be in several groups.</p>
+<p>Your friends get your name, that you're online, and what you share. They never get your ship, and never where you are unless you share the spot you're standing on. The server can't read any of it. The invite holds the group's key, so send it only to people you want in the group.</p>
+<p>On the <b>Wing</b> page:</p>
+<table class="t"><thead><tr><th>Touch</th><th>What happens</th></tr></thead><tbody>
+<tr><td><b>On my way</b>, <b>Ready</b>, <b>Need a hand</b>, <b>Help!</b></td><td>Sends that to all your groups.</td></tr>
+<tr><td><b>Share a place</b></td><td>Shares where you stand, where you're heading, or tonight's plan. Pick what it is, who sees it and for how long.</td></tr>
+<tr><td>A shared place</td><td><b>Set course</b>, <b>Add to Tonight</b>, or <b>Remove for me</b>. One of your own you can take back.</td></tr>
+<tr><td>A shared plan</td><td><b>Join this plan</b> adds its stops to yours.</td></tr>
+</tbody></table>
+<p>Something shared with one friend only shows up for that friend, but it isn't a secret from the group: everybody there has the same key.</p>
+<table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>
+<tr><td><q class="say">tell my friends I'm on my way</q></td><td>Sends any words to all your groups. For one friend or one group, say the name in place of "my friends".</td></tr>
+<tr><td><q class="say">share this spot</q> <q class="say">share this spot as good mining for an hour</q></td><td>Asks the game where you are, then shares it. It lasts tonight unless you say how long.</td></tr>
+<tr><td><q class="say">share my destination</q></td><td>Shares where Navigation leads.</td></tr>
+<tr><td><q class="say">share tonight's plan</q> <q class="say">join the shared plan</q></td><td>Sends your plan's stops, or adds a friend's to yours.</td></tr>
+<tr><td><q class="say">what did my friends share</q> <q class="say">who's online</q></td><td>Reads it out.</td></tr>
+<tr><td><q class="say">take me to the shared place</q></td><td>Sets a course for the newest one.</td></tr>
+</tbody></table>
+<p>A plan goes along as its places only, not what you do there.</p>
 </section><section id="messages">
 <h2>Messages</h2>
 <figure><img src="manual/comms.webp" alt="The Comms page" width="800" height="480" loading="lazy"></figure>

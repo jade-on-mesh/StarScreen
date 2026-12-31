@@ -13,6 +13,7 @@ fn main() {
             println!("{i:?}");
             if i == In::Online {
                 l.send(Out::Keep(friends::random(), 10800, json!({"t": "place", "place": {"from": name, "what": "Good Quantainium", "name": "Shubin SAL-2", "body": "Lyria", "system": "Stanton", "until": at() + 10800}})));
+                l.send(Out::Keep(friends::random(), 10800, json!({"t": "place", "place": {"from": name, "what": "Tonight's plan", "name": "2 stops", "stops": [["Shubin SAL-2", "Lyria", 0], ["Humboldt Mines", "Lyria", 0]], "until": at() + 10800}})));
                 l.send(Out::Live(json!({"t": "say", "at": at(), "from": name, "text": "On my way"})));
             }
         }

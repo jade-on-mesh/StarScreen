@@ -1007,6 +1007,7 @@ main:has(#loadout:not(.hide)){overflow:visible}
           <label for="fr-server"><span data-i18n="fr.server">Its server's address</span> <input type="text" id="fr-server" autocomplete="off" placeholder="192.168.1.20"></label>
         </div>
         <p class="dim" data-i18n="fr.server_note">The address of the PC or Raspberry Pi running the StarScreen friends server. Your friends have to be able to reach it too.</p>
+        <p class="dim"><a href="https://github.com/jade-on-mesh/StarScreen/blob/main/docs/FRIENDS_SERVER.md" target="_blank" rel="noopener" data-i18n="fr.server_guide">How to set one up on a Raspberry Pi</a></p>
         <button type="button" class="btn" id="fr-do-create" data-i18n="fr.do_create">Start it</button>
       </details>
       <p id="fr-msg" class="dim" aria-live="polite"></p>
@@ -1020,7 +1021,7 @@ main:has(#loadout:not(.hide)){overflow:visible}
           <label for="fr-to"><span data-i18n="fr.to">Who sees it?</span> <select id="fr-to"></select></label>
           <label for="fr-hours"><span data-i18n="fr.hours">For how long?</span> <select id="fr-hours"><option value="1" data-i18n="fr.h1">1 hour</option><option value="0" selected data-i18n="fr.h0">Tonight</option><option value="168" data-i18n="fr.h168">A week</option><option value="-1" data-i18n="fr.hall">Until I remove it (90 days at most)</option></select></label>
         </div>
-        <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="fr-do-share" data-i18n="fr.do_share">Share it</button><button type="button" class="btn" id="fr-do-here" data-i18n="fr.do_here">Share where I stand</button></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="fr-do-share" data-i18n="fr.do_share">Share it</button><button type="button" class="btn" id="fr-do-here" data-i18n="fr.do_here">Share where I stand</button><button type="button" class="btn" id="fr-do-plan" data-i18n="fr.do_plan">Share tonight's plan</button></div>
         <h3 data-i18n="fr.messages">Messages</h3>
         <div class="row" style="gap:8px"><input type="text" id="fr-text" maxlength="60" autocomplete="off" style="flex:1" data-i18n-aria-label="fr.message" aria-label="Message"><button type="button" class="btn" id="fr-do-say" data-i18n="fr.do_say">Send</button></div>
         <div id="fr-said"></div>
@@ -1394,9 +1395,9 @@ async function frLoad() {
     ]);
   }));
   const none = (k) => { const p = document.createElement("p"); p.className = "dim"; p.textContent = t(k); return p; };
-  $("fr-places").replaceChildren(...(r.places.length ? r.places.map((p) => frRow(p.what, [p.where, p.own ? t("fr.by_you") : t("fr.by", { name: p.from }), p.to && t("fr.only", { name: p.to }), p.left, r.groups.length > 1 && p.group].filter(Boolean).join(". "), [
+  $("fr-places").replaceChildren(...(r.places.length ? r.places.map((p) => frRow(p.what, [p.plan.length ? p.plan.join(", ") : p.where, p.own ? t("fr.by_you") : t("fr.by", { name: p.from }), p.to && t("fr.only", { name: p.to }), p.left, r.groups.length > 1 && p.group].filter(Boolean).join(". "), [
     [t("fr.go"), () => frDo({ op: "lead", n: p.n }, t("fr.led", { name: p.where }))],
-    [t("fr.tonight"), () => frDo({ op: "tonight", n: p.n })],
+    [p.plan.length ? t("fr.join_plan") : t("fr.tonight"), () => frDo({ op: "tonight", n: p.n })],
     [p.own ? t("fr.take_back") : t("fr.hide"), () => frDo({ op: "remove", n: p.n })],
   ])) : [none("fr.no_places")]));
   $("fr-said").replaceChildren(...r.said.slice(0, 8).map((m) => frRow((m.from || t("fr.you")) + ": " + m.text, new Date(m.at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), [])));
@@ -1417,6 +1418,7 @@ $("fr-do-join").onclick = async () => { if (await frDo({ op: "join", invite: $("
 $("fr-do-create").onclick = async () => { if (await frDo({ op: "create", name: $("fr-gname").value, server: $("fr-server").value }, t("fr.created"))) $("fr-gname").value = ""; };
 $("fr-do-share").onclick = async () => { if (await frDo({ op: "share", place: $("fr-place").value, what: $("fr-what").value, hours: +$("fr-hours").value, ...frWho() }, t("fr.shared"))) $("fr-place").value = $("fr-what").value = ""; };
 $("fr-do-here").onclick = () => frDo({ op: "share_here", what: $("fr-what").value, hours: +$("fr-hours").value, ...frWho() }, t("fr.here_wait"));
+$("fr-do-plan").onclick = () => frDo({ op: "share_plan", hours: +$("fr-hours").value, ...frWho() });
 $("fr-do-say").onclick = async () => { if (await frDo({ op: "say", text: $("fr-text").value, ...frWho() }, t("fr.sent"))) $("fr-text").value = ""; };
 $("fr-text").onkeydown = (e) => { if (e.key === "Enter") $("fr-do-say").click(); };
 $("fr-aloud").onchange = () => frDo({ op: "say_aloud", on: $("fr-aloud").checked });

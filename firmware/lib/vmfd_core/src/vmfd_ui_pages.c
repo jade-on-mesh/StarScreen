@@ -39,7 +39,7 @@ static struct {
     lv_obj_t *n_sys, *n_body, *n_place, *n_juris, *n_arm, *n_cs, *n_uec, *c_title, *c_giver, *c_obj, *c_prog, *c_time, *c_none;
     lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_plan, *g_row, *pk_clear, *g_steer, *g_st_title, *g_planet, *g_surf, *g_lat, *g_lon, *g_alt, *g_ltime, *g_sun,
         *g_route, *g_src, *g_cs, *g_compass, *g_pic, *g_loc, *g_dst, *g_credit, *g_card, *g_zone, *g_fit, *g_arrive, *g_belt, *g_here, *g_layer, *g_pois, *g_rd;
-    lv_obj_t *pk, *g_stat, *g_stat_p, *pk_list, *pk_title, *pk_cats[12], *pk_ships, *pk_finds, *pk_rows[8], *pk_name[8], *pk_dist[8], *pk_fav, *pk_layer, *pk_pois;
+    lv_obj_t *pk, *g_stat, *g_stat_p, *pk_list, *pk_title, *pk_cats[12], *pk_ships, *pk_finds, *pk_rows[8], *pk_name[8], *pk_dist[8], *pk_fav, *pk_share, *pk_layer, *pk_pois;
     lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off, *p_region, *p_up, *p_cig;
     lv_obj_t *v_body, *v_inj, *qt_spare;
     lv_obj_t *h_mode1, *h_mode2, *h_spd_bar, *h_spd, *h_g, *h_ab, *h_h, *h_ab_bar, *h_decoy, *h_noise, *h_dsq, *h_nsq;
@@ -3082,6 +3082,7 @@ static void pick_row_cb(lv_event_t *e) {
 static void pick_page_cb(lv_event_t *e) { vmfd_send_nav(4, (int16_t)(intptr_t)lv_event_get_user_data(e)); }
 static void pick_clear_cb(lv_event_t *e) { (void)e; vmfd_send_nav(5, 0); pick_show(false); ui_toast("Destination cleared", SEV_NONE); }
 static void pick_fav_cb(lv_event_t *e) { (void)e; vmfd_send_nav(6, 0); }
+static void pick_share_cb(lv_event_t *e) { (void)e; friends_share(true); }
 static void layer_cb(lv_event_t *e) {
     (void)e;
     if (!(vmfd_i(VF_NAV_LAYERS, 0) & 2)) { ui_toast("Export biomes in StarScreen's Planet maps", SEV_NONE); return; }
@@ -3490,6 +3491,7 @@ static void build_picker(void) {
         for (int i = 0; i < 12; i++) W.pk_cats[i] = word_btn(cats, PK_CATS[i], PK_CATS[i], pick_cat_cb, (void *)(intptr_t)i);
         W.pk_clear = word_btn(cats, "Clear", "Clear", pick_clear_cb, NULL);
         W.pk_fav = word_btn(cats, "Fav", "Unfav", pick_fav_cb, NULL);
+        W.pk_share = word_btn(cats, "Share", "Share", pick_share_cb, NULL);
         W.pk_layer = word_btn(cats, "Biomes", "Biomes off", layer_cb, NULL);
         W.pk_pois = word_btn(cats, "Places", "Places off", pois_cb, NULL);
     } else {
@@ -3538,12 +3540,14 @@ static void build_picker(void) {
     lv_obj_t *foot = ui_row(pk, gap);
     lv_obj_set_width(foot, LV_PCT(100));
     bool tall = pw < 450;   // less width: more of it to the two that say most
-    small_btn(foot, LV_SYMBOL_LEFT, pick_page_cb, (void *)(intptr_t)-1, tall ? 9 : 15);
-    small_btn(foot, LV_SYMBOL_RIGHT, pick_page_cb, (void *)(intptr_t)1, tall ? 9 : 15);
+    bool fr = vmfd_i(VF_FRIENDS_ON, 0) > 0;   // (in a group: Share takes some of the others' room)
+    small_btn(foot, LV_SYMBOL_LEFT, pick_page_cb, (void *)(intptr_t)-1, tall ? (fr ? 8 : 9) : fr ? 9 : 15);
+    small_btn(foot, LV_SYMBOL_RIGHT, pick_page_cb, (void *)(intptr_t)1, tall ? (fr ? 8 : 9) : fr ? 9 : 15);
     W.pk_clear = small_btn(foot, "Clear", pick_clear_cb, NULL, tall ? 15 : 17);
     W.pk_fav = small_btn(foot, "Fav", pick_fav_cb, NULL, tall ? 13 : 15);
-    W.pk_layer = small_btn(foot, "Biomes", layer_cb, NULL, tall ? 24 : 17);
-    W.pk_pois = small_btn(foot, "Places", pois_cb, NULL, tall ? 24 : 15);
+    if (fr) W.pk_share = small_btn(foot, "Share", pick_share_cb, NULL, tall ? 15 : 13);
+    W.pk_layer = small_btn(foot, "Biomes", layer_cb, NULL, fr ? (tall ? 17 : 16) : tall ? 24 : 17);
+    W.pk_pois = small_btn(foot, "Places", pois_cb, NULL, fr ? (tall ? 17 : 15) : tall ? 24 : 15);
 }
 
 static void pick_show(bool on) {
