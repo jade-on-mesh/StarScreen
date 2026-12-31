@@ -55,7 +55,7 @@ mark { background: var(--mark); color: var(--mark-text); border-radius: 3px; }
 <body>
 <header><input id="q" type="search" placeholder="Search: gear, refuel, song…" aria-label="Search the manual" autocomplete="off"><span id="n" role="status"></span></header>
 <div class="wrap">
-<details id="toc" open><summary>Contents</summary><a href="#the-ten-things-to-learn-first">The ten things to learn first</a><a href="#finding-your-way-around-a-panel">Finding your way around a panel</a><a href="#talking-to-it">Talking to it</a><a href="#flight">Flight</a><a href="#your-ship">Your ship</a><a href="#power">Power</a><a href="#quantum-travel">Quantum travel</a><a href="#navigation">Navigation</a><a href="#star-map-and-location-maps">Star map and location maps</a><a href="#weapons-and-combat">Weapons and combat</a><a href="#flight-settings">Flight settings</a><a href="#mining-salvage-and-scanning">Mining, salvage and scanning</a><a href="#trade-and-your-hold">Trade and your hold</a><a href="#contracts">Contracts</a><a href="#your-body-and-suit">Your body and suit</a><a href="#loot-and-your-things">Loot and your things</a><a href="#alerts">Alerts</a><a href="#time-timers-and-the-calendar">Time: timers and the calendar</a><a href="#radio">Radio</a><a href="#your-wing">Your wing</a><a href="#your-friends">Your friends</a><a href="#messages">Messages</a><a href="#flight-recorder">Flight recorder</a><a href="#how-your-game-is-running">How your game is running</a><a href="#panel-settings">Panel settings</a><a href="#side-panel-button-box-and-round-gauge">Side panel, button box and round gauge</a><a href="#things-to-ask-your-companion">Things to ask your companion</a><a href="#orders-that-keep-running">Orders that keep running</a><a href="#what-s-in-the-app">What&#x27;s in the app</a><a href="#if-something-doesn-t-work">If something doesn&#x27;t work</a><a href="#every-way-to-say-it">Every way to say it</a></details>
+<details id="toc" open><summary>Contents</summary><a href="#the-ten-things-to-learn-first">The ten things to learn first</a><a href="#finding-your-way-around-a-panel">Finding your way around a panel</a><a href="#talking-to-it">Talking to it</a><a href="#flight">Flight</a><a href="#your-ship">Your ship</a><a href="#power">Power</a><a href="#quantum-travel">Quantum travel</a><a href="#navigation">Navigation</a><a href="#star-map-and-location-maps">Star map and location maps</a><a href="#weapons-and-combat">Weapons and combat</a><a href="#flight-settings">Flight settings</a><a href="#mining-salvage-and-scanning">Mining, salvage and scanning</a><a href="#trade-and-your-hold">Trade and your hold</a><a href="#contracts">Contracts</a><a href="#your-body-and-suit">Your body and suit</a><a href="#loot-and-your-things">Loot and your things</a><a href="#alerts">Alerts</a><a href="#time-timers-and-the-calendar">Time: timers and the calendar</a><a href="#radio">Radio</a><a href="#your-wing">Your wing</a><a href="#your-friends">Your friends</a><a href="#messages">Messages</a><a href="#flight-recorder">Flight recorder</a><a href="#how-your-game-is-running">How your game is running</a><a href="#panel-settings">Panel settings</a><a href="#side-panel-button-box-and-round-gauge">Side panel, button box and round gauge</a><a href="#corsair-galleon-100-sd">Corsair Galleon 100 SD</a><a href="#things-to-ask-your-companion">Things to ask your companion</a><a href="#orders-that-keep-running">Orders that keep running</a><a href="#what-s-in-the-app">What&#x27;s in the app</a><a href="#if-something-doesn-t-work">If something doesn&#x27;t work</a><a href="#every-way-to-say-it">Every way to say it</a></details>
 <main id="m">
 <h1>StarScreen manual</h1>
 <p>Everything you can do on a panel by touching it, and everything you can do by talking.</p>
@@ -654,6 +654,7 @@ mark { background: var(--mark); color: var(--mark-text); border-radius: 3px; }
 </tbody></table>
 </section><section id="your-friends">
 <h2>Your friends</h2>
+<figure><img src="manual/friends.webp" alt="The Wing page with friends online and the places they shared" width="800" height="480" loading="lazy"></figure>
 <p>Share places and short messages with people you choose. One of you runs a small server ([how to set one up](https://github.com/jade-on-mesh/StarScreen/blob/main/docs/FRIENDS_SERVER.md)) and starts a group in the app, under <b>Options › Wing › Friends</b>. The others paste the invite. You can be in several groups.</p>
 <p>Your friends get your name, that you're online, and what you share. They never get your ship, and never where you are unless you share the spot you're standing on. The server can't read any of it. The invite holds the group's key, so send it only to people you want in the group.</p>
 <p>On the <b>Wing</b> page:</p>
@@ -732,6 +733,23 @@ mark { background: var(--mark); color: var(--mark-text); border-radius: 3px; }
 <figure><img src="manual/buttons.webp" alt="The button box" width="800" height="480" loading="lazy"></figure>
 <p>The <b>button box</b> is nothing but big buttons for your ship. White ones are on. <b>Panel settings</b> at the bottom gets you back.</p>
 <p>On the <b>round gauge</b>, touch for the next reading and hold for the one before: speed, altitude, heading, shields, hull, hydrogen, quantum, G force, health.</p>
+</section><section id="corsair-galleon-100-sd">
+<h2>Corsair Galleon 100 SD</h2>
+<figure><img src="manual/galleon.webp" alt="The keyboard&#x27;s deck: flying, radio, navigation, a missile warning and a quantum jump" width="1600" height="559" loading="lazy"></figure>
+<p>StarScreen can run this keyboard's deck and its lights. Close Corsair's Stream Deck app first, as only one program can have the deck. Then open <b>Options › Panels</b>, find <b>Corsair Galleon 100 SD keyboard</b>, and switch on <b>Use the deck</b> and <b>Light the keyboard</b>. StarScreen takes them when the game starts and gives them back when it closes.</p>
+<table class="t"><thead><tr><th>On the deck</th><th>What it does</th></tr></thead><tbody>
+<tr><td><b>Navigate</b>, <b>Radio</b>, <b>Trade</b>, <b>Tonight</b>, <b>Friends</b></td><td>Opens that page on the deck. <b>Friends</b> is there once you're in a group.</td></tr>
+<tr><td><b>Center</b>, <b>Left</b>, <b>Right</b></td><td>Picks a panel for the left dial.</td></tr>
+<tr><td><b>The left dial</b></td><td>Turns the picked panel's pages. In a list, turn to choose and press to take it.</td></tr>
+<tr><td><b>The right dial</b></td><td>The radio's volume. Press to mute.</td></tr>
+<tr><td><b>The key with your companion's name</b></td><td>Hold it and talk.</td></tr>
+<tr><td><b>The alert key</b></td><td>Your worst alert. Press it for the fix.</td></tr>
+<tr><td><b>On panel</b></td><td>Puts the same page on the picked panel.</td></tr>
+</tbody></table>
+<p>Some things take the deck over by themselves: a <b>missile warning</b> with your decoy and noise keys, the <b>quantum tunnel</b>, the <b>landing guide</b>, and <b>Are you sure?</b> with a yes and a no. <b>My page</b> goes back to where you were.</p>
+<p>The keys glow in your ship's color, or one you pick. The bar on top turns red in danger, blue in quantum and gold when you've landed. When the ship powers on, a wave of light starts on the keyboard and goes on to your panels.</p>
+<p>Ask <em>which key raises the gear?</em> and your companion lights it up. It works for any command with a key.</p>
+<p>This only touches the deck and the lights. It doesn't read what you type, and never changes what your keys do.</p>
 </section><section id="things-to-ask-your-companion">
 <h2>Things to ask your companion</h2>
 <table class="t-say"><thead><tr><th>Say</th><th>What happens</th></tr></thead><tbody>

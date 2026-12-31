@@ -743,6 +743,8 @@ The station gets your pilot name, and either that you've landed or your crew's n
 
 ## Your friends
 
+![The Wing page with friends online and the places they shared](manual/friends.webp)
+
 Share places and short messages with people you choose. One of you runs a small server ([how to set one up](https://github.com/jade-on-mesh/StarScreen/blob/main/docs/FRIENDS_SERVER.md)) and starts a group in the app, under **Options › Wing › Friends**. The others paste the invite. You can be in several groups.
 
 Your friends get your name, that you're online, and what you share. They never get your ship, and never where you are unless you share the spot you're standing on. The server can't read any of it. The invite holds the group's key, so send it only to people you want in the group.
@@ -847,6 +849,30 @@ Any panel can be one of these: **Settings › Use this panel as**.
 The **button box** is nothing but big buttons for your ship. White ones are on. **Panel settings** at the bottom gets you back.
 
 On the **round gauge**, touch for the next reading and hold for the one before: speed, altitude, heading, shields, hull, hydrogen, quantum, G force, health.
+
+## Corsair Galleon 100 SD
+
+![The keyboard's deck: flying, radio, navigation, a missile warning and a quantum jump](manual/galleon.webp)
+
+StarScreen can run this keyboard's deck and its lights. Close Corsair's Stream Deck app first, as only one program can have the deck. Then open **Options › Panels**, find **Corsair Galleon 100 SD keyboard**, and switch on **Use the deck** and **Light the keyboard**. StarScreen takes them when the game starts and gives them back when it closes.
+
+| On the deck | What it does |
+|---|---|
+| **Navigate**, **Radio**, **Trade**, **Tonight**, **Friends** | Opens that page on the deck. **Friends** is there once you're in a group. |
+| **Center**, **Left**, **Right** | Picks a panel for the left dial. |
+| **The left dial** | Turns the picked panel's pages. In a list, turn to choose and press to take it. |
+| **The right dial** | The radio's volume. Press to mute. |
+| **The key with your companion's name** | Hold it and talk. |
+| **The alert key** | Your worst alert. Press it for the fix. |
+| **On panel** | Puts the same page on the picked panel. |
+
+Some things take the deck over by themselves: a **missile warning** with your decoy and noise keys, the **quantum tunnel**, the **landing guide**, and **Are you sure?** with a yes and a no. **My page** goes back to where you were.
+
+The keys glow in your ship's color, or one you pick. The bar on top turns red in danger, blue in quantum and gold when you've landed. When the ship powers on, a wave of light starts on the keyboard and goes on to your panels.
+
+Ask *which key raises the gear?* and your companion lights it up. It works for any command with a key.
+
+This only touches the deck and the lights. It doesn't read what you type, and never changes what your keys do.
 
 ## Things to ask your companion
 

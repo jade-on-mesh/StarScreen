@@ -1318,7 +1318,8 @@ fn carry_out(act: Do, ui: &mut Ui, show: Show, e: &Seen, actions: &mpsc::Sender<
         }
         Do::Plan => {
             if let Some(p) = e.friends.places.get(ui.row) {
-                crate::friends::to_tonight(&crate::paths::data_dir(), p.0);
+                // (As a panel's touch, so what came of it is said there.)
+                crate::friends::TOUCHED.lock().expect("friends touched").push(format!("plan_{}", p.0));
             }
         }
         Do::Friend(i) => {
