@@ -99,6 +99,10 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## Coming next
+
+- **Radio channels.** A station's number now reads *Channel 2012.0* on the RADIO page, and *tune to channel 2012* works by voice.
+
 ## New in 2.0.25
 
 - **Star Citizen Radio joins the radio**, with the station's permission: modern rock, mostly from the 90s and 2000s, with news and adverts from the 'verse ([Live365](https://live365.com/station/a31263)). Touch its logo, or say *play Star Citizen Radio* or *play SC Radio*. It's at 2012.0 in the 'verse for now.
@@ -1029,24 +1033,24 @@ parts follow the game's own animations at the game's speed.
 The **RADIO** page and **Options › Radio** play internet radio through your PC's sound output or the
 speaker of a panel that has one (CrowPanel Advance 3.5", 5" and 7", CYD 2.8" and 4"). Nine stations are in:
 
-| Station | In the 'verse | Say |
+| Station | Channel | Say |
 |---|---|---|
-| [The People's Radio](https://thepeoplesradio.space) | 1337.0 | *play TPR*, *play The People's Radio*, or just *play the radio* |
-| HCN Radio One | 305.5 | *play HCN 1* |
-| HCN Radio Two | 315.0 | *play HCN 2* |
-| HCN Investigative | 319.7 | *play HCN Investigative* |
-| HCN Beats | 320.0 | *play HCN Beats* |
-| HCN Classical | 317.9 | *play HCN Classical* |
-| [The Base](https://thebase.sc) | 2001.0 (for now) | *play The Base* |
-| [STR - Space Travel Radio](https://www.spacetravelradio.de/) | 1701.0 (for now) | *play STR*, *play Space Travel Radio* |
-| [Star Citizen Radio](https://live365.com/station/a31263) | 2012.0 (for now) | *play Star Citizen Radio*, *play SC Radio* |
+| [The People's Radio](https://thepeoplesradio.space) | Channel 1337.0 | *play TPR*, *play The People's Radio*, or just *play the radio* |
+| HCN Radio One | Channel 305.5 | *play HCN 1* |
+| HCN Radio Two | Channel 315.0 | *play HCN 2* |
+| HCN Investigative | Channel 319.7 | *play HCN Investigative* |
+| HCN Beats | Channel 320.0 | *play HCN Beats* |
+| HCN Classical | Channel 317.9 | *play HCN Classical* |
+| [The Base](https://thebase.sc) | Channel 2001.0 (for now) | *play The Base* |
+| [STR - Space Travel Radio](https://www.spacetravelradio.de/) | Channel 1701.0 (for now) | *play STR*, *play Space Travel Radio* |
+| [Star Citizen Radio](https://live365.com/station/a31263) | Channel 2012.0 (for now) | *play Star Citizen Radio*, *play SC Radio* |
 
 HCN's stations and logos are here with HCN's permission: [hcnradio.com](https://www.hcnradio.com/).
 The Base joined at its own request, and Star Citizen Radio is here with its permission.
 
 Touch a station's logo at the bottom of the RADIO page (swipe the row for more), click it in the app,
 or say it after *computer* or to your companion. *Put on*, *tune to* and *switch to* work like
-*play*, and so do the frequencies (*tune to 305.5*). *Play the radio* always means The People's
+*play*, and so do the channels (*tune to channel 305.5*). *Play the radio* always means The People's
 Radio; the Play button starts the station you had last. *Stop the radio*, *turn it up* and *turn it
 down* do as they say, and the radio dips while the companion talks, when both play in the same place. (The small CYD panels show the
 stations by name: they have no memory for pictures.)

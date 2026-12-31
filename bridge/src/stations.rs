@@ -450,6 +450,8 @@ pub fn asked(t: &str) -> Option<u8> {
     let going = t.starts_with("go to ") || t.starts_with("start ") || t.starts_with("turn on ");
     let rest = [" on the radio", " on radio"].iter().find_map(|e| rest.strip_suffix(e)).unwrap_or(rest);
     let n = even(rest);
+    // "Tune to channel 2012."
+    let n = n.strip_prefix("channel ").map(str::to_owned).unwrap_or(n);
     if n == "hcn" {
         return Some(1);
     }
@@ -535,7 +537,7 @@ mod tests {
             ("tune to 305 5", "hcn1"), ("tune to 320", "beats"), ("tune the radio to 317 point 9", "classical"), ("tune to 1337", "tpr"),
             ("play the base", "thebase"), ("play the base radio", "thebase"), ("play the bass", "thebase"), ("tune in to the base", "thebase"), ("tune to 2001", "thebase"), ("go to the base radio", "thebase"),
             ("play str", "str"), ("play s t r", "str"), ("play space travel radio", "str"), ("tune in to space travel radio", "str"), ("tune to 1701", "str"),
-            ("play star citizen radio", "scr"), ("play sc radio", "scr"), ("play s c radio", "scr"), ("switch to star citizens radio", "scr"), ("put on star citizen radio", "scr"), ("tune to 2012", "scr"),
+            ("play star citizen radio", "scr"), ("play sc radio", "scr"), ("play s c radio", "scr"), ("switch to star citizens radio", "scr"), ("put on star citizen radio", "scr"), ("tune to 2012", "scr"), ("tune to channel 2012", "scr"), ("switch to channel 1337", "tpr"), ("go to channel 305 5", "hcn1"), ("put on channel 2001 point 0", "thebase"),
         ] {
             assert_eq!(asked(t).map(|i| STATIONS[i as usize].key), Some(k), "{t}");
         }

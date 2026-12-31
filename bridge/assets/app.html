@@ -162,6 +162,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 
 .rdst { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; margin: 12px 0 6px; }
 .rdst button { display: flex; flex-direction: column; gap: 1px; padding: 6px; text-align: left; font: inherit; color: inherit; background: transparent; border: 2px solid transparent; border-radius: 6px; cursor: pointer; }
+.rdst .dim { font-size: 12.5px; white-space: nowrap; }
 .rdst button:hover { border-color: var(--line); }
 .rdst button[aria-pressed="true"] { border-color: var(--accent); }
 .rdst img, .rdst .rdown { width: 100%; aspect-ratio: 1; display: block; margin-bottom: 5px; }
@@ -4378,7 +4379,7 @@ function rdStations(r) {
   const sig = JSON.stringify([r.station, r.playing, r.own, t("rd.own")]);
   if (sig === rdDrawn) return;
   rdDrawn = sig;
-  $("rd-st").innerHTML = (r.stations || []).concat(own).map((s) => `<button type="button" data-rdst="${esc(s.key)}" aria-pressed="${s.key === r.station}" title="${esc(s.name)}">${s.key === "own" ? '<span class="rdown" aria-hidden="true">♪</span>' : `<img src="/station/${esc(s.key)}.jpg" alt="">`}<b>${esc(s.short)}</b><span class="dim">${esc(s.freq)}</span></button>`).join("");
+  $("rd-st").innerHTML = (r.stations || []).concat(own).map((s) => `<button type="button" data-rdst="${esc(s.key)}" aria-pressed="${s.key === r.station}" title="${esc(s.name)}">${s.key === "own" ? '<span class="rdown" aria-hidden="true">♪</span>' : `<img src="/station/${esc(s.key)}.jpg" alt="">`}<b>${esc(s.short)}</b><span class="dim">${s.freq ? esc(t("rd.channel") + " " + s.freq) : ""}</span></button>`).join("");
 }
 $("rd-st").onclick = (e) => { const b = e.target.closest("[data-rdst]"); if (b) rdSend({ op: "play", station: b.dataset.rdst }); };
 async function rdLoad() {

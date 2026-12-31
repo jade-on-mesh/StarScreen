@@ -434,7 +434,7 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_RADIO_STATIONS         0x1310  /* str: The stations to pick from, by their short names: "TPR|HCN 1|..." */
 #define VF_RADIO_STATIONS2        0x1311  /* str: The rest of a list too long for radio_stations */
 #define VF_RADIO_STATION_AT       0x1312  /* u8: The station picked, by its place in the list */
-#define VF_RADIO_FREQ             0x1313  /* str: Its frequency in the 'verse ("305.5") */
+#define VF_RADIO_FREQ             0x1313  /* str: Its channel in the 'verse ("Channel 305.5") */
 #define VF_RADIO_SHOW             0x1314  /* str: The show on The People's Radio now, while it's the station picked: "name|until 22:00" */
 #define VF_RADIO_NEXT             0x1315  /* str: The show after it: "name|22:00" */
 #define VF_SONG_FIND              0x1316  /* str: The song search the list below answers, as it was typed */

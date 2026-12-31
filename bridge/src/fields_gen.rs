@@ -861,7 +861,7 @@ pub mod id {
     pub const RADIO_STATIONS2: u16 = 0x1311;
     /// The station picked, by its place in the list
     pub const RADIO_STATION_AT: u16 = 0x1312;
-    /// Its frequency in the 'verse ("305.5")
+    /// Its channel in the 'verse ("Channel 305.5")
     pub const RADIO_FREQ: u16 = 0x1313;
     /// The show on The People's Radio now, while it's the station picked: "name|until 22:00"
     pub const RADIO_SHOW: u16 = 0x1314;

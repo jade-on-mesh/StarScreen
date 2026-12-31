@@ -473,7 +473,7 @@
 0x1310  radio_stations       str     The stations to pick from, by their short names: "TPR|HCN 1|..."
 0x1311  radio_stations2      str     The rest of a list too long for radio_stations
 0x1312  radio_station_at     u8      The station picked, by its place in the list
-0x1313  radio_freq           str     Its frequency in the 'verse ("305.5")
+0x1313  radio_freq           str     Its channel in the 'verse ("Channel 305.5")
 0x1314  radio_show           str     The show on The People's Radio now, while it's the station picked: "name|until 22:00"
 0x1315  radio_next           str     The show after it: "name|22:00"
 0x1316  song_find            str     The song search the list below answers, as it was typed

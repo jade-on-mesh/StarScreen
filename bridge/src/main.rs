@@ -3075,7 +3075,7 @@ async fn main() -> Result<()> {
             stations::publish(at, &mut snap);
             radio::publish_songs(&mut snap);
             played::publish(at, radio_on, &mut snap);
-            snap.put(fields_gen::id::RADIO_FREQ, stations::STATIONS.get(at as usize).map_or(wire::Value::Absent, |s| wire::Value::Str(s.freq.into())));
+            snap.put(fields_gen::id::RADIO_FREQ, stations::STATIONS.get(at as usize).map_or(wire::Value::Absent, |s| wire::Value::Str(format!("Channel {}", s.freq))));
         }
         published.planet[15] = Some(stations::SHEET.clone());
         snap.put(fields_gen::id::RADIO_WAVE_STYLE, wire::Value::U8(radio::wave_style()));
