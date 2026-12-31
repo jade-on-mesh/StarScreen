@@ -50,6 +50,17 @@ pub fn deck() -> Result<Deck<Usb>> {
 }
 
 pub fn lights() -> Result<Lights<Usb>> {
+    let (d, r) = channel()?;
+    Lights::new(d, r)
+}
+
+/// Gives the lights back for a program that died with them.
+pub fn give_back() -> Result<()> {
+    let (d, r) = channel()?;
+    Lights::give_back(d, r)
+}
+
+fn channel() -> Result<(Usb, [u8; 4])> {
     let api = HidApi::new().map_err(e)?;
     let d = api
         .device_list()
@@ -57,5 +68,5 @@ pub fn lights() -> Result<Lights<Usb>> {
         .ok_or_else(|| Error::NotFound("the keyboard's lighting channel isn't there".into()))?;
     let d = d.open_device(&api).map_err(|x| Error::NotFound(format!("the keyboard's lights can't be opened ({x})")))?;
     let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |t| t.subsec_nanos());
-    Lights::new(Usb(d), t.to_le_bytes())
+    Ok((Usb(d), t.to_le_bytes()))
 }

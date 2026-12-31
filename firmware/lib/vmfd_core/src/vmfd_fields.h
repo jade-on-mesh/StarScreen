@@ -872,6 +872,7 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_RADIO_FAV              0x1BCF  /* u8: The artist that's on: 0 not known, 1 not one you follow, 2 one you follow */
 #define VF_RADIO_NOTE             0x1BD0  /* str: What came of a touch on that list, or that somebody you follow is on */
 #define VF_RADIO_SAID             0x1BD1  /* i32: Goes up with every new radio_note */
+#define VF_DESK_WAKE              0x1BD2  /* u8: The keyboard lights up first when the ship powers on: a panel starts this many tenths of a second after (0 no such keyboard) */
 
-#define VMFD_FIELD_COUNT 866
+#define VMFD_FIELD_COUNT 867
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

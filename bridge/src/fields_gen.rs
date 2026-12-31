@@ -1737,6 +1737,8 @@ pub mod id {
     pub const RADIO_NOTE: u16 = 0x1BD0;
     /// Goes up with every new radio_note
     pub const RADIO_SAID: u16 = 0x1BD1;
+    /// The keyboard lights up first when the ship powers on: a panel starts this many tenths of a second after (0 no such keyboard)
+    pub const DESK_WAKE: u16 = 0x1BD2;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -2606,4 +2608,5 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1BCF, "radio_fav", Ty::U8),
     (0x1BD0, "radio_note", Ty::Str),
     (0x1BD1, "radio_said", Ty::I32),
+    (0x1BD2, "desk_wake", Ty::U8),
 ];

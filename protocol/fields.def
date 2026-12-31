@@ -944,3 +944,4 @@
 0x1BCF  radio_fav            u8      The artist that's on: 0 not known, 1 not one you follow, 2 one you follow
 0x1BD0  radio_note           str     What came of a touch on that list, or that somebody you follow is on
 0x1BD1  radio_said           i32     Goes up with every new radio_note
+0x1BD2  desk_wake            u8      The keyboard lights up first when the ship powers on: a panel starts this many tenths of a second after (0 no such keyboard)

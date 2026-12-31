@@ -6,7 +6,7 @@
 //! a panel does, by the same way: nothing here plays the game.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
@@ -286,6 +286,8 @@ pub struct Ui {
 pub struct Seen<'a> {
     pub s: &'a Snapshot,
     pub model: Option<&'a ShipModel>,
+    /// Where its moving parts are.
+    pub moved: Option<&'a (i32, Vec<[i16; 7]>)>,
     pub panels: [Option<(u64, String)>; 3],
     /// The companion: 0 off, 1 ready, 2 listening, 3 thinking, 4 speaking.
     pub nova: u8,
@@ -591,15 +593,31 @@ fn draw_key(k: &Key, t: &Theme) -> Canvas {
     c
 }
 
+/// A point of a moving part, where the part is now ([quaternion x 32767, offset x 64]).
+fn placed(p: [f32; 3], part: Option<&[i16; 7]>) -> [f32; 3] {
+    let Some(m) = part else { return p };
+    let [x, y, z, w] = [0, 1, 2, 3].map(|i| f32::from(m[i]) / 32767.0);
+    // v + 2w(q x v) + 2q x (q x v)
+    let cross = |a: [f32; 3], b: [f32; 3]| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let q = [x, y, z];
+    let t = cross(q, p).map(|v| v * 2.0);
+    let u = cross(q, t);
+    [0, 1, 2].map(|i| p[i] + w * t[i] + u[i] + f32::from(m[4 + i]) / 64.0)
+}
+
 /// The ship, turning, in a box: lines, nearer ones brighter.
-fn ship(c: &mut Canvas, m: &ShipModel, x: f32, y: f32, size: f32, t: f32, color: Rgb, bg: Rgb) {
+fn ship(c: &mut Canvas, m: &ShipModel, moved: Option<&(i32, Vec<[i16; 7]>)>, x: f32, y: f32, size: f32, t: f32, color: Rgb, bg: Rgb) {
     let (sy, cy) = (t * 0.35).sin_cos();
     let (sp, cp) = 0.42f32.sin_cos();
     let k = size / 2.0 / 140.0;
     let mut by: [Vec<[f32; 4]>; 4] = Default::default();
-    for s in &m.outline.segs {
+    // Gear, wings and the like where they are now, when these places belong to this very outline.
+    let rig = m.rig.as_ref().filter(|r| r.rev == m.outline.rev && r.seg_part.len() == m.outline.segs.len());
+    let moved = rig.zip(moved.filter(|p| p.0 == m.outline.rev));
+    for (n, s) in m.outline.segs.iter().enumerate() {
+        let part = moved.and_then(|(r, p)| p.1.get(usize::from(r.seg_part[n]).checked_sub(1)?));
         let p = |i: usize| {
-            let (a, b, z) = (f32::from(s[i]), f32::from(s[i + 1]), f32::from(s[i + 2]));
+            let [a, b, z] = placed([f32::from(s[i]), f32::from(s[i + 1]), f32::from(s[i + 2])], part);
             let (a, z) = (a * cy + z * sy, z * cy - a * sy);
             let (b, z) = (b * cp - z * sp, b * sp + z * cp);
             let f = 420.0 / (420.0 - z);
@@ -668,7 +686,7 @@ fn draw_screen(show: Show, ui: &Ui, e: &Seen, t: &Theme) -> Canvas {
                 return c;
             }
             if let Some(m) = e.model {
-                ship(&mut c, m, 180.0, 188.0, 340.0, e.t, t.accent, t.bg);
+                ship(&mut c, m, e.moved, 180.0, 188.0, 340.0, e.t, t.accent, t.bg);
             }
             c.text_in(text(s, id::VEH_NAME), 24.0, 366.0, 330.0, 23.0, 17.0, false, t.dim, At::Left);
             let (v, unit) = speed(num(s, id::SPEED).unwrap_or(0.0));
@@ -995,13 +1013,16 @@ const SWEEP_S: f32 = 1.4;
 // ---- Running it --------------------------------------------------------------------------------------------
 
 static STOP: AtomicBool = AtomicBool::new(false);
-static HELD: AtomicBool = AtomicBool::new(false);
+/// How much of the keyboard is StarScreen's now: the deck, the lights, both.
+static HELD: AtomicUsize = AtomicUsize::new(0);
+/// The lights are StarScreen's: the power-up wave starts on them.
+static LIT: AtomicBool = AtomicBool::new(false);
 
 /// Gives the keyboard back before StarScreen closes (it doesn't take its lights back by itself).
 pub fn let_go() {
     STOP.store(true, Ordering::SeqCst);
     let end = Instant::now() + Duration::from_millis(2500);
-    while HELD.load(Ordering::SeqCst) && Instant::now() < end {
+    while HELD.load(Ordering::SeqCst) > 0 && Instant::now() < end {
         std::thread::sleep(Duration::from_millis(20));
     }
 }
@@ -1011,6 +1032,48 @@ pub fn start(published: watch::Receiver<Published>, actions: mpsc::Sender<Action
     let p = published.clone();
     let _ = std::thread::Builder::new().name("deck".into()).spawn(move || run_deck(p, actions, shared));
     let _ = std::thread::Builder::new().name("deck lights".into()).spawn(move || run_lights(published));
+}
+
+/// Tenths of a second until the power-up wave leaves the keyboard for the panels; 0 without its lights.
+pub fn wake() -> u8 {
+    if LIT.load(Ordering::Relaxed) { (SWEEP_S * 9.0) as u8 } else { 0 }
+}
+
+/// A second copy of this program that only waits: should StarScreen die with the keyboard's lights
+/// (it would leave them as they were), the copy gives them back. Its input closes when we're gone.
+struct Guard(std::process::Child);
+
+pub const GUARD_FLAG: &str = "--keyboard-guard";
+
+impl Guard {
+    fn set() -> Option<Guard> {
+        let mut c = std::process::Command::new(std::env::current_exe().ok()?);
+        c.arg(GUARD_FLAG).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000); // no window
+        c.spawn().map_err(|e| tracing::warn!("keyboard guard: {e}")).ok().map(Guard)
+    }
+
+    /// The lights are back: nothing for it to do.
+    fn stand_down(mut self) {
+        if let Some(mut i) = self.0.stdin.take() {
+            let _ = std::io::Write::write_all(&mut i, b".");
+        }
+        let _ = self.0.wait();
+    }
+}
+
+/// What the copy does: true when StarScreen left without saying the lights are back.
+fn left_alone(mut from: impl std::io::Read) -> bool {
+    let mut said = Vec::new();
+    let _ = from.read_to_end(&mut said);
+    said.is_empty()
+}
+
+pub fn guard() {
+    if left_alone(std::io::stdin()) {
+        let _ = galleon::usb::give_back();
+    }
 }
 
 fn playing(p: &watch::Receiver<Published>) -> bool {
@@ -1037,11 +1100,11 @@ fn run_deck(p: watch::Receiver<Published>, actions: mpsc::Sender<ActionRequest>,
         match galleon::usb::deck() {
             Ok(mut d) => {
                 note(true, format!("On, firmware {}", d.firmware));
-                HELD.store(true, Ordering::SeqCst);
+                HELD.fetch_add(1, Ordering::SeqCst);
                 let r = hold_deck(&mut d, &p, &actions, &shared);
                 d.release();
                 crate::companion::DECK_TALK.store(false, Ordering::Relaxed);
-                HELD.store(false, Ordering::SeqCst);
+                HELD.fetch_sub(1, Ordering::SeqCst);
                 if let Err(e) = r {
                     note(true, capital(&e.to_string()));
                     std::thread::sleep(Duration::from_secs(3));
@@ -1086,6 +1149,7 @@ fn hold_deck<P: galleon::device::Pipe>(d: &mut galleon::device::Deck<P>, p: &wat
         let e = Seen {
             s,
             model: now.model.as_ref(),
+            moved: now.parts.as_deref(),
             panels: shared.coord.lock().expect("coord").deck_panels(),
             nova: crate::companion::STATUS.lock().expect("companion").state,
             sure: crate::sure::SURE.lock().expect("sure").about_what(Instant::now()),
@@ -1275,7 +1339,9 @@ fn run_lights(p: watch::Receiver<Published>) {
             }
         };
         note(false, format!("On, firmware {}", l.firmware));
-        HELD.store(true, Ordering::SeqCst);
+        HELD.fetch_add(1, Ordering::SeqCst);
+        LIT.store(true, Ordering::Relaxed);
+        let guard = Guard::set();
         let ended = loop {
             let c = CONFIG.lock().expect("deck config").clone();
             if !c.lights || !playing(&p) {
@@ -1301,9 +1367,14 @@ fn run_lights(p: watch::Receiver<Published>) {
             }
             std::thread::sleep(Duration::from_millis(proto::FRAME_MS));
         };
-        let _ = l.release();
+        LIT.store(false, Ordering::Relaxed);
+        let back = l.release();
         drop(l);
-        HELD.store(false, Ordering::SeqCst);
+        // (Refused or unanswered: the guard has another try.)
+        if let Some(g) = guard.filter(|_| back.is_ok() || ended == Some(galleon::device::Error::SomebodyElse)) {
+            g.stand_down();
+        }
+        HELD.fetch_sub(1, Ordering::SeqCst);
         if let Some(e) = ended {
             note(false, capital(&e.to_string()));
             // (Given up on, it stays off a good while: nothing is worth a stuck keyboard.)
@@ -1339,7 +1410,7 @@ mod tests {
 
     fn seen<'a>(s: &'a Snapshot, m: &'a ShipModel) -> Seen<'a> {
         Seen {
-            s, model: Some(m), panels: [Some((1, "FLT".into())), Some((2, "SHIP".into())), None], nova: 1, sure: None, counter: ["H".into(), "J".into()],
+            s, model: Some(m), moved: None, panels: [Some((1, "FLT".into())), Some((2, "SHIP".into())), None], nova: 1, sure: None, counter: ["H".into(), "J".into()],
             eq: (0..128).map(|i| (0.2 + 0.7 * ((i as f32) * 0.09 + 0.6).sin().abs()) * (1.0 - i as f32 / 200.0)).collect(), art: None, t: 1.8, warned: 2.4,
         }
     }
@@ -1383,6 +1454,21 @@ mod tests {
         s.put(id::APPR_ON, Value::Bool(false));
         s.put(id::QT_STATE, Value::U8(4));
         assert_eq!(ui.show(&s), Show::Quantum);
+    }
+
+    #[test]
+    fn moving_parts() {
+        // A quarter turn about Y, then up by 2.
+        let h = (std::f32::consts::FRAC_1_SQRT_2 * 32767.0) as i16;
+        let p = placed([10.0, 0.0, 0.0], Some(&[0, h, 0, h, 0, 128, 0]));
+        assert!((p[0]).abs() < 0.01 && (p[1] - 2.0).abs() < 0.01 && (p[2] + 10.0).abs() < 0.01, "{p:?}");
+        assert_eq!(placed([1.0, 2.0, 3.0], None), [1.0, 2.0, 3.0]);
+    }
+
+    #[test]
+    fn the_guard_only_steps_in_when_nobody_said_anything() {
+        assert!(left_alone(&b""[..]));
+        assert!(!left_alone(&b"."[..]));
     }
 
     #[test]

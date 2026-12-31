@@ -868,4 +868,5 @@ const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT] = {
     {0x1BCF, "radio_fav", 2},
     {0x1BD0, "radio_note", 6},
     {0x1BD1, "radio_said", 3},
+    {0x1BD2, "desk_wake", 2},
 };

@@ -485,6 +485,10 @@ async fn main() -> Result<()> {
     // StarScreen.exe (the app build) started with no options, from Windows' Run key (--background)
     // or after saving its settings (--app-restart): run with the options saved in its window.
     let raw: Vec<String> = std::env::args().skip(1).collect();
+    if raw.first().is_some_and(|a| a == deck::GUARD_FLAG) {
+        deck::guard();
+        return Ok(());
+    }
     let app_flags = ["--app", "--background", "--app-restart"];
     let app_mode = (cfg!(feature = "app") && raw.is_empty()) || (!raw.is_empty() && raw.iter().all(|a| app_flags.contains(&a.as_str())));
     let background = raw.iter().any(|a| a == "--background");
@@ -2764,7 +2768,8 @@ async fn main() -> Result<()> {
         }
         nav.tick(&live);
         instructor.tick(&live, now);
-        room_lights.tick(&live, now);
+        room_lights.tick(&live, now, deck::wake());
+        snap.put(fields_gen::id::DESK_WAKE, wire::Value::U8(deck::wake()));
         shaker.tick(&live, now);
         if args.landing_guide {
             landing.tick(&live, now);

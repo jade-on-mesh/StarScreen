@@ -176,6 +176,20 @@ impl<P: Pipe> Lights<P> {
                 return Err(Error::SomebodyElse);
             }
         }
+        let mut l = Lights::meet(pipe, random)?;
+        l.held = true;
+        l.ask(&proto::lights_ours(l.session, true))?;
+        l.ask(&proto::lights_open(l.session))?;
+        l.pipe.sleep(500);
+        Ok(l)
+    }
+
+    /// For a program that died with the lights: they're given back, and nothing else is touched.
+    pub fn give_back(pipe: P, random: [u8; 4]) -> Result<()> {
+        Lights::meet(pipe, random).map(|_| ())
+    }
+
+    fn meet(pipe: P, random: [u8; 4]) -> Result<Lights<P>> {
         let mut l = Lights { pipe, session: 0, firmware: String::new(), held: false, failed: 0, checked: Instant::now(), shown: None };
         let f = l.ask(&proto::get(0, proto::FIRMWARE))?;
         l.firmware = format!("{}.{}.{}", f.first().unwrap_or(&0), f.get(1).unwrap_or(&0), f.get(2).unwrap_or(&0));
@@ -190,10 +204,6 @@ impl<P: Pipe> Lights<P> {
             l.held = true;
             l.release()?;
         }
-        l.held = true;
-        l.ask(&proto::lights_ours(l.session, true))?;
-        l.ask(&proto::lights_open(l.session))?;
-        l.pipe.sleep(500);
         Ok(l)
     }
 
@@ -355,6 +365,18 @@ mod tests {
         let f = Fake::new();
         f.0.borrow_mut().mode = 2;
         drop(Lights::new(f.clone(), [0; 4]).unwrap());
+        assert_eq!(f.0.borrow().mode, 1);
+    }
+
+    #[test]
+    fn given_back_for_a_program_that_died() {
+        let f = Fake::new();
+        std::mem::forget(Lights::new(f.clone(), [0; 4]).unwrap());
+        assert_eq!(f.0.borrow().mode, 2);
+        Lights::give_back(f.clone(), [1; 4]).unwrap();
+        assert_eq!((f.0.borrow().mode, f.0.borrow().open), (1, false));
+        // Nothing to give back: only asked.
+        Lights::give_back(f.clone(), [1; 4]).unwrap();
         assert_eq!(f.0.borrow().mode, 1);
     }
 

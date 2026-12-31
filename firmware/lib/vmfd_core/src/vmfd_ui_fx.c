@@ -1291,6 +1291,7 @@ static int32_t s_hit_prev = -1, s_ping_prev = -1, s_voice_prev = -1, s_ref_prev 
 static int32_t s_bp_prev = -1, s_msn_prev = -1, s_money_prev = -1, s_qtsoon_prev = -1;
 static uint32_t s_missile_next, s_last_hit_snd;
 static int8_t s_pwr_prev = -1;
+static uint32_t s_wake_at;   // when the power-up wave gets to this panel (0: not on its way)
 static bool s_emp_prev, s_veh_prev;
 static float s_dmg_prev;
 
@@ -1555,14 +1556,25 @@ void fx_tick(void) {
             // Powered off is a state, not an effect: shown with effects off too.
             if (s_mode != M_SPLASH) set_mode(M_OFF, 0);
         }
-        if ((s_pwr_prev == 0 || (s_emp_prev && !emp)) && pwr) fx_boot();
+        if (s_pwr_prev == 0 && pwr && vmfd_i(VF_DESK_WAKE, 0) > 0 && s_mode == M_OFF) {
+            // The wave starts on the keyboard and goes on over the panels from the left: this one
+            // stays dark until it gets here.
+            int pos = g_settings.reserved[3];   // 0 none, 1 left, 2 centre, 3 right, 4 overhead, 5 low
+            s_wake_at = now + vmfd_i(VF_DESK_WAKE, 0) * 100 + (pos == 1 ? 0 : pos == 3 ? 500 : 250);
+            if (!s_wake_at) s_wake_at = 1;
+        } else if ((s_pwr_prev == 0 || (s_emp_prev && !emp)) && pwr) fx_boot();
         s_pwr_prev = pwr ? 1 : 0;
     } else if (!veh) {
         s_pwr_prev = -1;
     }
     if (veh && !s_veh_prev && pwr_known && pwr) fx_boot();   // a panel joining a powered ship
     if (s_mode == M_EMP && !emp) set_mode(M_IDLE, 0);
-    if (s_mode == M_OFF && (pwr || !pwr_known || emp)) set_mode(emp ? M_EMP : M_IDLE, 0);
+    if (s_wake_at && (!veh || !pwr || emp || s_mode != M_OFF)) s_wake_at = 0;
+    if (s_wake_at && (int32_t)(now - s_wake_at) >= 0) {
+        s_wake_at = 0;
+        fx_boot();
+    }
+    if (s_mode == M_OFF && !s_wake_at && (pwr || !pwr_known || emp)) set_mode(emp ? M_EMP : M_IDLE, 0);
     // Sitting down in a ship that's off: its pages, powered off until it powers up.
     if (veh && pwr_known && !pwr && !emp && s_mode == M_IDLE) set_mode(M_OFF, 0);
     if (!veh && (s_mode == M_OFF || s_mode == M_EMP)) set_mode(M_IDLE, 0);

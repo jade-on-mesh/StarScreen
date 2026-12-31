@@ -139,6 +139,8 @@ pub enum Effect {
     Steady,
     Pulse,
     Flash,
+    /// Nearly out, before the power-up wave gets to the room.
+    Dark,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -392,6 +394,9 @@ pub struct Lights {
     /// The landed colour for the last ship (what the lights go back to).
     calm: Option<Scene>,
     was_on: bool,
+    powered: Option<bool>,
+    /// The power-up wave is on the keyboard and the panels until then.
+    dark_until: Option<Instant>,
 }
 
 impl Lights {
@@ -399,11 +404,19 @@ impl Lights {
         *CONFIG.lock().expect("lights") = load(data_dir);
         let (tx, rx) = mpsc::channel::<Option<Scene>>();
         std::thread::Builder::new().name("lights".into()).spawn(move || worker(rx)).ok();
-        Lights { tx, last: None, calm: None, was_on: false }
+        Lights { tx, last: None, calm: None, was_on: false, powered: None, dark_until: None }
     }
 
     /// Each tick: the scene for this moment, sent on when it changes.
-    pub fn tick(&mut self, snap: &Snapshot, now: Instant) {
+    /// `wake`: tenths of a second the keyboard's part of the power-up wave takes (0: no keyboard).
+    pub fn tick(&mut self, snap: &Snapshot, now: Instant, wake: u8) {
+        let on = matches!(snap.get(id::VEH_PRESENT), Value::Bool(true)).then(|| crate::voice::ship_powered(snap)).flatten();
+        if wake > 0 && self.powered == Some(false) && on == Some(true) {
+            // The keyboard, then the panels, then the room.
+            self.dark_until = Some(now + Duration::from_millis(u64::from(wake) * 100 + 900));
+        }
+        self.powered = on;
+        self.dark_until = self.dark_until.filter(|t| now < *t && on == Some(true));
         let c = CONFIG.lock().expect("lights").clone();
         if !c.enabled || c.devices.iter().all(|d| !d.on) {
             if self.was_on {
@@ -427,6 +440,11 @@ impl Lights {
             let calm = self.calm.or_else(|| scene_of(&c.landed, ""));
             self.last.filter(|l| Some(*l) != calm).and(calm)
         });
+        // (Only a calm room goes dark: a warning shows at once.)
+        let want = match want {
+            Some(s) if self.dark_until.is_some() && s.effect == Effect::Steady => Some(Scene { effect: Effect::Dark, ..s }),
+            w => w,
+        };
         if want.is_some() && want != self.last {
             self.last = want;
             let _ = self.tx.send(want);
@@ -440,7 +458,7 @@ fn worker(rx: mpsc::Receiver<Option<Scene>>) {
     let mut next = Instant::now();
     loop {
         let wait = next.saturating_duration_since(Instant::now()).max(Duration::from_millis(20));
-        match rx.recv_timeout(if scene.is_some_and(|s| s.effect != Effect::Steady) { wait } else { Duration::from_secs(3600) }) {
+        match rx.recv_timeout(if scene.is_some_and(|s| !matches!(s.effect, Effect::Steady | Effect::Dark)) { wait } else { Duration::from_secs(3600) }) {
             Ok(s) => {
                 scene = s;
                 phase = true;
@@ -468,7 +486,7 @@ fn period(e: Effect) -> Duration {
     match e {
         Effect::Flash => Duration::from_millis(500),
         Effect::Pulse => Duration::from_millis(1500),
-        Effect::Steady => Duration::from_secs(3600),
+        Effect::Steady | Effect::Dark => Duration::from_secs(3600),
     }
 }
 
@@ -482,14 +500,15 @@ fn step(s: Scene, bright_phase: bool, first: bool) {
                 continue;
             }
             let fx = match s.effect {
-                Effect::Steady => (0, 128),
+                Effect::Steady | Effect::Dark => (0, 128),
                 Effect::Pulse => (2, 60),   // Breathe
                 Effect::Flash => (1, 200),  // Blink
             };
-            send(d, s.rgb, 1.0, if s.effect == Effect::Steady { 700 } else { 0 }, Some(fx), c.brightness)
+            send(d, s.rgb, if s.effect == Effect::Dark { 0.04 } else { 1.0 }, if s.effect == Effect::Steady { 700 } else { 0 }, Some(fx), c.brightness)
         } else {
             let (level, fade) = match s.effect {
                 Effect::Steady => (1.0, if first { 700 } else { continue }),
+                Effect::Dark => (0.04, if first { 100 } else { continue }),
                 Effect::Flash => (if bright_phase { 1.0 } else { 0.05 }, 0),
                 Effect::Pulse => (if bright_phase { 1.0 } else { 0.25 }, 1400),
             };
@@ -539,6 +558,27 @@ mod tests {
         off.alarm.on = false;
         let s = snap(&[(id::VEH_PRESENT, Value::Bool(true)), (id::THREAT_LEVEL, Value::U8(2)), (id::LANDED, Value::Bool(true))]);
         assert_eq!(pick(&off, &s).unwrap().effect, Effect::Steady);
+    }
+
+    #[test]
+    fn the_wave_ends_in_the_room() {
+        let (tx, rx) = mpsc::channel();
+        let mut l = Lights { tx, last: None, calm: None, was_on: false, powered: None, dark_until: None };
+        *CONFIG.lock().unwrap() = Config { enabled: true, devices: vec![Device { kind: "wled".into(), on: true, ..Default::default() }], ..Default::default() };
+        let ship = |on| snap(&[(id::VEH_PRESENT, Value::Bool(true)), (id::PWR_PLANTS, Value::Bool(on))]);
+        let t = Instant::now();
+        let ms = |n| t + Duration::from_millis(n);
+        l.tick(&ship(false), t, 12);
+        l.tick(&ship(true), ms(100), 12);
+        l.tick(&ship(true), ms(2100), 12);
+        l.tick(&ship(true), ms(2300), 12);
+        let got: Vec<Effect> = rx.try_iter().flatten().map(|s: Scene| s.effect).collect();
+        assert_eq!(got, [Effect::Steady, Effect::Dark, Effect::Steady]);
+        // Without the keyboard nothing changes.
+        l.tick(&ship(false), ms(3000), 0);
+        l.tick(&ship(true), ms(3100), 0);
+        assert_eq!(rx.try_iter().count(), 0);
+        *CONFIG.lock().unwrap() = Config::default();
     }
 
     #[test]
