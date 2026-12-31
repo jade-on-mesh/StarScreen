@@ -803,6 +803,8 @@ async fn main() -> Result<()> {
                     match op {
                         "play" => radio::play(&dd),
                         "stop" => radio::stop(),
+                        "mute" => radio::mute(radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed)),
+                        "unmute" => radio::mute(false),
                         "up" => {
                             radio::nudge(&dd, true);
                         }
@@ -2270,6 +2272,18 @@ async fn main() -> Result<()> {
                         missile_at = Some(now + Duration::from_millis(450));
                     }
                     voice::Cmd::Radio(1) => radio::stop(),
+                    voice::Cmd::Radio(k @ (4 | 5)) => {
+                        if radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed) {
+                            radio::mute(k == 4);
+                        } else if !from_companion {
+                            match &companion {
+                                Some(c) => {
+                                    let _ = c.tx.send(companion::Req::Line("The radio isn't on."));
+                                }
+                                None => v.say("The radio isn't on."),
+                            }
+                        }
+                    }
                     voice::Cmd::VoiceOut(to) => {
                         let mut c = companion::load_settings(&data_dir);
                         let panel = to.unwrap_or(!c.output.starts_with(voiceaudio::PANEL));
@@ -3075,7 +3089,7 @@ async fn main() -> Result<()> {
             stations::publish(at, &mut snap);
             radio::publish_songs(&mut snap);
             played::publish(at, radio_on, &mut snap);
-            snap.put(fields_gen::id::RADIO_FREQ, stations::STATIONS.get(at as usize).map_or(wire::Value::Absent, |s| wire::Value::Str(format!("Channel {}", s.freq))));
+            snap.put(fields_gen::id::RADIO_FREQ, radio::channel_line(stations::STATIONS.get(at as usize).map(|s| s.freq)).map_or(wire::Value::Absent, wire::Value::Str));
         }
         published.planet[15] = Some(stations::SHEET.clone());
         snap.put(fields_gen::id::RADIO_WAVE_STYLE, wire::Value::U8(radio::wave_style()));

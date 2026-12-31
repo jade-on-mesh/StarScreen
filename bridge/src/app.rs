@@ -1748,6 +1748,9 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 crate::radio::set_output(&data_dir(), r.output == "panel");
             }
             crate::radio::VOLUME.store(r.volume, std::sync::atomic::Ordering::Relaxed);
+            if body["volume"].is_u64() {
+                crate::radio::mute(false);
+            }
             let playing = crate::radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);
             match body["op"].as_str() {
                 Some("play") if body["station"].is_string() => crate::radio::play_station(&data_dir(), body["station"].as_str().unwrap_or("")),

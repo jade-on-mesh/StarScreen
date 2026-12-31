@@ -669,6 +669,7 @@ pub fn on() -> Option<u8> {
 
 /// Plays a station by its key, and keeps it as the one Play starts.
 pub fn play_station(data_dir: &Path, key: &str) {
+    mute(false);
     AT.store(crate::stations::place(key), Ordering::Relaxed);
     let mut s = load(data_dir);
     if s.station != key {
@@ -740,6 +741,7 @@ pub fn take_note(data_dir: &Path) -> bool {
 const NOTE: &str = "radio-was-on";
 
 pub fn stop() {
+    mute(false);
     RUN.fetch_add(1, Ordering::Relaxed);
     PLAYING.store(false, Ordering::Relaxed);
     TITLE.lock().expect("radio").clear();
@@ -1496,8 +1498,28 @@ pub fn nudge(data_dir: &Path, up: bool) -> u8 {
     let mut s = load(data_dir);
     s.volume = if up { (s.volume + 15).min(100) } else { s.volume.saturating_sub(15).max(5) };
     VOLUME.store(s.volume, Ordering::Relaxed);
+    mute(false);
     let _ = save(data_dir, &s);
     s.volume
+}
+
+/// Silent, with the station still running, so it comes back where it is. The volume buttons, a new
+/// station and stopping it end it too.
+pub static MUTED: AtomicBool = AtomicBool::new(false);
+
+pub fn mute(on: bool) {
+    if MUTED.swap(on, Ordering::Relaxed) != on {
+        tracing::info!("radio: {}", if on { "muted" } else { "not muted" });
+    }
+}
+
+/// The line beside "on the air" on the panels: the channel, and that it's muted.
+pub fn channel_line(freq: Option<&str>) -> Option<String> {
+    let ch = freq.map(|f| format!("Channel {f}"));
+    if !MUTED.load(Ordering::Relaxed) {
+        return ch;
+    }
+    Some(ch.map_or("Muted".to_owned(), |c| format!("Muted. {c}")))
 }
 
 /// Whether a panel that can play it is connected.
@@ -1548,6 +1570,9 @@ pub fn output_ask(t: &str) -> Option<(Option<bool>, bool)> {
 }
 
 fn gain() -> f32 {
+    if MUTED.load(Ordering::Relaxed) {
+        return 0.0;
+    }
     let v = VOLUME.load(Ordering::Relaxed).min(100) as f32 / 100.0;
     let v = v * v; // loudness follows the square, so the steps sound even
     // (Only when both come from the same place: on speakers of its own the radio isn't in her way.)
@@ -2250,6 +2275,17 @@ mod tests {
         assert_eq!(super::host_check_cookie("Request queued: Zardonic"), None);
     }
     use super::*;
+
+    #[test]
+    fn muted_on_the_panels() {
+        assert_eq!(channel_line(Some("2012.0")).as_deref(), Some("Channel 2012.0"));
+        assert_eq!(channel_line(None), None);
+        MUTED.store(true, Ordering::Relaxed);
+        assert_eq!(channel_line(Some("2012.0")).as_deref(), Some("Muted. Channel 2012.0"));
+        assert_eq!(channel_line(None).as_deref(), Some("Muted"));
+        assert_eq!(gain(), 0.0);
+        MUTED.store(false, Ordering::Relaxed);
+    }
 
     #[test]
     fn live365_covers() {

@@ -102,6 +102,8 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 ## Coming next
 
 - **Radio channels.** A station's number now reads *Channel 2012.0* on the RADIO page, and *tune to channel 2012* works by voice.
+- **Mute and unmute the radio by voice.** *Mute the radio*, *unmute the radio*, or just *mute* and *unmute*. The station keeps running, and the RADIO page says it's muted.
+- **Your companion doesn't claim what she hasn't done.** Asked for something she has no command for, she could say it was done. Now she does it, or says she can't.
 
 ## New in 2.0.25
 
@@ -1051,7 +1053,7 @@ The Base joined at its own request, and Star Citizen Radio is here with its perm
 Touch a station's logo at the bottom of the RADIO page (swipe the row for more), click it in the app,
 or say it after *computer* or to your companion. *Put on*, *tune to* and *switch to* work like
 *play*, and so do the channels (*tune to channel 305.5*). *Play the radio* always means The People's
-Radio; the Play button starts the station you had last. *Stop the radio*, *turn it up* and *turn it
+Radio; the Play button starts the station you had last. *Stop the radio*, *mute*, *unmute*, *turn it up* and *turn it
 down* do as they say, and the radio dips while the companion talks, when both play in the same place. (The small CYD panels show the
 stations by name: they have no memory for pictures.)
 

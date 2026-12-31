@@ -61,6 +61,8 @@ Short phrases that say which way you want it. If the ship is already that way, n
 | Panic mode | panic · dump countermeasures · dump everything · break lock |
 | Play some music | put some music on · music on · play radio · put the radio on · put on the radio · start the radio · radio please |
 | Stop the music | music off |
+| Mute the radio | mute radio · mute the music · mute music · mute the station · mute the sound · mute it · mute · radio mute · silence the radio · silence the music |
+| Unmute the radio | unmute radio · unmute the music · unmute music · unmute the station · unmute the sound · unmute it · unmute · radio unmute · un mute the radio · un mute the music · un mute it · un mute · take the radio off mute · turn the sound back on · bring the music back · bring the radio back |
 | Radio louder | music louder |
 | Radio quieter | radio softer · music quieter |
 

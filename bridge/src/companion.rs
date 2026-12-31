@@ -1310,6 +1310,13 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, back: Duration,
             cmds.push(format!("song request {song}"));
         }
     }
+    // The same for the radio: "Muting the radio now."
+    if cmds.is_empty() {
+        if let Some(c) = promised_radio(&reply) {
+            tracing::info!("voice companion: said she'd \"{c}\" with no command for it: doing it");
+            cmds.push(c);
+        }
+    }
     let cmds_led = !cmds.is_empty();
     for c in cmds {
         tracing::info!("voice companion: {c}");
@@ -1793,6 +1800,7 @@ fn doing_prompt() -> String {
          These are the only things you can do: you have no scanners, sensors or readings of your own, and nothing \
          comes back later. Never say you're scanning, checking, searching or working on something, never ask the pilot \
          to hold on, and never offer to do anything that isn't on the list: say plainly that you can't. \
+         Never say you've done something, or that it's done, without its command. \
          Never do one the pilot didn't ask for or agree to, and never more than two in a reply. The brackets are \
          never read out. Commands: {list}."
     )
@@ -1850,6 +1858,58 @@ fn promised_song(reply: &str) -> Option<String> {
     None
 }
 
+/// What a sentence claims is being done, or has been, as an order: "Muting the radio now." and "I've
+/// muted the radio." are "mute the radio". None for anything else (a question, a refusal, talk).
+fn claimed(sentence: &str) -> Option<String> {
+    const DOES: &[(&str, &[&str])] = &[
+        ("mute", &["muting", "muted"]), ("unmute", &["unmuting", "unmuted"]), ("silence", &["silencing", "silenced"]),
+        ("stop", &["stopping", "stopped"]), ("pause", &["pausing", "paused"]), ("start", &["starting", "started"]),
+        ("turn", &["turning", "turned"]), ("switch", &["switching", "switched"]), ("set", &["setting"]),
+        ("raise", &["raising", "raised"]), ("lower", &["lowering", "lowered"]), ("open", &["opening", "opened"]), ("close", &["closing", "closed"]),
+        ("dim", &["dimming", "dimmed"]), ("adjust", &["adjusting", "adjusted"]), ("activate", &["activating", "activated"]), ("deactivate", &["deactivating", "deactivated"]),
+        ("disable", &["disabling", "disabled"]), ("enable", &["enabling", "enabled"]), ("engage", &["engaging", "engaged"]), ("disengage", &["disengaging", "disengaged"]),
+    ];
+    // Things of the ship's and StarScreen's: "turning heads" and "opening old wounds" are only talk.
+    const THINGS: &[&str] = &["radio", "music", "station", "volume", "sound", "audio", "speaker", "speakers", "gear", "lights", "doors", "ramp", "shields", "engines", "weapons", "thrusters", "power", "drive", "autopilot", "alerts", "panel", "panels", "screen", "screens", "display", "displays", "microphone"];
+    if sentence.trim().ends_with('?') {
+        return None;
+    }
+    let t = norm(sentence);
+    let mut w: Vec<&str> = t.split_whitespace().collect();
+    while w.first().is_some_and(|x| ["okay", "ok", "sure", "alright", "right", "done", "of", "course", "got", "it", "copy", "that", "aye", "yes", "understood", "certainly", "absolutely", "will", "do", "pilot", "captain"].contains(x)) {
+        w.remove(0);
+    }
+    while w.last().is_some_and(|x| ["now", "you", "for", "away", "right", "pilot", "captain", "moment", "a", "immediately"].contains(x)) {
+        w.pop();
+    }
+    let thing = |w: &[&str]| w.iter().any(|x| THINGS.contains(x));
+    // "The radio is muted", "radio muted".
+    if let Some(last) = w.last().filter(|_| w.len() <= 5) {
+        let n = w.len() - 1;
+        if let Some((verb, _)) = DOES.iter().find(|(_, f)| f.last().is_some_and(|p| p.ends_with("ed") && p == last)) {
+            let what: Vec<&str> = w[..n].iter().copied().filter(|x| !["is", "are", "now", "has", "been", "have"].contains(x)).collect();
+            if what.len() <= 3 && what.last().is_some_and(|x| THINGS.contains(x)) {
+                return Some(format!("{verb} {}", what.join(" ")));
+            }
+        }
+    }
+    // "Muting the radio", "I'm muting the radio", "I've muted the radio", "I'll mute the radio".
+    let says = ["i've", "i'm", "i'll", "i", "am", "have", "just", "now", "let", "me", "will"];
+    let lead = w.iter().take_while(|x| says.contains(x)).count();
+    let rest = &w[lead..];
+    let (verb, plain) = DOES.iter().find_map(|(v, f)| rest.first().and_then(|x| if x == v { Some((*v, true)) } else { f.contains(x).then_some((*v, false)) }))?;
+    // ("Mute the radio" by itself is telling the pilot what to say.)
+    if (plain && !w[..lead].iter().any(|x| ["i'll", "will", "let"].contains(x))) || rest.len() > 8 || !thing(&rest[1..]) {
+        return None;
+    }
+    Some(format!("{verb} {}", rest[1..].join(" ")))
+}
+
+/// The radio order a reply claims to carry out, when there is one like it.
+fn promised_radio(reply: &str) -> Option<String> {
+    sentences(reply).iter().filter_map(|s| claimed(s)).find(|c| matches!(crate::voice::command_by_text(c, "computer").map(|c| c.1), Some(crate::voice::Cmd::Radio(1..=5))))
+}
+
 /// A reply with no command in it can't be doing anything: "Scanning now. Please hold on." would
 /// leave the pilot waiting for an answer that never comes. Those sentences are taken out.
 fn no_empty_promise(reply: &str) -> String {
@@ -1859,6 +1919,8 @@ fn no_empty_promise(reply: &str) -> String {
         let starts = |w: &[&str]| w.iter().any(|x| t.starts_with(&format!(" {x} ")));
         has(&["please hold on", "hold on a moment", "hold on a second", "one moment please", "please stand by", "stand by while", "give me a moment", "give me a second", "i'll let you know what", "i'll report back"])
             || starts(&["scanning", "checking for", "checking the", "checking now", "searching for", "running a scan", "initiating", "analyzing", "i'm scanning", "i am scanning", "i'm checking", "let me scan", "let me check", "i'll scan", "i'll check", "i'll run a", "would you like me to scan", "want me to scan", "shall i scan", "should i scan"])
+            // "Muting the radio.", with nothing done: she can't, and says so.
+            || claimed(s).is_some()
     };
     let all = sentences(reply);
     let kept: Vec<&str> = all.iter().map(|s| s.trim()).filter(|s| !empty(s)).collect();
@@ -2559,6 +2621,21 @@ mod tests {
         for t in ["where are we", "Where am I?", "scan the area"] {
             assert!(crate::voice::commands_by_text(t, "computer").iter().all(|(_, c)| c.answers()), "{t}");
         }
+    }
+
+    #[test]
+    fn she_never_claims_what_she_hasnt_done() {
+        // What she did on 2026-12-30: said the radio was muted, with no command for it.
+        for (t, c) in [("Muting the radio now.", "mute the radio"), ("Done. I've muted the radio.", "mute the radio"), ("Radio muted.", "mute radio"), ("Sure thing, pilot. The radio is now muted.", "mute the radio"), ("I'll mute the radio for you.", "mute the radio"), ("Okay, I'm unmuting the music.", "unmute the music"), ("Stopping the radio.", "stop the radio"), ("Turning the radio down.", "turn the radio down")] {
+            assert_eq!(promised_radio(t).as_deref(), Some(c), "{t}");
+        }
+        for t in ["Would you like me to mute the radio?", "I can't mute the radio.", "Say mute the radio and I will.", "The radio is good tonight.", "Levski's radio station never stopped.", "I turned my back on Hurston years ago."] {
+            assert_eq!(promised_radio(t), None, "{t}");
+            assert_eq!(no_empty_promise(t), t);
+        }
+        // Nothing like it to do: she says she can't.
+        assert_eq!(no_empty_promise("Dimming the screens now."), "I can't do that from here, sorry.");
+        assert_eq!(no_empty_promise("Pyro sector stations opened their doors to anyone back then."), "Pyro sector stations opened their doors to anyone back then.");
     }
 
     #[test]

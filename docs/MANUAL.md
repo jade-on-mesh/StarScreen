@@ -697,6 +697,7 @@ The TIME page has two views. **Waiting on** has everything you're waiting for, s
 | *tune to channel 305.5* · *tune to 305.5* | By channel. |
 | *give me a rock station* · *put on something calm* | Picks a station that suits. |
 | *stop the radio* · *turn it up* · *turn it down* | As they say. |
+| *mute the radio* · *unmute the radio* · *mute* · *unmute* | Silences it with the station still running, and brings it back. The page says *Muted*. The volume buttons or another station bring it back too. |
 | *switch the radio to the panel speaker* · *switch the radio to Windows* · *switch the radio to system* | Moves the sound to a panel's speaker, or back to your PC. What's playing goes on. |
 | *follow this artist* · *stop following this artist* | The star, by voice. |
 | *switch the radio output* | Moves it to whichever of the two it isn't on. |

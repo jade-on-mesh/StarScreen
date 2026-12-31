@@ -41,7 +41,7 @@ pub enum Cmd {
     StopListening,
     /// Back to listening after "stop listening".
     Resume,
-    /// The radio: 0 play, 1 stop, 2 louder, 3 quieter.
+    /// The radio: 0 play, 1 stop, 2 louder, 3 quieter, 4 mute, 5 unmute.
     Radio(u8),
     /// Where the radio plays: a panel's speaker, this PC, or (none) the other one; and whether to start it too.
     RadioOut(Option<bool>, bool),
@@ -652,6 +652,9 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         (&["panic mode", "panic", "dump countermeasures", "dump everything", "break lock"], Panic),
         (&["play some music", "put some music on", "music on", "play radio", "put the radio on", "put on the radio", "start the radio", "radio please"], Radio(0)),
         (&["stop the music", "music off"], Radio(1)),
+        (&["mute the radio", "mute radio", "mute the music", "mute music", "mute the station", "mute the sound", "mute it", "mute", "radio mute", "silence the radio", "silence the music"], Radio(4)),
+        // ("Un mute": the recogniser may only know the word in two.)
+        (&["unmute the radio", "unmute radio", "unmute the music", "unmute music", "unmute the station", "unmute the sound", "unmute it", "unmute", "radio unmute", "un mute the radio", "un mute the music", "un mute it", "un mute", "take the radio off mute", "turn the sound back on", "bring the music back", "bring the radio back"], Radio(5)),
         (&["radio louder", "music louder"], Radio(2)),
         (&["radio quieter", "radio softer", "music quieter"], Radio(3)),
     ];
@@ -1665,6 +1668,11 @@ mod tests {
     #[test]
     fn commands_said_or_written() {
         assert_eq!(command_by_text("Computer, radio off.", "computer").map(|c| c.1), Some(Cmd::Radio(1)));
+        for (t, k) in [("Mute the radio.", 4), ("Could you mute the radio please?", 4), ("Computer, mute the music", 4), ("mute", 4), ("Unmute the radio.", 5), ("Computer, unmute the music", 5), ("un mute the radio", 5), ("take the radio off mute", 5)] {
+            assert_eq!(command_by_text(t, "computer").map(|c| c.1), Some(Cmd::Radio(k)), "{t}");
+        }
+        assert_eq!(command_by_text("mute the alerts", "computer").map(|c| c.1), Some(Cmd::Quiet(true)));
+        assert!(companion_commands().contains(&"mute the radio") && companion_commands().contains(&"unmute the radio"));
         assert_eq!(command_by_text("Turn the radio on", "computer").map(|c| c.1), Some(Cmd::Radio(0)));
         assert_eq!(command_by_text("shut off the radio", "computer").map(|c| c.1), Some(Cmd::Radio(1)));
         assert_eq!(command_by_text("lower landing gear below four hundred meters", "computer").map(|c| c.1), Some(Cmd::GearBelow(400)));
