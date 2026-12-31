@@ -30,6 +30,7 @@ mod rig;
 mod roommap;
 mod roomplan;
 mod station;
+mod friends;
 mod gamedata;
 mod flightcalc;
 mod flightmap;
@@ -2726,6 +2727,14 @@ async fn main() -> Result<()> {
             }
             if sg.is_none() {
                 w.publish(&mut snap, &args.wing_handle);
+            }
+        }
+        if !is_demo {
+            if friends::tick(&paths::data_dir(), nav.shown().as_ref()) {
+                nav.command(navigator::Cmd::Locate);
+            }
+            if wing.is_none() && sg.is_none() {
+                friends::publish(&mut snap);
             }
         }
         if let Some(g) = &sg {

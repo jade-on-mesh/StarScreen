@@ -3399,6 +3399,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serialport",
+ "starscreen-friends",
  "starscreen-galleon",
  "tao",
  "tokio",
@@ -3409,6 +3410,19 @@ dependencies = [
  "webpki-roots 1.0.12",
  "windows-sys 0.59.0",
  "wry",
+]
+
+[[package]]
+name = "starscreen-friends"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tungstenite",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]

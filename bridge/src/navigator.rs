@@ -72,7 +72,7 @@ impl Cmd {
         Some(match op {
             1 => Cmd::Locate,
             2 => Cmd::Pick(arg.max(0) as usize),
-            3 => Cmd::Category(arg.clamp(0, FINDS as i16) as u8),
+            3 => Cmd::Category(arg.clamp(0, FRIENDS as i16) as u8),
             4 => Cmd::Page(arg as i32),
             10 => Cmd::Scroll(arg as i32),
             5 => Cmd::Clear,
@@ -91,6 +91,8 @@ const FIND: u8 = 12;
 const SHIPS: u8 = 13;
 /// ...and while it lists your logged finds.
 const FINDS: u8 = 14;
+/// ...and while it lists what your friends shared.
+pub const FRIENDS: u8 = 15;
 
 /// Commands from the app, picked up on the next tick.
 pub static APP_CMDS: LazyLock<Mutex<Vec<Cmd>>> = LazyLock::new(|| Mutex::new(Vec::new()));
@@ -147,6 +149,7 @@ struct Here {
 /// A ship StarScreen has no spot for leads to the planet or moon it's on, if that's known.
 fn ship_or_place(t: Target) -> Option<Target> {
     match t {
+        Target::Poi(n) if n < -crate::friends::BASE => crate::friends::target(-n - crate::friends::BASE, &DATA.lock().expect("starmap")),
         Target::Poi(n) if n < -crate::finds::BASE => crate::finds::target(-n - crate::finds::BASE, &DATA.lock().expect("starmap")),
         Target::Poi(n) if n < 0 => crate::parked::target(-n, &DATA.lock().expect("starmap")),
         t => Some(t),
@@ -272,6 +275,12 @@ impl Navigator {
         // Carried on by speed and heading since a /showlocation, or just as it (or VerseGuide) said.
         let from = if h.estimated { self.last.map(|l| l.at)? } else { h.at };
         Some(crate::parked::Fix { body: h.body.clone()?, pos: [h.lat, h.lon, h.alt_m], age_s: (showloc::now_unix() - from).max(0.0) as i64, moved: h.estimated })
+    }
+
+    /// The same, only from your own /showlocation: the one position that may be shared with friends.
+    pub fn shown(&self) -> Option<crate::parked::Fix> {
+        let at = self.last?.at;
+        self.fix().filter(|f| !f.moved && self.here.as_ref().is_some_and(|h| (h.at - at).abs() < 1.0))
     }
 
     pub fn body(&self) -> Option<String> {
@@ -887,23 +896,26 @@ impl Navigator {
     /// Where you left each ship, or what you logged, the newest first.
     fn list_ships(&mut self, h: Option<&Here>, data: &Data) {
         let finds = self.cat == FINDS;
-        let all = if finds { crate::finds::rows() } else { crate::parked::rows() };
+        let friends = self.cat == FRIENDS;
+        let all = if friends { crate::friends::rows() } else if finds { crate::finds::rows() } else { crate::parked::rows() };
         self.total = all.len();
         self.top = self.top.min(self.total.saturating_sub(LIST_ROWS));
         let mut rows = Vec::new();
         self.rows.clear();
         for (n, name, at) in all.into_iter().skip(self.top).take(LIST_ROWS) {
-            let t = Target::Poi(if finds { -(crate::finds::BASE + n) } else { -n });
+            let t = Target::Poi(if friends { -(crate::friends::BASE + n) } else if finds { -(crate::finds::BASE + n) } else { -n });
             let near = h.filter(|h| Self::system_of(t, data).is_some_and(|s| s.eq_ignore_ascii_case(&h.system)));
             let dist = near.and_then(|h| self.distance_to(h, t, data)).map(|d| nc::fmt_dist(d.0)).unwrap_or_else(|| "--".into());
             // 2: nowhere Navigation can lead to.
-            let led = if if finds { crate::finds::target(n, data) } else { crate::parked::target(n, data) }.is_some() { 0 } else { 2 };
+            let led = if if friends { crate::friends::target(n, data) } else if finds { crate::finds::target(n, data) } else { crate::parked::target(n, data) }.is_some() { 0 } else { 2 };
             let clean = |s: &str, n: usize| truncate_utf8(&s.replace('|', "/"), n).to_owned();
             rows.push(truncate_utf8(&format!("{}|{dist}|{}|{led}", clean(&name, 27), clean(&at, 20)), 62).to_owned());
             self.rows.push(t);
         }
         self.list_hint.clear();
-        self.list_title = if self.total == 0 { if finds { "No finds logged yet: say log this find".into() } else { "No ships seen yet: fly one first".into() } } else { format!("Your {} {}-{} of {}", if finds { "finds" } else { "ships" }, self.top + 1, self.top + rows.len(), self.total) };
+        self.list_title = if friends {
+            if self.total == 0 { "Your friends haven't shared a place yet".into() } else { format!("From your friends {}-{} of {}", self.top + 1, self.top + rows.len(), self.total) }
+        } else if self.total == 0 { if finds { "No finds logged yet: say log this find".into() } else { "No ships seen yet: fly one first".into() } } else { format!("Your {} {}-{} of {}", if finds { "finds" } else { "ships" }, self.top + 1, self.top + rows.len(), self.total) };
         self.list_rows = rows.join("\n");
     }
 
@@ -984,7 +996,7 @@ impl Navigator {
                     cands.extend(data.pois.iter().filter(|p| !raw_name(&p.name) && starmap::matches(p, &words)).map(|p| Target::Poi(p.id)));
                 }
             }
-            SHIPS | FINDS => {}
+            SHIPS | FINDS | FRIENDS => {}
             6 => cands.extend(self.mine.favourites.iter().map(|&n| Target::Poi(n))),
             _ => cands.extend(
                 data.containers

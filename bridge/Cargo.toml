@@ -20,6 +20,7 @@ png = "0.17"
 # Star Citizen SDK crates, pinned to one release. Update the rev when you update the game.
 sc-telemetry-client = { git = "https://github.com/cig-oss/starcitizen-sdk", rev = "6142464dc436238ea2b69ba714de5605272742ea" }
 sc-telemetry-proto  = { git = "https://github.com/cig-oss/starcitizen-sdk", rev = "6142464dc436238ea2b69ba714de5605272742ea" }
+starscreen-friends = { path = "../friends" }
 starscreen-galleon = { path = "../galleon" }
 sc-telemetry-mock   = { git = "https://github.com/cig-oss/starcitizen-sdk", rev = "6142464dc436238ea2b69ba714de5605272742ea" }
 

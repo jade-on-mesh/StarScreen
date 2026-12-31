@@ -141,6 +141,8 @@ pub struct Data {
     pub ships: Vec<Poi>,
     /// What you logged (finds.rs), the same way.
     pub finds: Vec<Poi>,
+    /// Spots your friends shared (friends.rs), the same way.
+    pub friends: Vec<Poi>,
     /// Places by body (lower case), as indexes into `pois`.
     pub by_body: HashMap<String, Vec<usize>>,
     pub fetched: Option<SystemTime>,
@@ -207,7 +209,7 @@ impl Data {
         self.containers.iter().find(|c| c.id == id)
     }
     pub fn poi(&self, id: i64) -> Option<&Poi> {
-        if id < -crate::finds::BASE { &self.finds } else if id < 0 { &self.ships } else { &self.pois }.iter().find(|p| p.id == id)
+        if id < -crate::friends::BASE { &self.friends } else if id < -crate::finds::BASE { &self.finds } else if id < 0 { &self.ships } else { &self.pois }.iter().find(|p| p.id == id)
     }
     pub fn pois_on(&self, body: &str) -> impl Iterator<Item = &Poi> {
         self.by_body.get(&body.to_lowercase()).into_iter().flatten().map(|&i| &self.pois[i])

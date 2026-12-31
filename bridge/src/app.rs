@@ -1415,6 +1415,8 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             }
             json_ok(&stream, &json!({"ok": went.unwrap_or(true)}))
         }
+        ("GET", "/api/friends") => json_ok(&stream, &crate::friends::report(&data_dir())),
+        ("POST", "/api/friends") => json_ok(&stream, &crate::friends::command(&data_dir(), &body).unwrap_or_else(|e| json!({"ok": false, "msg": e}))),
         ("GET", "/api/finds") => json_ok(&stream, &crate::finds::report(&data_dir())),
         ("POST", "/api/finds") => {
             let dir = data_dir();

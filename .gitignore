@@ -1,5 +1,6 @@
 bridge/target/
 galleon/target/
+friends/target/
 firmware/.pio/
 firmware/.vscode/
 sim/build/

@@ -993,6 +993,41 @@ main:has(#loadout:not(.hide)){overflow:visible}
       <label class="sw"><input type="checkbox" data-k="versemfd"><span><b data-i18n="opt.versemfd">Use VerseGuide instead (through VerseMFD)</b><span class="dim" data-i18n="opt.versemfd.note">When VerseGuide gives a position, its location card, directions and heading guide replace StarScreen's own. Needs VerseMFD with VerseGuide Desktop, and StarScreen's module added in VerseMFD (StarScreen Touchscreens, on its Marketplace).</span></span></label>
     </div>
 
+    <div data-otab="wing" class="card" id="fr-card"><h2 data-i18n="card.friends">Friends</h2>
+      <p class="dim" data-i18n="fr.lead">Share places and quick messages with people you choose. One of you starts a group and sends the others its invite.</p>
+      <div class="fields"><label for="fr-name"><span data-i18n="fr.name">Your name to them</span> <input type="text" id="fr-name" maxlength="24" autocomplete="off"></label></div>
+      <div id="fr-groups"></div>
+      <details class="sub"><summary data-i18n="fr.join">Join a group</summary>
+        <div class="fields"><label for="fr-invite"><span data-i18n="fr.invite">The invite you were sent</span> <input type="text" id="fr-invite" autocomplete="off" placeholder="SSF1..."></label></div>
+        <button type="button" class="btn" id="fr-do-join" data-i18n="fr.do_join">Join</button>
+      </details>
+      <details class="sub"><summary data-i18n="fr.create">Start a group</summary>
+        <div class="fields">
+          <label for="fr-gname"><span data-i18n="fr.gname">Group name</span> <input type="text" id="fr-gname" maxlength="30" autocomplete="off"></label>
+          <label for="fr-server"><span data-i18n="fr.server">Its server's address</span> <input type="text" id="fr-server" autocomplete="off" placeholder="192.168.1.20"></label>
+        </div>
+        <p class="dim" data-i18n="fr.server_note">The address of the PC or Raspberry Pi running the StarScreen friends server. Your friends have to be able to reach it too.</p>
+        <button type="button" class="btn" id="fr-do-create" data-i18n="fr.do_create">Start it</button>
+      </details>
+      <p id="fr-msg" class="dim" aria-live="polite"></p>
+      <div id="fr-in">
+        <h3 data-i18n="fr.places">Shared places</h3>
+        <div id="fr-places"></div>
+        <h3 data-i18n="fr.share">Share a place</h3>
+        <div class="fields">
+          <label for="fr-place"><span data-i18n="fr.place">Place</span> <input type="text" id="fr-place" autocomplete="off" placeholder="Shubin SAL-2"></label>
+          <label for="fr-what"><span data-i18n="fr.what">What is it?</span> <input type="text" id="fr-what" maxlength="40" list="fr-whats" autocomplete="off"></label><datalist id="fr-whats"><option value="Good mining"><option value="Loot"><option value="Meet here"><option value="Danger"></datalist>
+          <label for="fr-to"><span data-i18n="fr.to">Who sees it?</span> <select id="fr-to"></select></label>
+          <label for="fr-hours"><span data-i18n="fr.hours">For how long?</span> <select id="fr-hours"><option value="1" data-i18n="fr.h1">1 hour</option><option value="0" selected data-i18n="fr.h0">Tonight</option><option value="168" data-i18n="fr.h168">A week</option><option value="-1" data-i18n="fr.hall">Until I remove it (90 days at most)</option></select></label>
+        </div>
+        <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="fr-do-share" data-i18n="fr.do_share">Share it</button><button type="button" class="btn" id="fr-do-here" data-i18n="fr.do_here">Share where I stand</button></div>
+        <h3 data-i18n="fr.messages">Messages</h3>
+        <div class="row" style="gap:8px"><input type="text" id="fr-text" maxlength="60" autocomplete="off" style="flex:1" data-i18n-aria-label="fr.message" aria-label="Message"><button type="button" class="btn" id="fr-do-say" data-i18n="fr.do_say">Send</button></div>
+        <div id="fr-said"></div>
+      </div>
+      <label class="sw"><input type="checkbox" id="fr-aloud"><span><b data-i18n="fr.aloud">Say new places and messages aloud</b></span></label>
+      <p class="dim"><b data-i18n="fr.gets">What your friends get:</b> <span data-i18n="fr.gets_text">your name, that you're online, and what you share here. Never your ship, and never where you are unless you press Share where I stand. It's encrypted on your PC, so the server can't read it. Everybody in a group has the group's key: what's for one friend is only shown to that friend, but treat it as something the group could find out.</span></p>
+    </div>
     <div data-otab="wing" class="card"><h2 data-i18n="opt.wing_title">Wing</h2>
       <label class="sw"><input type="checkbox" data-k="starglance"><span><b data-i18n="opt.starglance">Starglance wing</b><span class="dim" data-i18n="opt.starglance.note">Your Starglance wingmates on the WING page and map: ship, place, shields and what matters about each (under fire, hurt, low on fuel, on another server). Your fleet's operation too, with Ready and Done for your own answers, and what happens to your wing said aloud. Starglance must be running on this PC.</span></span></label>
       <div class="fields">
@@ -1307,6 +1342,7 @@ function otab(name) {
   try { localStorage.setItem("ss-otab", name); } catch (e) { /* no storage here */ }
   if (name === "lights") ltLoad();
   if (name === "panels") { tkLoad(); sndLoad(); dkLoad(); }
+  if (name === "wing") frLoad();
   if (name === "tactile") bsLoad();
   if (name === "access") axLoad();
   if (name === "panels") ntLoad();
@@ -1319,6 +1355,72 @@ document.querySelectorAll(".otabs [data-ot]").forEach((b) => b.onclick = () => o
   if (!document.querySelector(`.otabs [data-ot="${first}"]`)) first = "general";
   otab(first);
 }
+
+// ---- Friends ------------------------------------------------------------------------------------
+let FR = null;
+const frState = { 1: "fr.st1", 2: "fr.st2", 3: "fr.st3" };
+async function frDo(b, done) {
+  const r = await api("/api/friends", b);
+  $("fr-msg").textContent = r.ok === false ? r.msg : (r.msg || done || "");
+  $("fr-msg").className = r.ok === false ? "warn" : "dim";
+  frLoad();
+  return r.ok !== false;
+}
+function frRow(main, sub, buttons) {
+  const d = document.createElement("div"); d.className = "row"; d.style.cssText = "gap:10px;align-items:center;padding:8px 0;flex-wrap:wrap";
+  const t = document.createElement("div"); t.style.cssText = "flex:1;min-width:14em";
+  const b = document.createElement("b"); b.textContent = main; t.append(b);
+  if (sub) { const s = document.createElement("div"); s.className = "dim"; s.textContent = sub; t.append(s); }
+  d.append(t);
+  for (const [label, f] of buttons) { const x = document.createElement("button"); x.type = "button"; x.className = "btn"; x.textContent = label; x.onclick = f; d.append(x); }
+  return d;
+}
+async function frLoad() {
+  let r; try { r = await api("/api/friends"); } catch (e) { return; }
+  const first = !FR, same = FR && JSON.stringify({ ...r, now: 0 }) === JSON.stringify({ ...FR, now: 0 });
+  FR = r;
+  if (same) return;
+  if (document.activeElement !== $("fr-name")) $("fr-name").value = r.name;
+  $("fr-aloud").checked = r.say;
+  $("fr-in").style.display = r.groups.length ? "" : "none";
+  $("fr-groups").replaceChildren(...r.groups.map((g) => {
+    let sub = t(frState[g.state] || "fr.st0");
+    if (g.state === 3 && g.trouble) sub += ": " + g.trouble;
+    if (g.online.length) sub += ". " + t("fr.on", { names: g.online.join(", ") });
+    if (g.away.length) sub += ". " + t("fr.away", { names: g.away.map((a) => a.name).join(", ") });
+    return frRow(g.name, sub, [
+      [t("fr.copy"), async () => { try { await navigator.clipboard.writeText(g.invite); $("fr-msg").textContent = t("fr.copied"); } catch (e) { $("fr-msg").textContent = g.invite; } $("fr-msg").className = "dim"; }],
+      [t("fr.leave"), () => { if (confirm(t("fr.leave_sure", { name: g.name }))) frDo({ op: "leave", group: g.key }); }],
+    ]);
+  }));
+  const none = (k) => { const p = document.createElement("p"); p.className = "dim"; p.textContent = t(k); return p; };
+  $("fr-places").replaceChildren(...(r.places.length ? r.places.map((p) => frRow(p.what, [p.where, p.own ? t("fr.by_you") : t("fr.by", { name: p.from }), p.to && t("fr.only", { name: p.to }), p.left, r.groups.length > 1 && p.group].filter(Boolean).join(". "), [
+    [t("fr.go"), () => frDo({ op: "lead", n: p.n }, t("fr.led", { name: p.where }))],
+    [t("fr.tonight"), () => frDo({ op: "tonight", n: p.n })],
+    [p.own ? t("fr.take_back") : t("fr.hide"), () => frDo({ op: "remove", n: p.n })],
+  ])) : [none("fr.no_places")]));
+  $("fr-said").replaceChildren(...r.said.slice(0, 8).map((m) => frRow((m.from || t("fr.you")) + ": " + m.text, new Date(m.at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), [])));
+  // Who: everybody, a group, one friend.
+  const sel = $("fr-to"), had = sel.value, opt = (v, l) => { const o = document.createElement("option"); o.value = v; o.textContent = l; return o; };
+  const names = [...new Set(r.groups.flatMap((g) => [...g.online, ...g.away.map((a) => a.name)]))].sort();
+  sel.replaceChildren(...(r.groups.length > 1 ? [opt("", t("fr.all"))] : []), ...r.groups.map((g) => opt("g:" + g.key, g.name)), ...r.groups.flatMap((g) => [...g.online, ...g.away.map((a) => a.name)].map((n) => opt("p:" + g.key + ":" + n, t("fr.only", { name: n }) + (r.groups.length > 1 ? " (" + g.name + ")" : "")))));
+  if ([...sel.options].some((o) => o.value === had)) sel.value = had;
+}
+function frWho() {
+  const v = $("fr-to").value;
+  if (v.startsWith("g:")) return { group: v.slice(2), to: "" };
+  if (v.startsWith("p:")) { const i = v.indexOf(":", 2); return { group: v.slice(2, i), to: v.slice(i + 1) }; }
+  return { group: "", to: "" };
+}
+$("fr-name").onchange = () => frDo({ op: "name", name: $("fr-name").value });
+$("fr-do-join").onclick = async () => { if (await frDo({ op: "join", invite: $("fr-invite").value }, t("fr.joined"))) $("fr-invite").value = ""; };
+$("fr-do-create").onclick = async () => { if (await frDo({ op: "create", name: $("fr-gname").value, server: $("fr-server").value }, t("fr.created"))) $("fr-gname").value = ""; };
+$("fr-do-share").onclick = async () => { if (await frDo({ op: "share", place: $("fr-place").value, what: $("fr-what").value, hours: +$("fr-hours").value, ...frWho() }, t("fr.shared"))) $("fr-place").value = $("fr-what").value = ""; };
+$("fr-do-here").onclick = () => frDo({ op: "share_here", what: $("fr-what").value, hours: +$("fr-hours").value, ...frWho() }, t("fr.here_wait"));
+$("fr-do-say").onclick = async () => { if (await frDo({ op: "say", text: $("fr-text").value, ...frWho() }, t("fr.sent"))) $("fr-text").value = ""; };
+$("fr-text").onkeydown = (e) => { if (e.key === "Enter") $("fr-do-say").click(); };
+$("fr-aloud").onchange = () => frDo({ op: "say_aloud", on: $("fr-aloud").checked });
+setInterval(() => { if ($("fr-card").offsetParent) frLoad(); }, 2000);
 
 // ---- The Galleon keyboard ------------------------------------------------------------------------
 let DK = null;

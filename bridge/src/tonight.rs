@@ -104,7 +104,7 @@ pub fn add_stops(dir: &Path, stops: Vec<Stop>) -> String {
 }
 
 /// A place added, and what to say about it.
-fn add_place(dir: &Path, key: String, name: &str) -> String {
+pub fn add_place(dir: &Path, key: String, name: &str) -> String {
     if plan::now(dir).0.stops.last().is_some_and(|s| s.key == key && s.name == name && !s.done) {
         return format!("{name} is the last stop already");
     }

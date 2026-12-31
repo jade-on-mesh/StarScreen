@@ -237,9 +237,44 @@ jobs:
 
   # A tag like v0.2.1 publishes a release. The panels and the bridge find it through the GitHub API
   # and offer the update in Settings. The tag must match VMFD_FW_VERSION and bridge/Cargo.toml.
+  # The small server a group of friends meets on: for a Raspberry Pi, any Linux, or Windows.
+  friends-server:
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-22.04-arm, name: starscreen-friends-linux-arm64, from: starscreen-friends }
+          - { os: ubuntu-22.04, name: starscreen-friends-linux-x86_64, from: starscreen-friends }
+          - { os: windows-latest, name: starscreen-friends.exe, from: starscreen-friends.exe }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test and build
+        working-directory: friends
+        shell: bash
+        run: |
+          cargo test --release
+          cargo build --release
+          mkdir -p out
+          cp target/release/${{ matrix.from }} out/${{ matrix.name }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: friends/out/${{ matrix.name }}
+
+  # The Galleon keyboard's code, against a pretend keyboard.
+  galleon:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test
+        working-directory: galleon
+        run: cargo test --release
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [bridge-windows, bridge-linux, firmware, firmware-p4, desktop-panel, android]
+    needs: [bridge-windows, bridge-linux, firmware, firmware-p4, desktop-panel, android, friends-server, galleon]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -286,7 +321,8 @@ jobs:
         run: |
           ls -la
           sha256sum StarScreen-*.bin starscreen-bridge.exe StarScreen.exe StarScreen-Panel.exe StarScreen-windows.zip \
-            starscreen-bridge-linux-x86_64 StarScreen-linux-x86_64 StarScreen-linux-x86_64.tar.gz StarScreen-android.apk > SHA256SUMS
+            starscreen-bridge-linux-x86_64 StarScreen-linux-x86_64 StarScreen-linux-x86_64.tar.gz StarScreen-android.apk \
+            starscreen-friends-linux-arm64 starscreen-friends-linux-x86_64 starscreen-friends.exe > SHA256SUMS
           cat SHA256SUMS
       - name: Publish the release
         env:
@@ -294,7 +330,7 @@ jobs:
         run: |
           FILES="dist/StarScreen-windows.zip dist/StarScreen.exe dist/StarScreen-Panel.exe dist/StarScreen-*.bin dist/starscreen-bridge.exe \
             dist/StarScreen-linux-x86_64.tar.gz dist/StarScreen-linux-x86_64 dist/starscreen-bridge-linux-x86_64 \
-            dist/StarScreen-android.apk dist/SHA256SUMS"
+            dist/StarScreen-android.apk dist/starscreen-friends-linux-arm64 dist/starscreen-friends-linux-x86_64 dist/starscreen-friends.exe dist/SHA256SUMS"
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             # A release made on GitHub's page first (which also made the tag): add the files to it.
             gh release upload "$GITHUB_REF_NAME" $FILES --clobber

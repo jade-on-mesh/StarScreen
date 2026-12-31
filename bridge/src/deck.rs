@@ -183,6 +183,7 @@ pub enum Page {
     Nav,
     Trade,
     Tonight,
+    Friends,
 }
 
 /// What it shows: a page, or what's happening.
@@ -209,6 +210,13 @@ pub enum Do {
     /// The chosen row of the list on the screen.
     Choose,
     Answer(bool),
+    /// A quick message to your friends, or to the one picked.
+    Say(&'static str),
+    /// Which of the friends there are messages go to (again: to everybody).
+    Friend(usize),
+    ShareHere,
+    /// The chosen place on tonight's plan.
+    Plan,
     /// Hold to talk to the companion.
     Talk,
     Status,
@@ -266,7 +274,7 @@ fn icon_of(n: &str) -> Icon {
         "nav" => icons::NAV, "radio" => icons::RADIO, "trade" => icons::TRADE, "panel" => icons::PANEL, "gear" => icons::GEAR, "light" => icons::LIGHT,
         "plan" => icons::PLAN, "alert" => icons::ALERT, "ship" => icons::SHIP, "mic" => icons::MIC, "ear" => icons::EAR, "think" => icons::THINK,
         "talk" => icons::RADIO, "star" => icons::STAR, "stop" => icons::STOP, "play" => icons::PLAY, "yes" => icons::YES, "no" => icons::NO, "near" => icons::NEAR,
-        "back" => icons::BACK, "fuel" => icons::FUEL, "med" => icons::MED, "money" => icons::MONEY, "again" => icons::AGAIN, "heart" => icons::HEART, "mute" => icons::MUTE,
+        "back" => icons::BACK, "fuel" => icons::FUEL, "med" => icons::MED, "money" => icons::MONEY, "again" => icons::AGAIN, "friends" => icons::FRIENDS, "heart" => icons::HEART, "mute" => icons::MUTE,
         _ => icons::Q,
     }
 }
@@ -278,6 +286,8 @@ pub struct Ui {
     /// Chosen row.
     row: usize,
     panel: usize,
+    /// The friend messages go to; empty: everybody.
+    friend: String,
     /// What's happening that you turned away from.
     left: Option<Show>,
 }
@@ -296,6 +306,7 @@ pub struct Seen<'a> {
     /// Her own keys for a decoy and noise.
     pub counter: [String; 2],
     pub eq: Vec<f32>,
+    pub friends: crate::friends::Glance,
     pub art: Option<Arc<crate::planet::PlanetTex>>,
     /// Seconds, for what moves.
     pub t: f32,
@@ -368,7 +379,8 @@ impl Ui {
                     key("light", if lights { "Lights on" } else { "Lights off" }, Do::Press("v_lights", 0)).tone(if lights { Tone::Good } else { Tone::Plain }).when(ship),
                     key("plan", "Tonight", Do::Go(Page::Tonight)),
                     alert,
-                    key("ship", "Status", Do::Status),
+                    // (With friends, their page: the ship's status is a question to Nova away.)
+                    if e.friends.groups.is_empty() { key("ship", "Status", Do::Status) } else { key("friends", "Friends", Do::Go(Page::Friends)).sub(&if e.friends.online.is_empty() { "nobody on".into() } else { format!("{} on", e.friends.online.len()) }) },
                     nova,
                 ]
             }
@@ -437,6 +449,23 @@ impl Ui {
                 v[11] = nova;
                 v
             }
+            Show::Page(Page::Friends) => {
+                let f = &e.friends;
+                let mut v: Vec<Key> = (0..3)
+                    .map(|i| f.online.get(i).map_or_else(blank, |n| Key { icon: None, big: n.chars().take(1).collect::<String>().to_uppercase(), ..key("", n, Do::Friend(i)) }.tone(if *n == self.friend { Tone::On } else { Tone::Good })))
+                    .collect();
+                let some = !f.places.is_empty();
+                v.push(key("nav", "On my way", Do::Say("On my way")));
+                v.push(key("yes", "Ready", Do::Say("Ready")));
+                v.push(key("friends", "Need a hand", Do::Say("Need a hand")));
+                v.push(key("nav", "Set course", Do::Choose).tone(Tone::Caution).when(some));
+                v.push(key("near", "Share here", Do::ShareHere));
+                v.push(key("plan", "To Tonight", Do::Plan).when(some));
+                v.push(key("alert", "Help!", Do::Say("Help!")).tone(Tone::Danger));
+                v.push(back);
+                v.push(nova);
+                v
+            }
             Show::Missile => {
                 let red = Tone::Solid(0x4d0a06, 0xffffff);
                 let mut v = vec![blank().tone(red); 12];
@@ -476,8 +505,9 @@ impl Ui {
     }
 
     /// The left dial: turned by `n`, or pressed (`n` 0).
-    fn left_dial(&mut self, show: Show, n: i32, s: &Snapshot) -> Do {
+    fn left_dial(&mut self, show: Show, n: i32, s: &Snapshot, shared: usize) -> Do {
         let rows = match show {
+            Show::Page(Page::Friends) => shared,
             Show::Page(Page::Nav) => whole(s, id::NAV_LIST_N) as usize,
             Show::Page(Page::Songs) => (0..8).filter(|i| !text(s, id::RADIO_PLAYED_0 + i).is_empty()).count(),
             Show::Page(Page::Trade) => (0..8).filter(|i| !text(s, id::SYSR0 + i).is_empty()).count(),
@@ -507,6 +537,7 @@ impl Ui {
     /// What pressing the dial (or the key for it) on the chosen row does.
     fn choose(&self, show: Show, s: &Snapshot) -> Do {
         match show {
+            Show::Page(Page::Friends) => Do::Choose,
             Show::Page(Page::Nav) => Do::Tell(PanelCmd::Nav { op: 2, arg: self.row as i16 }),
             Show::Page(Page::Songs) => Do::Radio(format!("ask_{}_{}", self.row, whole(s, id::RADIO_PLAYED_SEQ))),
             Show::Page(Page::Trade) if !text(s, id::RUN_STOP).is_empty() => Do::Nothing,
@@ -788,6 +819,12 @@ fn draw_screen(show: Show, ui: &Ui, e: &Seen, t: &Theme) -> Canvas {
                 .map(|(p, what)| (if what.is_empty() { p[5].to_owned() } else { format!("{}, {}", p[5], what) }, if p[1] == "2" { "done".into() } else { p[3].to_owned() }, p[1] == "2"))
                 .collect();
             list(&mut c, t, &head, &rows, ui.row, "Nothing planned. Add stops on a panel or by voice");
+        }
+        Show::Page(Page::Friends) => {
+            let f = &e.friends;
+            let head = if !f.last.is_empty() { f.last.clone() } else if !ui.friend.is_empty() && f.online.contains(&ui.friend) { format!("Messages go to {}", ui.friend) } else { format!("{}: {}", f.groups.join(", "), match f.online.len() { 0 => "nobody else on".into(), n => format!("{n} on") }) };
+            let rows: Vec<_> = f.places.iter().map(|p| (format!("{}, {}", p.1, p.2), p.3.clone(), false)).collect();
+            list(&mut c, t, &head, &rows, ui.row, "No places shared yet");
         }
         Show::Missile => {
             c = Canvas::new(720, 384, 0x5c0c08);
@@ -1155,6 +1192,7 @@ fn hold_deck<P: galleon::device::Pipe>(d: &mut galleon::device::Deck<P>, p: &wat
             sure: crate::sure::SURE.lock().expect("sure").about_what(Instant::now()),
             counter: counter.1.clone(),
             eq: equalizer(),
+            friends: crate::friends::glance(),
             art: crate::radio::ART.lock().expect("art").clone(),
             t: start.elapsed().as_secs_f32(),
             warned: warned.map_or(0.0, |t| t.elapsed().as_secs_f32()),
@@ -1237,10 +1275,10 @@ fn hold_deck<P: galleon::device::Pipe>(d: &mut galleon::device::Deck<P>, p: &wat
                         turn_panel(&e, ui.panel, i32::from(n), shared);
                         Do::Nothing
                     } else {
-                        ui.left_dial(show, i32::from(n), s)
+                        ui.left_dial(show, i32::from(n), s, e.friends.places.len())
                     }
                 }
-                Event::Dial(0, true) => ui.left_dial(show, 0, s),
+                Event::Dial(0, true) => ui.left_dial(show, 0, s, e.friends.places.len()),
                 Event::Turn(_, n) => {
                     for _ in 0..n.unsigned_abs().min(5) {
                         crate::radio::nudge(&crate::paths::data_dir(), n > 0);
@@ -1271,7 +1309,30 @@ fn carry_out(act: Do, ui: &mut Ui, show: Show, e: &Seen, actions: &mpsc::Sender<
         let _ = actions.try_send(ActionRequest { panel: "deck".into(), action, hold_ms, reply: Box::new(|_| {}) });
     };
     match act {
-        Do::Nothing | Do::Choose => {}
+        Do::Nothing => {}
+        // (Only a friend's place gets here: the other lists have turned into what they do.)
+        Do::Choose => {
+            if let Some(p) = e.friends.places.get(ui.row) {
+                crate::friends::lead(p.0);
+            }
+        }
+        Do::Plan => {
+            if let Some(p) = e.friends.places.get(ui.row) {
+                crate::friends::to_tonight(&crate::paths::data_dir(), p.0);
+            }
+        }
+        Do::Friend(i) => {
+            let n = e.friends.online.get(i).cloned().unwrap_or_default();
+            ui.friend = if n == ui.friend { String::new() } else { n };
+        }
+        Do::Say(t) => {
+            // (Someone who has left can't be who it's for.)
+            let to = if e.friends.online.contains(&ui.friend) { ui.friend.clone() } else { String::new() };
+            crate::friends::say(&crate::paths::data_dir(), t, &to, &[]);
+        }
+        Do::ShareHere => {
+            crate::friends::share_here(&crate::paths::data_dir(), "Meet here", "", crate::friends::tonight(), &[]);
+        }
         Do::Go(p) => {
             if !matches!(show, Show::Page(_)) {
                 ui.left = Some(show);
@@ -1287,6 +1348,7 @@ fn carry_out(act: Do, ui: &mut Ui, show: Show, e: &Seen, actions: &mpsc::Sender<
             let page = match ui.page {
                 Page::Trade => "TRADE",
                 Page::Radio | Page::Songs => "RADIO",
+                Page::Friends => "WING",
                 _ => "NAV",
             };
             if let Some((id, _)) = &e.panels[ui.panel] {
@@ -1411,7 +1473,7 @@ mod tests {
     fn seen<'a>(s: &'a Snapshot, m: &'a ShipModel) -> Seen<'a> {
         Seen {
             s, model: Some(m), moved: None, panels: [Some((1, "FLT".into())), Some((2, "SHIP".into())), None], nova: 1, sure: None, counter: ["H".into(), "J".into()],
-            eq: (0..128).map(|i| (0.2 + 0.7 * ((i as f32) * 0.09 + 0.6).sin().abs()) * (1.0 - i as f32 / 200.0)).collect(), art: None, t: 1.8, warned: 2.4,
+            eq: (0..128).map(|i| (0.2 + 0.7 * ((i as f32) * 0.09 + 0.6).sin().abs()) * (1.0 - i as f32 / 200.0)).collect(), friends: Default::default(), art: None, t: 1.8, warned: 2.4,
         }
     }
 
@@ -1476,20 +1538,20 @@ mod tests {
         let s = flying();
         let mut ui = Ui { page: Page::Nav, ..Default::default() };
         let nav = Show::Page(Page::Nav);
-        assert_eq!(ui.left_dial(nav, 2, &s), Do::Nothing);
+        assert_eq!(ui.left_dial(nav, 2, &s, 0), Do::Nothing);
         assert_eq!(ui.choose(nav, &s), Do::Tell(PanelCmd::Nav { op: 2, arg: 2 }));
-        assert_eq!(ui.left_dial(nav, 4, &s), Do::Tell(PanelCmd::Nav { op: 10, arg: 2 }), "there's more past the end");
+        assert_eq!(ui.left_dial(nav, 4, &s, 0), Do::Tell(PanelCmd::Nav { op: 10, arg: 2 }), "there's more past the end");
         assert_eq!(ui.row, 4);
         // Songs are The People's Radio's only.
         let radio = Show::Page(Page::Radio);
         ui.page = Page::Radio;
-        ui.left_dial(radio, 1, &s);
+        ui.left_dial(radio, 1, &s, 0);
         assert_eq!(ui.page, Page::Radio);
         let mut tpr = flying();
         tpr.put(id::RADIO_STATION_AT, Value::U8(0));
-        ui.left_dial(radio, 1, &tpr);
+        ui.left_dial(radio, 1, &tpr, 0);
         assert_eq!(ui.page, Page::Songs);
-        ui.left_dial(Show::Page(Page::Songs), 9, &tpr);
+        ui.left_dial(Show::Page(Page::Songs), 9, &tpr, 0);
         assert_eq!(ui.choose(Show::Page(Page::Songs), &tpr), Do::Radio("ask_1_7".into()));
         // The plan's stops go by their own number.
         ui.row = 2;
@@ -1640,7 +1702,7 @@ mod tests {
         let all: Vec<(&str, Show, Page, &Snapshot, Option<&'static str>)> = vec![
             ("fly", Show::Page(Page::Fly), Page::Fly, &fly, None), ("foot", Show::Page(Page::Fly), Page::Fly, &foot, None), ("radio", Show::Page(Page::Radio), Page::Radio, &fly, None),
             ("songs", Show::Page(Page::Songs), Page::Songs, &fly, None), ("nav", Show::Page(Page::Nav), Page::Nav, &fly, None), ("trade", Show::Page(Page::Trade), Page::Trade, &fly, None), ("run", Show::Page(Page::Trade), Page::Trade, &run, None),
-            ("tonight", Show::Page(Page::Tonight), Page::Tonight, &fly, None), ("missile", Show::Missile, Page::Fly, &hit, None), ("landing", Show::Landing, Page::Fly, &landing, None), ("sure", Show::Page(Page::Fly), Page::Fly, &fly, Some("eject")),
+            ("friends", Show::Page(Page::Friends), Page::Friends, &fly, None), ("tonight", Show::Page(Page::Tonight), Page::Tonight, &fly, None), ("missile", Show::Missile, Page::Fly, &hit, None), ("landing", Show::Landing, Page::Fly, &landing, None), ("sure", Show::Page(Page::Fly), Page::Fly, &fly, Some("eject")),
         ];
         let png = |name: String, c: &Canvas| {
             let (w, h) = c.size();
@@ -1653,6 +1715,10 @@ mod tests {
             let ui = Ui { page, row: 1, ..Default::default() };
             let mut e = seen(s, &m);
             e.sure = sure;
+            e.friends = crate::friends::Glance {
+                groups: vec!["Red Wing".into()], online: vec!["Mags".into(), "Ronin_77".into(), "Vexa".into()], last: String::new(),
+                places: [("Good Quantainium", "Lyria. From Vexa", "3 h left"), ("Meet here at 21:00", "Everus Harbor. From Ronin_77", "8 h left"), ("Pirates about", "Yela. From Mags", "50 min left")].iter().enumerate().map(|(i, p)| (i as i64, p.0.into(), p.1.into(), p.2.into())).collect(),
+            };
             let t = theme_now(s);
             png(format!("{n}-screen.png"), &draw_screen(show, &ui, &e, &t));
             for (i, k) in ui.keys(show, &e).iter().enumerate() {
