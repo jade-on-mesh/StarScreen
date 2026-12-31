@@ -1,0 +1,30 @@
+[package]
+name = "starscreen-galleon"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+description = "StarScreen on the Corsair Galleon 100 SD: its deck (12 keys, screen, two dials) and its lights"
+license = "MIT"
+publish = false
+
+[lib]
+name = "galleon"
+
+[[bin]]
+name = "StarScreen-Galleon-Test"
+path = "src/test_program.rs"
+
+[dependencies]
+[target.'cfg(windows)'.dependencies]
+hidapi = { version = "2.6", default-features = false, features = ["windows-native"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+hidapi = { version = "2.6", default-features = false, features = ["linux-native-basic-udev"] }
+
+[dev-dependencies]
+jpeg-decoder = { version = "0.3", default-features = false }
+
+[profile.release]
+opt-level = 2
+strip = true
