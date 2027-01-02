@@ -267,6 +267,13 @@ pub fn is_call(text: &str) -> bool {
     call_phrases().iter().any(|p| *p == t)
 }
 
+/// "Nova, ..." and something the recogniser couldn't place, but it's fairly sure of the name: said to
+/// her, so her own ears should have it. (Windows picks the nearest command it knows: "nova call it".)
+pub fn said_to_her(text: &str, conf: f32) -> bool {
+    let t = text.trim().to_lowercase();
+    conf >= CALL_MIN_CONF && call_phrases().iter().any(|p| t.strip_prefix(p).is_some_and(|r| r.starts_with(' ') && r.len() > 1))
+}
+
 pub fn grammar_phrases() -> Vec<(&'static str, Cmd)> {
     phrases_with(true)
 }
@@ -1629,6 +1636,23 @@ impl Drop for Voice {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// As heard on 1 January: questions and orders to her, taken for the nearest command.
+    #[test]
+    fn what_is_said_to_her_goes_to_her() {
+        let name = CALL_NAME.lock().unwrap().clone();
+        if !name.eq_ignore_ascii_case("nova") && !name.is_empty() {
+            return;
+        }
+        *CALL_NAME.lock().unwrap() = "Nova".into();
+        for (t, c) in [("nova call it", 0.31), ("okay nova automatic gear", 0.50), ("nova lower legs", 0.45)] {
+            assert!(said_to_her(t, c), "{t}");
+        }
+        for (t, c) in [("nova release target", 0.11), ("computer call it", 0.37), ("nova", 0.9), ("limiter up", 0.5), ("novatech up", 0.9)] {
+            assert!(!said_to_her(t, c), "{t}");
+        }
+        *CALL_NAME.lock().unwrap() = name;
+    }
 
     #[test]
     fn trade_and_belt_commands() {

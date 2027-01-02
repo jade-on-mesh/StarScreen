@@ -1947,6 +1947,14 @@ async fn main() -> Result<()> {
                     voice::Heard::Missed(text, conf) => {
                         tracing::info!("voice: heard something like \"{text}\" ({conf:.2}), not sure enough to act");
                         voice::DIAG.lock().expect("voice diag").last = format!("not sure: \"{text}\" ({:.0}%)", conf * 100.0);
+                        // Her name and more: what was said goes to her, not to waste.
+                        if voice::said_to_her(&text, conf) && !voice::PAUSED.load(std::sync::atomic::Ordering::Relaxed) && companion::STATUS.lock().expect("companion").state == 1 {
+                            let back = voiceaudio::last_said();
+                            if let Some(c) = companion.as_ref().filter(|_| !back.is_zero()) {
+                                tracing::info!("voice: said to the companion; she takes it");
+                                let _ = c.tx.send(companion::Req::Heard(back));
+                            }
+                        }
                     }
                     // (Every second with a headset that sends nothing between words: once in a while will do.)
                     voice::Heard::Problem(_) if mic_told.is_some_and(|t: std::time::Instant| now.duration_since(t) < Duration::from_secs(600)) => {}

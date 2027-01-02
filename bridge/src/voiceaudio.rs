@@ -651,6 +651,27 @@ impl Gate {
     }
 }
 
+/// How long ago the last thing said began: back over it until most of a second of quiet.
+fn began(v: &[i16]) -> Duration {
+    let n = TAP_RATE as usize / 20;
+    let (mut quiet, mut spoke, mut start) = (0, false, 0);
+    for (i, c) in v.rchunks(n).enumerate() {
+        if level(c, c.len()) > SPEECH {
+            (quiet, spoke, start) = (0, true, i + 1);
+        } else {
+            quiet += 1;
+            if spoke && quiet >= 16 {
+                break;
+            }
+        }
+    }
+    // (A little more: the first sound of a word is quiet.)
+    if spoke { Duration::from_millis(start as u64 * 50 + 300) } else { Duration::ZERO }
+}
+pub fn last_said() -> Duration {
+    began(&TAP.lock().expect("tap").ring.iter().copied().collect::<Vec<_>>())
+}
+
 /// Whether someone has been talking in the last `ms` milliseconds.
 pub fn talking(ms: u32) -> bool {
     let t = TAP.lock().expect("tap");
@@ -815,6 +836,15 @@ pub fn level(samples: &[i16], n: usize) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn when_the_last_thing_said_began() {
+        let say = |on: bool, ms: usize| (0..TAP_RATE as usize * ms / 1000).map(move |i| if on { if i % 40 < 20 { 6000 } else { -6000 } } else { 0i16 });
+        // Something a while ago, then "Nova, where is ... the Nox sold", and a headset's silence.
+        let v: Vec<i16> = say(true, 1000).chain(say(false, 2000)).chain(say(true, 800)).chain(say(false, 400)).chain(say(true, 900)).chain(say(false, 600)).collect();
+        assert_eq!(began(&v), Duration::from_millis(2700 + 300));
+        assert_eq!(began(&say(false, 3000).collect::<Vec<_>>()), Duration::ZERO);
+    }
 
     #[test]
     fn turned_down_it_stops_hearing_the_room() {

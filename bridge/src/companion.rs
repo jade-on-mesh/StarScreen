@@ -229,6 +229,8 @@ pub const FIXED_PHRASES: &[&str] = &[
 pub enum Req {
     /// Listen and answer: `ptt` records while the key is held, else until you stop speaking.
     Listen { ptt: bool },
+    /// Something just said to her that wasn't a command the recogniser knew: how long ago it began.
+    Heard(Duration),
     /// A fixed warning in the ElevenLabs voice (falls back to the Windows voice if it can't).
     Fixed(String),
     /// Say this (from the app's test button).
@@ -262,7 +264,7 @@ pub enum Req {
 pub struct Tx(mpsc::Sender<Req>);
 impl Tx {
     pub fn send(&self, r: Req) -> Result<(), mpsc::SendError<Req>> {
-        if !matches!(r, Req::Listen { .. } | Req::React(_)) {
+        if !matches!(r, Req::Listen { .. } | Req::Heard(_) | Req::React(_)) {
             WARNING.store(true, Ordering::Relaxed);
         }
         self.0.send(r)
@@ -367,7 +369,7 @@ impl Companion {
 /// Takes what has queued up and leaves out the listens and reactions (their moment has passed).
 /// Everything else is kept: an answer to the pilot is often waiting there behind an "On it."
 fn still_wanted(rx: &mpsc::Receiver<Req>) -> Vec<Req> {
-    rx.try_iter().filter(|r| !matches!(r, Req::Listen { .. } | Req::React(_))).collect()
+    rx.try_iter().filter(|r| !matches!(r, Req::Listen { .. } | Req::Heard(_) | Req::React(_))).collect()
 }
 
 fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Sender<Out>, stop: Arc<AtomicBool>) {
@@ -541,6 +543,15 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
                         r.and_then(|said| said.map_or(Ok(()), |t| after(&cfg, &data_dir, &t, &mut mem, &out, &stop)))
                     }
                 }
+            }
+            Some(Req::Heard(back)) => {
+                // (It's over, or nearly: a second of quiet and she answers. `ANSWER` and a bit: words
+                // that came to nothing are let go without a word.)
+                let r = converse(&cfg, &data_dir, false, back, ANSWER + Duration::from_millis(1), &mut mem, &out, &stop)
+                    .and_then(|said| said.map_or(Ok(()), |t| after(&cfg, &data_dir, &t, &mut mem, &out, &stop)));
+                last_activity = Instant::now();
+                remarks = 0;
+                r
             }
             Some(Req::Listen { ptt }) => {
                 // Called by the wake word: answer in words (never the same twice running), not a chime.
