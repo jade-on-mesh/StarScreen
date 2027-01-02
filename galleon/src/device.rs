@@ -326,7 +326,7 @@ mod tests {
         d.screen(s, true).unwrap();
         assert_eq!(f.0.borrow().screen, s);
         d.ring(0, std::array::from_fn(|i| [i as u8 + 1; 3])).unwrap();
-        assert_eq!((f.0.borrow().rings[12], f.0.borrow().rings[23]), ([1; 3], [12; 3]));
+        assert_eq!((f.0.borrow().rings[5], f.0.borrow().rings[6]), ([1; 3], [4; 3]));
         d.release();
         assert!(!f.0.borrow().ours);
     }

@@ -105,6 +105,7 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 - **Busy pages no longer run out of memory on the CYDs.** The Navigation and Settings pages, and sometimes Wing, could do so in many themes. The panel now borrows spare memory for them.
 - **A CYD that does run out starts itself again** instead of freezing, and says so in StarScreen's log.
 - **Fixed a CYD crash right after connecting.**
+- **Corsair Galleon 100 SD:** the deck, dials and lights now pass their test on a real keyboard. StarScreen draws on the deck at a gentler pace and restarts it sooner if it stops. If the lights around the dials stay one color, turn off *Dynamic Lighting* in Windows Settings, under *Personalization*.
 
 ## New in 3.0
 

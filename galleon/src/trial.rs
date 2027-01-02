@@ -373,10 +373,10 @@ fn rings<P: Pipe>(d: &mut Option<Deck<P>>, who: &mut dyn Person, r: &mut String)
     for (dial, c) in [(0, BLUE), (1, AMBER)] {
         k.ring(dial, [c; proto::RING])?;
     }
-    ask(d, who, r, "Is the WHOLE ring around the left dial blue, and the whole right one amber?", || Ok(()))?;
+    ask(d, who, r, "Is the whole ring around the left dial blue, and the whole right one amber? (Pink, or one color on both: switch off Dynamic Lighting in Windows, under Personalization.)", || Ok(()))?;
     let k = d.as_mut().expect("a deck");
     who.say("\nNow one light at a time. Say which dial and where, like a clock: L12 is the left dial's top, R3 the right dial's right side. Type - if nothing is lit.");
-    for at in [0, 1, 12, 13] {
+    for at in 0..8 {
         for dial in 0..2 {
             k.ring(dial, [OFF; proto::RING])?;
         }
@@ -384,7 +384,7 @@ fn rings<P: Pipe>(d: &mut Option<Deck<P>>, who: &mut dyn Person, r: &mut String)
         tell(k, who, r, &format!("Light {at}: where is the green one?"))?;
     }
     for dial in 0..2 {
-        k.ring(dial, std::array::from_fn(|i| if i == 0 { GREEN } else if i == 3 { RED } else { OFF }))?;
+        k.ring(dial, std::array::from_fn(|i| if i == 0 { GREEN } else if i == 1 { RED } else { OFF }))?;
     }
     ask(d, who, r, "Do both dials show green at the top and red on the right (3 o'clock)?", || Ok(())).map(|_| ())
 }
@@ -500,9 +500,9 @@ mod tests {
     #[test]
     fn the_second_round() {
         let deck = Fake::new();
-        let mut me = Me { board: deck.clone(), said: vec![], answers: vec![], leave_at: 9 };
+        let mut me = Me { board: deck.clone(), said: vec![], answers: vec![], leave_at: 14 };
         let r = second(&mut me, || Deck::new(deck.clone()));
-        assert!(!r.contains("[NO]") && r.contains("Light 13: where is the green one? -> L12") && r.contains("Stopped early"), "{r}");
+        assert!(!r.contains("[NO]") && r.contains("Light 7: where is the green one? -> L12") && r.contains("Stopped early"), "{r}");
         assert!(!deck.0.borrow().ours);
     }
 
