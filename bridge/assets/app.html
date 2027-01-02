@@ -1060,6 +1060,7 @@ main:has(#loadout:not(.hide)){overflow:visible}
       <p class="dim" data-i18n="dk.lead">StarScreen on the keyboard's own deck: 12 keys, the screen above them and both dials. It takes them when Star Citizen starts and gives them back when it closes.</p>
       <label class="sw"><input type="checkbox" id="dk-deck"><span><b data-i18n="dk.deck">Use the deck</b><span class="dim" data-i18n="dk.deck_note">Only one program can have the deck. If the Stream Deck app is open, StarScreen offers to close it, and opens it again when you quit StarScreen. If the lights around the dials keep their own color, turn off Dynamic Lighting in Windows Settings, under Personalization.</span></span></label>
       <p class="dim" id="dk-deck-st" aria-live="polite"></p>
+      <label class="sw"><input type="checkbox" id="dk-pad"><span><b data-i18n="dk.pad">Number pad</b><span class="dim" data-i18n="dk.pad_note">The 12 keys type 7 8 9, 4 5 6, 1 2 3, 0 . and Enter, in any program and with the game closed too. While you play, press the left dial to switch between the numbers and StarScreen's own keys. Needs Use the deck.</span></span></label>
       <label class="sw"><input type="checkbox" id="dk-lights"><span><b data-i18n="dk.lights">Light the keyboard</b><span class="dim" data-i18n="dk.lights_note">Every key in one color, and the bar on top follows the game: red in danger, blue in quantum, gold when landed. Your own lighting comes back when the game closes.</span></span></label>
       <p class="dim" id="dk-lights-st" aria-live="polite"></p>
       <div class="fields">
@@ -1452,7 +1453,7 @@ async function dkLoad() {
   if (first) dkDraw();
 }
 function dkDraw() {
-  $("dk-deck").checked = DK.deck; $("dk-lights").checked = DK.lights;
+  $("dk-deck").checked = DK.deck; $("dk-lights").checked = DK.lights; $("dk-pad").checked = DK.numpad;
   $("dk-bright").value = DK.brightness; $("dk-bright-t").textContent = DK.brightness + "%";
   $("dk-level").value = DK.key_level; $("dk-level-t").textContent = DK.key_level + "%";
   const own = DK.key_color !== "theme";
@@ -1465,6 +1466,7 @@ async function dkSave() {
   $("dk-msg").textContent = r.ok === false ? r.msg : "";
 }
 $("dk-deck").onchange = () => { DK.deck = $("dk-deck").checked; dkSave(); };
+$("dk-pad").onchange = () => { DK.numpad = $("dk-pad").checked; dkSave(); };
 $("dk-lights").onchange = () => { DK.lights = $("dk-lights").checked; dkSave(); };
 $("dk-bright").oninput = () => { $("dk-bright-t").textContent = $("dk-bright").value + "%"; };
 $("dk-bright").onchange = () => { DK.brightness = +$("dk-bright").value; dkSave(); };

@@ -302,6 +302,12 @@ pub fn nudge_mouse() -> anyhow::Result<bool> {
     send::nudge()
 }
 
+/// A key of the deck's number pad, down or up, into whatever window has the keyboard, as a real pad's
+/// would: 0 to 9, 10 the decimal point, 11 Enter.
+pub fn pad_key(k: u8, down: bool) {
+    send::pad(k, down);
+}
+
 #[cfg(windows)]
 mod send {
     use std::time::Duration;
@@ -337,6 +343,22 @@ mod send {
             SendInput(1, &input, std::mem::size_of::<INPUT>() as i32);
         }
         std::thread::sleep(Duration::from_millis(30));
+    }
+
+    /// (With its key code and its scan code: programs get a digit whatever Num Lock says, and the game
+    /// sees the number pad's own keys.)
+    pub fn pad(k: u8, down: bool) {
+        const SCAN: [u16; 12] = [0x52, 0x4F, 0x50, 0x51, 0x4B, 0x4C, 0x4D, 0x47, 0x48, 0x49, 0x53, 0x1C];
+        let Some(&scan) = SCAN.get(usize::from(k)) else { return };
+        let (vk, ext) = match k {
+            10 => (0x6E, 0),
+            11 => (0x0D, KEYEVENTF_EXTENDEDKEY),
+            n => (0x60 + u16::from(n), 0),
+        };
+        let ki = KEYBDINPUT { wVk: vk, wScan: scan, dwFlags: ext | if down { 0 } else { KEYEVENTF_KEYUP }, time: 0, dwExtraInfo: 0 };
+        let input = INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } };
+        // SAFETY: one input, of the size given.
+        unsafe { SendInput(1, &input, std::mem::size_of::<INPUT>() as i32) };
     }
 
     pub fn nudge() -> anyhow::Result<bool> {
@@ -415,6 +437,7 @@ mod send {
 
 #[cfg(not(windows))]
 mod send {
+    pub fn pad(_: u8, _: bool) {}
     pub fn nudge() -> anyhow::Result<bool> {
         anyhow::bail!("moving the mouse for the game works on Windows only")
     }

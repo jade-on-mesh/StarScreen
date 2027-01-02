@@ -1282,5 +1282,7 @@
   "fr.host_copy": "Copy",
   "fr.host_copied": "Copied",
   "fr.host_ts": "Get Tailscale",
-  "fr.host_always": "For a Windows PC that's always on, use StarScreen-Friends-Server.exe from StarScreen's releases instead. It starts with Windows and doesn't need StarScreen."
+  "fr.host_always": "For a Windows PC that's always on, use StarScreen-Friends-Server.exe from StarScreen's releases instead. It starts with Windows and doesn't need StarScreen.",
+  "dk.pad": "Number pad",
+  "dk.pad_note": "The 12 keys type 7 8 9, 4 5 6, 1 2 3, 0 . and Enter, in any program and with the game closed too. While you play, press the left dial to switch between the numbers and StarScreen's own keys. Needs Use the deck."
 }

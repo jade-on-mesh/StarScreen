@@ -37,11 +37,13 @@ pub struct Config {
     pub key_color: String,
     /// How bright the keys are when nothing's happening, 0 to 100 %.
     pub key_level: u8,
+    /// The twelve keys are a number pad.
+    pub numpad: bool,
 }
 
 impl Default for Config {
     fn default() -> Config {
-        Config { deck: false, lights: false, brightness: 80, key_color: "theme".into(), key_level: 45 }
+        Config { deck: false, lights: false, brightness: 80, key_color: "theme".into(), key_level: 45, numpad: false }
     }
 }
 
@@ -372,8 +374,9 @@ impl Ui {
                     key("nav", "Navigate", Do::Go(Page::Nav)),
                     key("radio", "Radio", Do::Go(Page::Radio)),
                     key("trade", "Trade", Do::Go(Page::Trade)),
-                    panel(0, "Center"),
+                    // (As they stand on the desk. The center one is the first all the same.)
                     panel(1, "Left"),
+                    panel(0, "Center"),
                     panel(2, "Right"),
                     key("gear", match gear { 2 => "Gear going", 3 => "Gear down", 4 => "Gear going", _ => "Gear up" }, Do::Press("v_toggle_landing_system", 0)).tone(match gear { 3 => Tone::Good, 2 | 4 => Tone::Caution, _ => Tone::Plain }).when(ship && gear != 0),
                     key("light", if lights { "Lights on" } else { "Lights off" }, Do::Press("v_lights", 0)).tone(if lights { Tone::Good } else { Tone::Plain }).when(ship),
@@ -612,6 +615,11 @@ fn draw_key(k: &Key, t: &Theme) -> Canvas {
     }
     let word = if matches!(k.tone, Tone::Good | Tone::Caution) { readable(t.text, fill) } else { ink };
     let two = !k.sub.is_empty();
+    if k.label.is_empty() {
+        // The number pad: nothing under it.
+        c.text_in(&k.big, 80.0, if k.big.len() > 1 { 92.0 } else { 109.0 }, 136.0, 86.0, 24.0, true, ink, At::Middle);
+        return c;
+    }
     if let Some(i) = k.icon {
         c.icon(icon_of(i), 80.0, if two { 50.0 } else { 62.0 }, 72.0, ink);
     } else {
@@ -695,6 +703,18 @@ fn pastel(f: f32) -> Rgb {
     const P: [Rgb; 4] = [0xffb6ce, 0xffffff, 0xadd8fa, 0xd6c8f6];
     let x = f.clamp(0.0, 0.999) * 3.0;
     mix(P[x as usize], P[x as usize + 1], x.fract())
+}
+
+fn pad_hint(pad: bool) -> &'static str {
+    if pad { "Press left dial: StarScreen keys" } else { "Press left dial: number pad" }
+}
+
+/// The number pad without the game: the time.
+fn idle_screen(t: &Theme) -> Canvas {
+    let mut c = Canvas::new(720, 384, t.bg);
+    c.text(&chrono::Local::now().format("%H:%M").to_string(), 360.0, 222.0, 120.0, true, t.text, At::Middle);
+    c.text("Number pad", 360.0, 290.0, 30.0, false, t.dim, At::Middle);
+    c
 }
 
 fn draw_screen(show: Show, ui: &Ui, e: &Seen, t: &Theme) -> Canvas {
@@ -1117,6 +1137,38 @@ pub fn guard() {
     }
 }
 
+/// The number pad, as on a keyboard: what each key of the deck types (`keybinds::pad_key`).
+const PAD: [u8; 12] = [7, 8, 9, 4, 5, 6, 1, 2, 3, 0, 10, 11];
+
+fn pad_keys() -> Vec<Key> {
+    PAD.iter().map(|n| Key { icon: None, big: match n { 10 => ".".into(), 11 => "Enter".into(), n => n.to_string() }, ..key("", "", Do::Nothing) }).collect()
+}
+
+/// The pad's keys that are down: let go of whatever happens to the deck.
+#[derive(Default)]
+struct Down([bool; 12]);
+impl Down {
+    fn set(&mut self, i: usize, down: bool) {
+        if self.0[i] != down {
+            self.0[i] = down;
+            crate::keybinds::pad_key(PAD[i], down);
+        }
+    }
+    fn let_go(&mut self) {
+        (0..12).for_each(|i| self.set(i, false));
+    }
+}
+impl Drop for Down {
+    fn drop(&mut self) {
+        self.let_go();
+    }
+}
+
+/// StarScreen has the deck: while the game runs, and as a number pad all the time.
+fn wanted(c: &Config, p: &watch::Receiver<Published>) -> bool {
+    c.deck && (playing(p) || (c.numpad && !STOP.load(Ordering::SeqCst)))
+}
+
 fn playing(p: &watch::Receiver<Published>) -> bool {
     matches!(p.borrow().link, LinkState::Live | LinkState::Stale) && !STOP.load(Ordering::SeqCst)
 }
@@ -1133,7 +1185,7 @@ fn note(deck: bool, line: String) {
 fn run_deck(p: watch::Receiver<Published>, actions: mpsc::Sender<ActionRequest>, shared: Shared) {
     loop {
         let c = CONFIG.lock().expect("deck config").clone();
-        if !c.deck || !playing(&p) {
+        if !wanted(&c, &p) {
             note(true, if c.deck { "Waiting for Star Citizen".into() } else { "Off".into() });
             std::thread::sleep(Duration::from_millis(500));
             continue;
@@ -1176,10 +1228,21 @@ fn hold_deck<P: galleon::device::Pipe>(d: &mut galleon::device::Deck<P>, p: &wat
     let mut counter: (Option<Instant>, [String; 2]) = Default::default();
     let mut drawn = Instant::now() - Duration::from_secs(1);
     let mut moving = false;
+    // The number pad: switched on, and whether it's what the keys are now.
+    let (mut numpad, mut pad, mut down) = (false, false, Down::default());
     loop {
         let c = CONFIG.lock().expect("deck config").clone();
-        if !c.deck || !playing(p) || crate::streamdeck::IN_THE_WAY.load(Ordering::Relaxed) {
+        if !wanted(&c, p) || crate::streamdeck::IN_THE_WAY.load(Ordering::Relaxed) {
             return Ok(());
+        }
+        if numpad != c.numpad {
+            (numpad, pad) = (c.numpad, c.numpad);
+        }
+        let live = playing(p);
+        // (Without the game there's nothing else for them to be.)
+        pad |= numpad && !live;
+        if !pad {
+            down.let_go();
         }
         if bright != c.brightness {
             bright = c.brightness;
@@ -1209,7 +1272,7 @@ fn hold_deck<P: galleon::device::Pipe>(d: &mut galleon::device::Deck<P>, p: &wat
         };
         let show = ui.show(s);
         let t = theme_now(s);
-        let k = ui.keys(show, &e);
+        let k = if pad { pad_keys() } else { ui.keys(show, &e) };
 
         if show == Show::Quantum && e.sure.is_none() {
             // (Eight times a second: it mustn't cost the game anything, and a real deck took 14 at most
@@ -1219,10 +1282,21 @@ fn hold_deck<P: galleon::device::Pipe>(d: &mut galleon::device::Deck<P>, p: &wat
             drawn = Instant::now();
             let (sc, ks) = tunnel(&e, if is(s, id::QT_THEME_COLORS) { [t.accent, t.text, t.ok] } else { [0x4c9dff, 0x8fe3f2, 0xc9b3ff] });
             d.screen(&sc.jpeg(80), true)?;
-            for (i, x) in ks.iter().enumerate() {
-                d.key(i, &x.jpeg(75), true)?;
+            if pad {
+                // (The numbers stay.)
+                for (i, x) in k.iter().enumerate() {
+                    let want = Some((x.clone(), t));
+                    if keys[i] != want {
+                        d.key(i, &draw_key(x, &t).jpeg(90), false)?;
+                        keys[i] = want;
+                    }
+                }
+            } else {
+                for (i, x) in ks.iter().enumerate() {
+                    d.key(i, &x.jpeg(75), true)?;
+                }
+                keys.fill(None);
             }
-            keys.fill(None);
             screen.clear();
             moving = true;
         } else {
@@ -1237,7 +1311,11 @@ fn hold_deck<P: galleon::device::Pipe>(d: &mut galleon::device::Deck<P>, p: &wat
             let lively = matches!(show, Show::Page(Page::Fly | Page::Radio) | Show::Missile);
             if drawn.elapsed() >= Duration::from_millis(150) {
                 drawn = Instant::now();
-                let j = draw_screen(show, &ui, &e, &t).jpeg(85);
+                let mut c = if live { draw_screen(show, &ui, &e, &t) } else { idle_screen(&t) };
+                if live && numpad && show == Show::Page(Page::Fly) {
+                    c.text_in(pad_hint(pad), 692.0, 366.0, 330.0, 23.0, 17.0, false, t.dim, At::Right);
+                }
+                let j = c.jpeg(85);
                 if j != screen {
                     d.screen(&j, lively)?;
                     screen = j;
@@ -1274,6 +1352,15 @@ fn hold_deck<P: galleon::device::Pipe>(d: &mut galleon::device::Deck<P>, p: &wat
 
         for ev in d.poll(if moving { 5 } else { 40 })? {
             let act = match ev {
+                Event::Key(i, on) if pad => {
+                    down.set(i, on);
+                    Do::Nothing
+                }
+                // The left dial, where it has nothing else to do: numbers, or StarScreen's keys.
+                Event::Dial(0, true) if numpad && live && (pad || show == Show::Page(Page::Fly)) => {
+                    pad = !pad;
+                    Do::Nothing
+                }
                 Event::Key(i, true) => k[i].act.clone(),
                 Event::Key(i, false) => {
                     if k[i].act == Do::Talk || crate::companion::DECK_TALK.load(Ordering::Relaxed) {
@@ -1690,6 +1777,30 @@ mod tests {
         assert!((0..12).all(|k| n[&k] >= 2) && n[&99] >= 1, "each shown: {n:?}");
     }
 
+    /// With the number pad on, a key types and nothing reaches the game's actions, until the left dial
+    /// is pressed.
+    #[test]
+    fn the_number_pad() {
+        assert_eq!(PAD.iter().collect::<std::collections::HashSet<_>>().len(), 12);
+        let k = pad_keys();
+        assert!(k.iter().all(|k| k.act == Do::Nothing));
+        assert_eq!((k[0].big.as_str(), k[9].big.as_str(), k[11].big.as_str()), ("7", "0", "Enter"));
+        let (_keep, p) = watch::channel(Published::initial());
+        let c = |deck, numpad| Config { deck, numpad, ..Config::default() };
+        // No game yet: only the number pad wants the deck.
+        assert!(wanted(&c(true, true), &p) && !wanted(&c(true, false), &p) && !wanted(&c(false, true), &p));
+        let mut d = Down::default();
+        d.set(3, true);
+        d.let_go();
+        assert_eq!(d.0, [false; 12]);
+        // The panels' keys, as they stand on the desk.
+        let m = crate::shipmodel::generic_model();
+        let s = flying();
+        let k = Ui::default().keys(Show::Page(Page::Fly), &seen(&s, &m));
+        assert_eq!([&k[3], &k[4], &k[5]].map(|k| k.label.as_str()), ["Left", "Center", "Right"]);
+        assert_eq!((k[4].act.clone(), k[3].act.clone()), (Do::Panel(0), Do::Panel(1)));
+    }
+
     /// Pictures of every page, to look at: `STARSCREEN_DECK=dir cargo test deck_pictures -- --ignored`
     #[test]
     #[ignore]
@@ -1734,6 +1845,16 @@ mod tests {
             };
             let t = theme_now(s);
             png(format!("{n}-screen.png"), &draw_screen(show, &ui, &e, &t));
+            if n == "fly" {
+                let mut c = draw_screen(show, &ui, &e, &t);
+                c.text_in(pad_hint(true), 692.0, 366.0, 330.0, 23.0, 17.0, false, t.dim, At::Right);
+                png("pad-screen.png".into(), &c);
+                png("idle-screen.png".into(), &idle_screen(&t));
+                for (i, k) in pad_keys().iter().enumerate() {
+                    png(format!("pad-{i}.png"), &draw_key(k, &t));
+                    png(format!("idle-{i}.png"), &draw_key(k, &t));
+                }
+            }
             for (i, k) in ui.keys(show, &e).iter().enumerate() {
                 png(format!("{n}-{i}.png"), &draw_key(k, &t));
             }

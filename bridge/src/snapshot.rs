@@ -463,9 +463,10 @@ pub fn build(frame: &TelemetryStreamResponse, contract: Option<&TrackedContract>
 pub static COLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// A ship you find powered off can still have its switches sent as on: plants, coolers, weapons,
-/// often life support and sensors. What a dead ship never sends is fuel: hydrogen reads nothing (or
-/// 0) and there's no quantum fuel, until the moment it powers up. In 139 recorded flights that went
-/// with engines off every time. (Only from the pilot's seat: a passenger is sent no fuel at all.)
+/// often life support and sensors. A dead ship sends no fuel: hydrogen reads nothing (or 0) and
+/// there's no quantum fuel. But a ship that's on with its engines off sends none either (the 100i on
+/// 1 January, and the start of most recorded flights), so its weapons and radar must be dead too:
+/// those follow the power switch. (Only from the pilot's seat: a passenger is sent no fuel at all.)
 fn cold_ship(s: &Snapshot) -> bool {
     let is = |f, v: Value| s.get(f).same(&v);
     let dry = match s.get(id::H2_FUEL) {
@@ -473,7 +474,9 @@ fn cold_ship(s: &Snapshot) -> bool {
         Value::F32(v) => *v <= 0.0,
         _ => false,
     };
-    is(id::VEH_PRESENT, Value::Bool(true)) && is(id::VEH_TYPE, Value::U8(1)) && is(id::CREW_ROLE, Value::U8(1)) && is(id::PWR_ENGINES, Value::Bool(false)) && dry && matches!(s.get(id::QT_FUEL), Value::Absent)
+    // (The radar's light: 2 is off.)
+    let awake = matches!(s.get(id::WPN_POWERED), Value::I32(1..)) || matches!(s.get(id::ANN_RADR), Value::U8(r) if *r != 0 && *r != 2);
+    is(id::VEH_PRESENT, Value::Bool(true)) && is(id::VEH_TYPE, Value::U8(1)) && is(id::CREW_ROLE, Value::U8(1)) && is(id::PWR_ENGINES, Value::Bool(false)) && dry && matches!(s.get(id::QT_FUEL), Value::Absent) && !awake
 }
 
 /// Game text with typographic quotes and dashes made plain, which every panel font has
@@ -509,7 +512,20 @@ mod tests {
         assert!(cold_ship(&s));
         s.put(id::H2_FUEL, Value::F32(0.0));
         assert!(cold_ship(&s), "or a hydrogen reading of nothing");
-        // Powered up, engines still off.
+        // The switch: weapons and radar come on with it, fuel only with the engines. (The 100i on 1
+        // January, which the panels said was off for as long as it sat there.)
+        s.put(id::WPN_POWERED, Value::I32(0));
+        s.put(id::ANN_RADR, Value::U8(2));
+        assert!(cold_ship(&s));
+        s.put(id::WPN_POWERED, Value::I32(2));
+        assert!(!cold_ship(&s), "its radar is a moment later");
+        s.put(id::ANN_RADR, Value::U8(1));
+        assert!(!cold_ship(&s) && crate::voice::ship_powered(&s) == Some(true));
+        s.put(id::WPN_POWERED, Value::Absent);
+        assert!(!cold_ship(&s), "a ship without weapons");
+        s.put(id::ANN_RADR, Value::U8(2));
+        assert!(cold_ship(&s), "and off again");
+        // Engines on.
         s.put(id::H2_FUEL, Value::F32(0.82));
         s.put(id::QT_FUEL, Value::F32(1.0));
         assert!(!cold_ship(&s));

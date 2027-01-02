@@ -1282,5 +1282,7 @@
   "fr.host_copy": "Копировать",
   "fr.host_copied": "Скопировано",
   "fr.host_ts": "Скачать Tailscale",
-  "fr.host_always": "Для компьютера с Windows, который всегда включён, лучше взять StarScreen-Friends-Server.exe из релизов StarScreen. Он запускается вместе с Windows, и StarScreen ему не нужен."
+  "fr.host_always": "Для компьютера с Windows, который всегда включён, лучше взять StarScreen-Friends-Server.exe из релизов StarScreen. Он запускается вместе с Windows, и StarScreen ему не нужен.",
+  "dk.pad": "Цифровой блок",
+  "dk.pad_note": "12 клавиш печатают 7 8 9, 4 5 6, 1 2 3, 0 . и Enter в любой программе, даже когда игра закрыта. Во время игры нажмите левый регулятор, чтобы переключаться между цифрами и клавишами StarScreen. Нужно включить «Использовать панель»."
 }

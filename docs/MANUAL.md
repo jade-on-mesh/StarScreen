@@ -859,7 +859,7 @@ StarScreen can run this keyboard's deck and its lights. This is experimental: th
 | On the deck | What it does |
 |---|---|
 | **Navigate**, **Radio**, **Trade**, **Tonight**, **Friends** | Opens that page on the deck. **Friends** is there once you're in a group. |
-| **Center**, **Left**, **Right** | Picks a panel for the left dial. |
+| **Left**, **Center**, **Right** | Picks a panel for the left dial. |
 | **The left dial** | Turns the picked panel's pages. In a list, turn to choose and press to take it. |
 | **The right dial** | The radio's volume. Press to mute. |
 | **The key with your companion's name** | Hold it and talk. |
@@ -871,6 +871,8 @@ Some things take the deck over by themselves: a **missile warning** with your de
 The keys glow in your ship's color, or one you pick. The bar on top turns red in danger, blue in quantum and gold when you've landed. When the ship powers on, a wave of light starts on the keyboard and goes on to your panels.
 
 Ask *which key raises the gear?* and your companion lights it up. It works for any command with a key.
+
+**Number pad**, in the same place, turns the twelve keys into 7 8 9, 4 5 6, 1 2 3, 0 . and Enter. They type into any program, also with the game closed. While you play, press the **left dial** to switch between the numbers and StarScreen's own keys. The numbers stay put during a missile warning or a jump; the screen above them still shows it.
 
 Only one program can have the deck. If the **Stream Deck** app is open when you start StarScreen, StarScreen tells you, closes it when you press **OK**, and opens it again when you quit StarScreen. With **Cancel** the app stays open and StarScreen leaves the deck alone.
 
