@@ -34,7 +34,7 @@
 https://github.com/user-attachments/assets/46030190-a861-448c-a184-61660e2cb519
 
 <p align="center">
-  <img src="docs/img/starscreen-2.0-at-a-glance.png" width="100%" alt="StarScreen 3.0.1 at a glance: the panels, any screen, cockpit feel, navigation, quantum travel, combat warnings, the voice companion, lore, trade, resources, your ship, the logbook, crew, accessibility, privacy, and nine radio stations, with the audio panel from the old Drake Cutlass Black commercial beside StarScreen's Radio page">
+  <img src="docs/img/starscreen-2.0-at-a-glance.png" width="100%" alt="StarScreen 3.0.2 at a glance: the panels, any screen, cockpit feel, navigation, quantum travel, combat warnings, the voice companion, lore, trade, resources, your ship, the logbook, crew, accessibility, privacy, and nine radio stations, with the audio panel from the old Drake Cutlass Black commercial beside StarScreen's Radio page">
 </p>
 <p align="center">
   <img src="docs/img/DRAK-NAV-800.jpg" width="30%" alt="Navigation, Drake theme">
@@ -98,6 +98,15 @@ and more, for every panel or one each, in the app's Themes tab. Each picture is 
 From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a window on any monitor. The
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
+
+## New in 3.0.2
+
+- **Panels no longer say your ship is off when it's on.** With the power on and the engines off, they stayed on the powered-off screen until you started the engines.
+- **The 4.0" and 2.8" CYD no longer crash during quantum travel.** They have about 30 KB more memory to work with, which the fullest pages needed too.
+- **Your companion hears you better.** Say her name and something that isn't a set command, all in one go, and she listens to the whole sentence. Before, it was matched to the nearest command and often dropped.
+- **Corsair Galleon 100 SD: a number pad.** A new switch under *Options › Panels* turns the twelve keys into 7 8 9, 4 5 6, 1 2 3, 0 . and Enter, in any program and with the game closed too. While you play, press the left dial to switch between the numbers and StarScreen's keys.
+- **Galleon: the panel keys** are in the order they stand on your desk: Left, Center, Right.
+- **Galleon: the Stream Deck app.** If it's open when you start StarScreen, StarScreen tells you it has to close, and opens it again when you quit.
 
 ## New in 3.0.1
 
