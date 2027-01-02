@@ -47,6 +47,9 @@
 #define LV_USE_ASSERT_STYLE 0
 #define LV_USE_ASSERT_MEM_INTEGRITY 0
 #define LV_USE_ASSERT_OBJ 0
+// Out of drawing memory: start again and tell the bridge (vmfd_proto.c). LVGL's own answer is to
+// stop for good, which left panels frozen until they were unplugged.
+#define LV_ASSERT_HANDLER { extern void vmfd_lv_halt(const char *where, int line); vmfd_lv_halt(__func__, __LINE__); }
 
 #define LV_USE_FLOAT 1
 #define LV_USE_MATRIX 0

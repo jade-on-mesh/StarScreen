@@ -8,6 +8,8 @@
 #include "vmfd_audio.h"
 #ifdef ESP_PLATFORM
 #include "esp_heap_caps.h"
+#include "esp_attr.h"
+#include "esp_system.h"
 #endif
 
 // What the panel was doing, for the heap check below: the last messages it handled (type, and
@@ -1123,8 +1125,47 @@ void vmfd_proto_tick(void) {
 
 // ---- Entry points ---------------------------------------------------------------------------
 
+// ---- Out of drawing memory ----------------------------------------------------------------------------
+// LVGL can't go on when its memory runs out. The panel starts again (without the logo, which is what
+// needs the most), and the next time the bridge listens it says what happened.
+#ifdef ESP_PLATFORM
+static RTC_NOINIT_ATTR struct { uint32_t magic; int32_t line; char where[40], step[32]; } s_halt;   // kept over a restart
+#define HALT_MAGIC 0x53534F4Du
+static bool s_again;
+void vmfd_lv_halt(const char *where, int line) {
+    s_halt.magic = HALT_MAGIC;
+    s_halt.line = line;
+    snprintf(s_halt.where, sizeof s_halt.where, "%s", where ? where : "");
+    snprintf(s_halt.step, sizeof s_halt.step, "%s", g_vmfd_step ? (const char *)g_vmfd_step : "");
+    esp_restart();
+}
+static void halt_look(void) {
+    s_again = s_halt.magic == HALT_MAGIC && esp_reset_reason() == ESP_RST_SW;
+    s_halt.magic = 0;
+}
+static void halt_tell(void) {
+    static bool told;
+    if (!s_again || told || !s_welcomed) return;
+    told = true;
+    char b[128];
+    s_halt.where[sizeof s_halt.where - 1] = s_halt.step[sizeof s_halt.step - 1] = 0;
+    snprintf(b, sizeof b, "started again: out of drawing memory in %s:%d, step %s", s_halt.where, (int)s_halt.line, s_halt.step);
+    vmfd_send_log(b);
+}
+bool vmfd_started_again(void) { return s_again; }
+#else
+void vmfd_lv_halt(const char *where, int line) {
+    fprintf(stderr, "LVGL stopped in %s:%d\n", where, line);
+    abort();
+}
+static void halt_look(void) {}
+static void halt_tell(void) {}
+bool vmfd_started_again(void) { return false; }
+#endif
+
 void vmfd_core_init(vmfd_layout_t layout, int width, int height, const char *panel_name) {
     // The panel's role (Settings) can make any board a main panel, a side panel or a button box.
+    halt_look();
     vmfd_settings_t st;
     vmfd_layout_t eff = layout;
     if (vmfd_board_load_settings(&st) && st.version == 3) eff = vmfd_role_layout(st.reserved[4], layout);
@@ -1137,5 +1178,6 @@ void vmfd_core_init(vmfd_layout_t layout, int width, int height, const char *pan
 
 void vmfd_core_tick(void) {
     vmfd_proto_tick();
+    halt_tell();
     vmfd_ui_tick();
 }

@@ -10,6 +10,11 @@
 #include "vmfd_internal.h"
 #include "src/widgets/label/lv_label_private.h"
 #include "src/misc/lv_text_private.h"
+#if defined(ESP_PLATFORM) && defined(VMFD_LV_BUILTIN_MEM)
+#include "esp_heap_caps.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#endif
 #include "vmfd_line.h"
 static void squeeze_caps(void);
 
@@ -1368,9 +1373,15 @@ static void draw_report(void) {
     uint32_t span = now - s_dr_since;
     if (span < 120000) return;
     if (s_dr_n) {
-        char t[96];
+        char t[160];
         snprintf(t, sizeof t, "drawing: %lu redraws in %lu s, %lu ms each, longest %lu ms", (unsigned long)s_dr_n, (unsigned long)(span / 1000),
                  (unsigned long)(s_dr_sum / s_dr_n), (unsigned long)s_dr_max);
+#if defined(ESP_PLATFORM) && defined(VMFD_LV_BUILTIN_MEM)
+        // The small boards: how close their memory is to running out.
+        size_t n = strlen(t);
+        snprintf(t + n, sizeof t - n, "; memory %u KB, lowest %u, lent %u, stack %u", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_8BIT) / 1024),
+                 (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT) / 1024), (unsigned)(vmfd_lvmem_most() / 1024), (unsigned)uxTaskGetStackHighWaterMark(NULL));
+#endif
         vmfd_send_log(t);
     }
     s_dr_n = s_dr_sum = s_dr_max = 0;

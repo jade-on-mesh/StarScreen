@@ -12,6 +12,7 @@
 
 #include "vmfd_audio.h"
 #include "vmfd_ui_int.h"
+#include "src/draw/lv_image_decoder_private.h"
 #include "vmfd_line.h"
 
 enum { BOOT_CRT, BOOT_SWEEP, BOOT_TEXT, BOOT_HOLO, BOOT_LCARS, BOOT_LOGO };
@@ -558,6 +559,30 @@ static void sp_line(lv_layer_t *layer, float x1, float y1, float x2, float y2, i
 // (vmfd_splash_word.c, made by tools/make_splash_word.py) tinted here.
 extern const lv_image_dsc_t vmfd_splash_star, vmfd_splash_screen;
 extern const int vmfd_splash_word_w, vmfd_splash_star_x, vmfd_splash_screen_x;
+
+// LVGL's own reader copies a whole mask into memory for every strip it draws: 22 KB, most of what the
+// classic ESP32 boards have left, and with a page built underneath (the bridge connecting during the
+// splash) more than there was. These two are read where they are, in flash.
+static lv_draw_buf_t s_word_buf[2];
+static lv_result_t word_info(lv_image_decoder_t *d, lv_image_decoder_dsc_t *dsc, lv_image_header_t *header) {
+    (void)d;
+    if (dsc->src != &vmfd_splash_star && dsc->src != &vmfd_splash_screen) return LV_RESULT_INVALID;
+    *header = ((const lv_image_dsc_t *)dsc->src)->header;
+    return LV_RESULT_OK;
+}
+static lv_result_t word_open(lv_image_decoder_t *d, lv_image_decoder_dsc_t *dsc) {
+    (void)d;
+    dsc->decoded = &s_word_buf[dsc->src == &vmfd_splash_screen];
+    return LV_RESULT_OK;
+}
+static void word_begin(void) {
+    lv_draw_buf_from_image(&s_word_buf[0], &vmfd_splash_star);
+    lv_draw_buf_from_image(&s_word_buf[1], &vmfd_splash_screen);
+    lv_image_decoder_t *d = lv_image_decoder_create();
+    if (!d) return;
+    lv_image_decoder_set_info_cb(d, word_info);
+    lv_image_decoder_set_open_cb(d, word_open);
+}
 
 static void sp_word_part(lv_layer_t *layer, const lv_image_dsc_t *img, float x, float y, int scale, uint32_t col,
                          lv_opa_t opa, int clip_x2) {
@@ -1217,8 +1242,10 @@ void fx_build(lv_obj_t *content) {
     vmfd_audio_set_volume(g_settings.volume);
     // The StarScreen splash, once per power-on. A rebuild during it (the first theme from the
     // bridge, say) keeps it running on the new layer.
+    if (!s_splashed && vmfd_started_again()) s_splashed = true;   // not the logo again
     if (!s_splashed) {
         s_splashed = true;
+        word_begin();
         set_mode(M_SPLASH, fx_on() ? SPLASH_TOTAL : 1600);
         if (!fx_on()) { s_forced = true; s_forced_p = 0.84f; }   // effects off: a still card, then off
         // The StarScreen jingle, timed to the animation (a short chime with effects off).

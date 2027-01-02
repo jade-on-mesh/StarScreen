@@ -30,6 +30,8 @@ void vmfd_ui_tick(void);
 const uint16_t *vmfd_ui_subscriptions(vmfd_layout_t layout, int *count);  // NULL = all fields
 
 void vmfd_heap_probe(const char *where);
+size_t vmfd_lvmem_most(void);    // the most drawing memory lent from the heap at once (vmfd_lvmem.c)
+bool vmfd_started_again(void);   // this start follows running out of drawing memory
 void vmfd_send_log(const char *t);
 extern volatile const char *g_vmfd_step;
 #ifdef __cplusplus
