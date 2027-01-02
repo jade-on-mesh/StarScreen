@@ -854,7 +854,7 @@ On the **round gauge**, touch for the next reading and hold for the one before: 
 
 ![The keyboard's deck: flying, radio, navigation, a missile warning and a quantum jump](manual/galleon.webp)
 
-StarScreen can run this keyboard's deck and its lights. This is experimental: the deck, the dials and the lights have been tested on a real keyboard, but not yet through a whole flight. Close Corsair's Stream Deck app first, as only one program can have the deck. Then open **Options › Panels**, find **Corsair Galleon 100 SD keyboard**, and switch on **Use the deck** and **Light the keyboard**. StarScreen takes them when the game starts and gives them back when it closes.
+StarScreen can run this keyboard's deck and its lights. This is experimental: the deck, the dials and the lights have been tested on a real keyboard, but not yet through a whole flight. Open **Options › Panels**, find **Corsair Galleon 100 SD keyboard**, and switch on **Use the deck** and **Light the keyboard**. StarScreen takes them when the game starts and gives them back when it closes.
 
 | On the deck | What it does |
 |---|---|
@@ -871,6 +871,8 @@ Some things take the deck over by themselves: a **missile warning** with your de
 The keys glow in your ship's color, or one you pick. The bar on top turns red in danger, blue in quantum and gold when you've landed. When the ship powers on, a wave of light starts on the keyboard and goes on to your panels.
 
 Ask *which key raises the gear?* and your companion lights it up. It works for any command with a key.
+
+Only one program can have the deck. If the **Stream Deck** app is open when you start StarScreen, StarScreen tells you, closes it when you press **OK**, and opens it again when you quit StarScreen. With **Cancel** the app stays open and StarScreen leaves the deck alone.
 
 If the lights around the dials stay one color, Windows is painting over them. Open **Windows Settings › Personalization › Dynamic Lighting** and turn off **Use Dynamic Lighting on my devices**.
 

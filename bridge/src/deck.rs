@@ -1067,6 +1067,10 @@ pub fn let_go() {
 pub fn start(published: watch::Receiver<Published>, actions: mpsc::Sender<ActionRequest>, shared: Shared) {
     // The deck and the lights each have a thread: taking the lights waits, and the deck mustn't.
     let p = published.clone();
+    let _ = std::thread::Builder::new()
+        .name("stream deck app".into())
+        .spawn(move || crate::streamdeck::watch(crate::paths::data_dir(), || CONFIG.lock().expect("deck config").deck, || playing(&p)));
+    let p = published.clone();
     let _ = std::thread::Builder::new().name("deck".into()).spawn(move || run_deck(p, actions, shared));
     let _ = std::thread::Builder::new().name("deck lights".into()).spawn(move || run_lights(published));
 }
@@ -1134,6 +1138,11 @@ fn run_deck(p: watch::Receiver<Published>, actions: mpsc::Sender<ActionRequest>,
             std::thread::sleep(Duration::from_millis(500));
             continue;
         }
+        if crate::streamdeck::IN_THE_WAY.load(Ordering::SeqCst) {
+            note(true, "The Stream Deck app is open. Close it and StarScreen takes the deck.".into());
+            std::thread::sleep(Duration::from_millis(500));
+            continue;
+        }
         match galleon::usb::deck() {
             Ok(mut d) => {
                 note(true, format!("On, firmware {}", d.firmware));
@@ -1169,7 +1178,7 @@ fn hold_deck<P: galleon::device::Pipe>(d: &mut galleon::device::Deck<P>, p: &wat
     let mut moving = false;
     loop {
         let c = CONFIG.lock().expect("deck config").clone();
-        if !c.deck || !playing(p) {
+        if !c.deck || !playing(p) || crate::streamdeck::IN_THE_WAY.load(Ordering::Relaxed) {
             return Ok(());
         }
         if bright != c.brightness {
@@ -1649,6 +1658,7 @@ mod tests {
 
     #[test]
     fn keys_reach_the_game_and_the_app() {
+        crate::streamdeck::IN_THE_WAY.store(false, Ordering::SeqCst);
         let press = |k: usize, on: u8| {
             let mut r = vec![1, 0, 12, 0];
             r.extend((0..12).map(|i| if i == k { on } else { 0 }));

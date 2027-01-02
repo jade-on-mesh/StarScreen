@@ -143,6 +143,7 @@ mod starglance;
 // "StarScreen touchscreens" module (VerseGuide's terms); reading VerseGuide Desktop directly is
 // development-only.
 #[cfg_attr(not(feature = "verseguide-dev"), allow(dead_code))]
+mod streamdeck;
 mod sure;
 mod timers;
 mod tonight;
@@ -3415,6 +3416,7 @@ async fn main() -> Result<()> {
 
     task.abort();
     deck::let_go();
+    streamdeck::reopen(&paths::data_dir());
     // Give the recorder a moment to flush its last chunk.
     tokio::time::sleep(Duration::from_millis(200)).await;
     drop(source);

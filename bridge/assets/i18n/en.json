@@ -1208,7 +1208,7 @@
   "card.deck": "Corsair Galleon 100 SD keyboard",
   "dk.lead": "StarScreen on the keyboard's own deck: 12 keys, the screen above them and both dials. It takes them when Star Citizen starts and gives them back when it closes.",
   "dk.deck": "Use the deck",
-  "dk.deck_note": "Close the Stream Deck app first: only one program can have the deck. If the lights around the dials keep their own color, turn off Dynamic Lighting in Windows Settings, under Personalization.",
+  "dk.deck_note": "Only one program can have the deck. If the Stream Deck app is open, StarScreen offers to close it, and opens it again when you quit StarScreen. If the lights around the dials keep their own color, turn off Dynamic Lighting in Windows Settings, under Personalization.",
   "dk.lights": "Light the keyboard",
   "dk.lights_note": "Every key in one color, and the bar on top follows the game: red in danger, blue in quantum, gold when landed. Your own lighting comes back when the game closes.",
   "dk.bright": "Deck brightness",

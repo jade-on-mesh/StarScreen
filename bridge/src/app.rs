@@ -917,6 +917,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             json_ok(&stream, &json!({"ok": true}))?;
             std::thread::sleep(Duration::from_millis(200));
             crate::deck::let_go();
+            crate::streamdeck::reopen(&data_dir());
             crate::localllm::stop();
             std::process::exit(0);
         }
