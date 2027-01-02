@@ -34,7 +34,7 @@
 https://github.com/user-attachments/assets/46030190-a861-448c-a184-61660e2cb519
 
 <p align="center">
-  <img src="docs/img/starscreen-2.0-at-a-glance.png" width="100%" alt="StarScreen 3.0.0 at a glance: the panels, any screen, cockpit feel, navigation, quantum travel, combat warnings, the voice companion, lore, trade, resources, your ship, the logbook, crew, accessibility, privacy, and nine radio stations, with the audio panel from the old Drake Cutlass Black commercial beside StarScreen's Radio page">
+  <img src="docs/img/starscreen-2.0-at-a-glance.png" width="100%" alt="StarScreen 3.0.1 at a glance: the panels, any screen, cockpit feel, navigation, quantum travel, combat warnings, the voice companion, lore, trade, resources, your ship, the logbook, crew, accessibility, privacy, and nine radio stations, with the audio panel from the old Drake Cutlass Black commercial beside StarScreen's Radio page">
 </p>
 <p align="center">
   <img src="docs/img/DRAK-NAV-800.jpg" width="30%" alt="Navigation, Drake theme">
@@ -108,6 +108,13 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 - **Friends.** Share places, tonight's plan and short messages with people you choose. A place a friend shares is one touch from being your destination or a stop on your plan. It works on the WING page, in the app and by voice: *share this spot with my friends as good mining*, *what did my friends share*, *who's online*. Your group meets on a small server one of you runs: a switch in StarScreen, a Windows PC, or a Raspberry Pi ([how to set one up](docs/FRIENDS_SERVER.md)). What you share is encrypted on your PC, and nothing from the game's telemetry goes along.
 - **Corsair Galleon 100 SD (experimental).** Not tried on a real keyboard yet, so it's off until you turn it on. StarScreen runs the keyboard's deck and lights: twelve keys and a screen that follow the flight, both dials, your companion on a talk key, the quantum tunnel across the keys, and your decoy and noise keys when a missile comes. The lights take your ship's color, turn red in danger, and pass the power-up wave on to your panels. Everything goes back to normal when the game closes.
 - **"Which key raises the gear?"** Your companion tells you, and lights it on the Galleon.
+
+## New in 3.0.1
+
+- **The 4.0" and 2.8" CYD start properly.** They could freeze partway through the StarScreen logo, mostly after an update, and need unplugging and plugging back in, sometimes more than once. StarScreen was connecting while the logo was still being drawn, and the two together used up the panel's drawing memory.
+- **Busy pages no longer run out of memory on the CYDs.** The Navigation and Settings pages, and sometimes Wing, could do so in many themes. The panel now borrows spare memory for them.
+- **A CYD that does run out starts itself again** instead of freezing, and says so in StarScreen's log.
+- **Fixed a CYD crash right after connecting.**
 
 ## New in 2.0.26
 
