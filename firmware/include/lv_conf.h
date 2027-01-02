@@ -38,7 +38,11 @@
 #define LV_USE_DRAW_SW_ASM 255   // LV_DRAW_SW_ASM_CUSTOM: our own blending
 #define LV_DRAW_SW_ASM_CUSTOM_INCLUDE "vmfd_blend.h"
 #define LV_DRAW_SW_SHADOW_CACHE_SIZE 0
-#define LV_DRAW_SW_CIRCLE_CACHE_SIZE 8
+#ifdef VMFD_LV_BUILTIN_MEM
+  #define LV_DRAW_SW_CIRCLE_CACHE_SIZE 4   // (up to a few KB each, which these boards don't have)
+#else
+  #define LV_DRAW_SW_CIRCLE_CACHE_SIZE 8
+#endif
 #define LV_GRADIENT_MAX_STOPS 3
 
 #define LV_USE_LOG 0

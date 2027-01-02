@@ -12,7 +12,13 @@
 #include "esp_heap_caps.h"
 #define TAKE(n) heap_caps_malloc(n, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)
 #else
-#define TAKE(n) malloc(n)
+// (On a PC, VMFD_HEAP_KB makes it as tight as on a board.)
+static size_t s_out;
+static void *take(size_t n) {
+    const char *kb = getenv("VMFD_HEAP_KB");
+    return kb && s_out + n > (size_t)atoi(kb) * 1024 ? NULL : malloc(n);
+}
+#define TAKE(n) take(n)
 #endif
 
 // Each loan: a mark and its size, and in a list, so a pointer is known for what it is.

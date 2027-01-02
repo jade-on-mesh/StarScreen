@@ -161,4 +161,4 @@ static void board_set_brightness(LGFX &lcd, uint8_t pct) {
 #else
 #define BOARD_TOUCH_NEEDS_CAL 1
 #endif
-#define BOARD_DRAW_LINES 30
+#define BOARD_DRAW_LINES 20   // 38 KB for the two: at 30 the board had 6 KB left for everything else

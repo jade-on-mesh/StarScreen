@@ -26,14 +26,22 @@ typedef struct {
     union {
         float f;
         int32_t i;
-        int64_t l;
-        float f4[4];
-    } v;
+    } v;        // (the few longer ones, i64 and f32x4, are in s_wide)
 } slot_t;
+typedef union { int64_t l; float f4[4]; } wide_t;
 
-// On the heap (allocated at start with the text pool): 13 KB the ESP32 without PSRAM can't spare
+// On the heap (allocated at start with the text pool): 7 KB the ESP32 without PSRAM can't spare
 // in static memory.
 static slot_t *s_slots;
+static wide_t *s_wide;   // in the fields' order
+static bool is_wide(int i) { return VMFD_FIELDS[i].type == VT_I64 || VMFD_FIELDS[i].type == VT_F32X4; }
+static wide_t *wide_of(int i) {
+    static wide_t none;
+    if (!s_wide) return &none;
+    int n = 0;
+    for (int k = 0; k < i; k++) n += is_wide(k);   // (a dozen of them, read a few times a second)
+    return &s_wide[n];
+}
 // Text values live in a pool allocated at start, one slot per text field (kept off the static
 // memory, which the ESP32 without PSRAM has little of).
 static char (*s_str_pool)[VMFD_STR_MAX];
@@ -42,6 +50,11 @@ static char s_str_none[VMFD_STR_MAX];
 
 static void str_pool_init(void) {
     if (!s_slots) s_slots = calloc(VMFD_FIELD_COUNT, sizeof *s_slots);
+    if (!s_wide) {
+        int w = 0;
+        for (int i = 0; i < VMFD_FIELD_COUNT; i++) w += is_wide(i);
+        s_wide = calloc((size_t)(w ? w : 1), sizeof *s_wide);
+    }
     if (s_str_pool) return;
     int n = 0;
     for (int i = 0; i < VMFD_FIELD_COUNT; i++) {
@@ -85,7 +98,7 @@ bool vmfd_get_f(uint16_t id, float *out) {
     switch (VMFD_FIELDS[i].type) {
         case VT_F32: *out = s->v.f; return true;
         case VT_I32: case VT_U8: case VT_BOOL: *out = (float)s->v.i; return true;
-        case VT_I64: *out = (float)s->v.l; return true;
+        case VT_I64: *out = (float)wide_of(i)->l; return true;
         default: return false;
     }
 }
@@ -97,7 +110,7 @@ bool vmfd_get_i(uint16_t id, int32_t *out) {
     switch (VMFD_FIELDS[i].type) {
         case VT_I32: case VT_U8: case VT_BOOL: *out = s->v.i; return true;
         case VT_F32: *out = (int32_t)s->v.f; return true;
-        case VT_I64: *out = (int32_t)s->v.l; return true;
+        case VT_I64: *out = (int32_t)wide_of(i)->l; return true;
         default: return false;
     }
 }
@@ -106,7 +119,7 @@ bool vmfd_get_l(uint16_t id, int64_t *out) {
     const slot_t *s = slot(id);
     int i = index_of(id);
     if (!s) return false;
-    if (VMFD_FIELDS[i].type == VT_I64) { *out = s->v.l; return true; }
+    if (VMFD_FIELDS[i].type == VT_I64) { *out = wide_of(i)->l; return true; }
     int32_t v;
     if (vmfd_get_i(id, &v)) { *out = v; return true; }
     return false;
@@ -128,7 +141,7 @@ const char *vmfd_get_s(uint16_t id) {
 int vmfd_get_f4(uint16_t id, float out[4]) {
     int i = index_of(id);
     if (i < 0 || !s_slots || !s_slots[i].present || VMFD_FIELDS[i].type != VT_F32X4) return 0;
-    for (int k = 0; k < s_slots[i].n; k++) out[k] = s_slots[i].v.f4[k];
+    for (int k = 0; k < s_slots[i].n; k++) out[k] = wide_of(i)->f4[k];
     return s_slots[i].n;
 }
 
@@ -296,6 +309,7 @@ static void apply_state(const uint8_t *p, size_t len) {
         o += 3;
         int i = index_of(id);
         slot_t tmp = {0};
+        wide_t wide = {0};
         char str[VMFD_STR_MAX];
         str[0] = 0;
         size_t need = 0;
@@ -315,9 +329,9 @@ static void apply_state(const uint8_t *p, size_t len) {
                 case VT_BOOL: case VT_U8: tmp.v.i = p[o]; break;
                 case VT_I32: tmp.v.i = (int32_t)rd_u32(p + o); break;
                 case VT_F32: { uint32_t u = rd_u32(p + o); memcpy(&tmp.v.f, &u, 4); break; }
-                case VT_I64: { uint64_t lo = rd_u32(p + o), hi = rd_u32(p + o + 4); tmp.v.l = (int64_t)(lo | (hi << 32)); break; }
+                case VT_I64: { uint64_t lo = rd_u32(p + o), hi = rd_u32(p + o + 4); wide.l = (int64_t)(lo | (hi << 32)); break; }
                 case VT_STR: { size_t n = p[o]; if (n > VMFD_STR_MAX - 1) n = VMFD_STR_MAX - 1; memcpy(str, p + o + 1, n); str[n] = 0; break; }
-                case VT_F32X4: { tmp.n = p[o] > 4 ? 4 : p[o]; for (int q = 0; q < tmp.n; q++) { uint32_t u = rd_u32(p + o + 1 + 4 * q); memcpy(&tmp.v.f4[q], &u, 4); } break; }
+                case VT_F32X4: { tmp.n = p[o] > 4 ? 4 : p[o]; for (int q = 0; q < tmp.n; q++) { uint32_t u = rd_u32(p + o + 1 + 4 * q); memcpy(&wide.f4[q], &u, 4); } break; }
             }
         }
         o += need;
@@ -327,6 +341,7 @@ static void apply_state(const uint8_t *p, size_t len) {
         if (!s_slots) continue;
         if (type == VT_STR && s_str_slot[i] < 0) continue;   // no room for this one here
         s_slots[i] = tmp;
+        if (type != 0 && is_wide(i)) *wide_of(i) = wide;
         if (type == VT_STR) memcpy(str_of(i), str, VMFD_STR_MAX);
     }
     s_generation++;
