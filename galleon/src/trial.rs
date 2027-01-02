@@ -103,7 +103,7 @@ fn the_deck<P: Pipe>(d: &mut Option<Deck<P>>, who: &mut dyn Person, r: &mut Stri
     draw(k, &FLYING, false)?;
     let _ = writeln!(r, "A whole page, sent to stay: {} ms", t.elapsed().as_millis());
     for (dial, c) in [(0, BLUE), (1, AMBER)] {
-        k.ring(dial, [c; 4])?;
+        k.ring(dial, [c; proto::RING])?;
     }
     ask(d, who, r, "Do the screen and all 12 keys show StarScreen's Flying page, sharp and the right way up?", || Ok(()))?;
     ask(d, who, r, "Is the left dial's ring blue and the right one's amber?", || Ok(()))?;
@@ -112,7 +112,7 @@ fn the_deck<P: Pipe>(d: &mut Option<Deck<P>>, who: &mut dyn Person, r: &mut Stri
     let k = d.as_mut().expect("a deck");
     draw(k, &NUMBERS, false)?;
     for dial in 0..2 {
-        k.ring(dial, [OFF; 4])?;
+        k.ring(dial, [OFF; proto::RING])?;
     }
     who.say("\nPress every key on the deck, 1 to 12. Each turns green. (Or press Enter here to skip.)");
     let mut seen = [false; 12];
@@ -155,7 +155,7 @@ fn the_deck<P: Pipe>(d: &mut Option<Deck<P>>, who: &mut dyn Person, r: &mut Stri
             if !did[dial][what] {
                 did[dial][what] = true;
                 let c = if did[dial].iter().all(|x| *x) { GREEN } else { AMBER };
-                k.ring(dial, [c; 4])?;
+                k.ring(dial, [c; proto::RING])?;
             }
         }
     }
@@ -167,13 +167,13 @@ fn the_deck<P: Pipe>(d: &mut Option<Deck<P>>, who: &mut dyn Person, r: &mut Stri
         who.say("\nA single light now goes round each ring.");
         let mut round = |k: &mut Deck<P>| -> Result<(), Error> {
             if next <= Instant::now() {
-                next = Instant::now() + Duration::from_millis(350);
+                next = Instant::now() + Duration::from_millis(250);
                 for dial in 0..2 {
-                    let mut c = [OFF; 4];
+                    let mut c = [OFF; proto::RING];
                     c[at] = BLUE;
                     k.ring(dial, c)?;
                 }
-                at = (at + 1) % 4;
+                at = (at + 1) % proto::RING;
             }
             Ok(())
         };
@@ -325,6 +325,115 @@ pub fn run<P: Pipe, L: Pipe>(who: &mut dyn Person, deck: Result<Deck<P>, Error>,
     r
 }
 
+/// Asks for a word or two, keeping the deck awake.
+fn tell<P: Pipe>(d: &mut Deck<P>, who: &mut dyn Person, r: &mut String, q: &str) -> Step<()> {
+    who.say(&format!("\n  {q}"));
+    loop {
+        if who.leaving() {
+            return Err(Stop::Leaving);
+        }
+        if let Some(a) = who.heard() {
+            let _ = writeln!(r, "{q} -> {}", a.trim());
+            return Ok(());
+        }
+        d.poll(50)?;
+    }
+}
+
+/// The second round: which light of the rings is which, and how fast the deck can go on taking pictures.
+pub fn second<P: Pipe>(who: &mut dyn Person, mut open: impl FnMut() -> Result<Deck<P>, Error>) -> String {
+    let mut r = String::new();
+    let mut d = match open() {
+        Ok(d) => Some(d),
+        Err(e) => {
+            who.say(&format!("The deck: {e}."));
+            let _ = writeln!(r, "[NO] Deck: {e}");
+            return r;
+        }
+    };
+    let _ = writeln!(r, "Deck firmware: {}", d.as_ref().expect("a deck").firmware);
+    match rings(&mut d, who, &mut r).and_then(|()| speeds(&mut d, who, &mut r, &mut open)) {
+        Ok(()) => {}
+        Err(Stop::Leaving) => r += "Stopped early.\n",
+        Err(Stop::Broke(e)) => {
+            who.say(&format!("The deck stopped: {e}."));
+            let _ = writeln!(r, "[NO] Deck stopped: {e}");
+        }
+    }
+    if let Some(d) = &mut d {
+        d.release();
+    }
+    r
+}
+
+fn rings<P: Pipe>(d: &mut Option<Deck<P>>, who: &mut dyn Person, r: &mut String) -> Step<()> {
+    let k = d.as_mut().expect("a deck");
+    k.brightness(80)?;
+    draw(k, &FLYING, false)?;
+    for (dial, c) in [(0, BLUE), (1, AMBER)] {
+        k.ring(dial, [c; proto::RING])?;
+    }
+    ask(d, who, r, "Is the WHOLE ring around the left dial blue, and the whole right one amber?", || Ok(()))?;
+    let k = d.as_mut().expect("a deck");
+    who.say("\nNow one light at a time. Say which dial and where, like a clock: L12 is the left dial's top, R3 the right dial's right side. Type - if nothing is lit.");
+    for at in [0, 1, 12, 13] {
+        for dial in 0..2 {
+            k.ring(dial, [OFF; proto::RING])?;
+        }
+        k.ring_raw(at, GREEN)?;
+        tell(k, who, r, &format!("Light {at}: where is the green one?"))?;
+    }
+    for dial in 0..2 {
+        k.ring(dial, std::array::from_fn(|i| if i == 0 { GREEN } else if i == 3 { RED } else { OFF }))?;
+    }
+    ask(d, who, r, "Do both dials show green at the top and red on the right (3 o'clock)?", || Ok(())).map(|_| ())
+}
+
+fn speeds<P: Pipe>(d: &mut Option<Deck<P>>, who: &mut dyn Person, r: &mut String, open: &mut dyn FnMut() -> Result<Deck<P>, Error>) -> Step<()> {
+    who.say("\nNow about two and a half minutes of pictures, at StarScreen's own speeds and then faster. Nothing to do. If the deck stops, this starts it again.");
+    // (Name, whole deck or only the screen, milliseconds from one to the next, seconds.)
+    for (what, whole, every, secs) in [("whole deck, 8 a second", true, 125, 40), ("screen, 7 a second", false, 150, 30), ("whole deck, 12 a second", true, 83, 40), ("whole deck, flat out", true, 0, 15), ("screen, flat out", false, 0, 20)] {
+        who.say(&format!("  {what}..."));
+        let (t, mut n, mut worst, mut slow) = (Instant::now(), 0u32, 0u128, 0u32);
+        while t.elapsed() < Duration::from_secs(secs) && n < 2000 {
+            if who.leaving() {
+                return Err(Stop::Leaving);
+            }
+            let k = d.as_mut().expect("a deck");
+            let one = Instant::now();
+            let s = if n % 2 == 0 { &RADIO } else { &FLYING };
+            let done = if whole { draw(k, s, true) } else { k.screen(s.screen, true) };
+            let took = one.elapsed().as_millis();
+            n += 1;
+            worst = worst.max(took);
+            slow += u32::from(took > 250);
+            let rest = u64::max(every, 1).saturating_sub(took as u64);
+            if let Err(e) = done.and_then(|()| k.poll(rest).map(|_| ())) {
+                let _ = writeln!(r, "[NO] {what}: stopped at picture {n}, after {:.1} s: {e}", t.elapsed().as_secs_f32());
+                who.say("  It stopped. Starting it again...");
+                // Closed before it's opened again.
+                *d = None;
+                let back = Instant::now();
+                loop {
+                    match open() {
+                        Ok(k) => break *d = Some(k),
+                        Err(e) if back.elapsed() > Duration::from_secs(30) => return Err(e.into()),
+                        Err(_) if who.leaving() => return Err(Stop::Leaving),
+                        Err(_) => std::thread::sleep(Duration::from_millis(500)),
+                    }
+                }
+                let k = d.as_mut().expect("a deck");
+                draw(k, &FLYING, false)?;
+                let _ = writeln!(r, "  Started again after {:.1} s", back.elapsed().as_secs_f32());
+                break;
+            }
+        }
+        let _ = writeln!(r, "{what}: {n} pictures in {:.0} s, slowest {worst} ms, {slow} over 250 ms", t.elapsed().as_secs_f32());
+    }
+    draw(d.as_mut().expect("a deck"), &QUANTUM, false)?;
+    ask(d, who, r, "Does the deck now show the quantum tunnel, on the screen and every key?", || Ok(())).map(|_| ())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -351,6 +460,9 @@ mod tests {
                 for x in [[1, 1, 0], [1, 0xff, 0], [1, 0, 1], [1, 0, 0xff], [0, 1, 0], [0, 0, 1]] {
                     b.out.push_back(vec![1, 3, 3, 0, x[0], x[1], x[2]]);
                 }
+            }
+            if l.contains("where is the green") {
+                self.answers.push("L12");
             }
             if l.contains("(y or n") {
                 self.answers.push("y all good");
@@ -382,6 +494,16 @@ mod tests {
         assert!(r.contains("Keys felt: 12 of 12") && r.contains("Lights given back: yes"), "{r}");
         assert!(k.0.borrow().frames > 0);
         assert_eq!((d.0.borrow().ours, k.0.borrow().mode, k.0.borrow().open), (false, 1, false));
+    }
+
+    /// Leaves as the pictures start, which would take minutes.
+    #[test]
+    fn the_second_round() {
+        let deck = Fake::new();
+        let mut me = Me { board: deck.clone(), said: vec![], answers: vec![], leave_at: 9 };
+        let r = second(&mut me, || Deck::new(deck.clone()));
+        assert!(!r.contains("[NO]") && r.contains("Light 13: where is the green one? -> L12") && r.contains("Stopped early"), "{r}");
+        assert!(!deck.0.borrow().ours);
     }
 
     #[test]

@@ -1143,8 +1143,9 @@ fn run_deck(p: watch::Receiver<Published>, actions: mpsc::Sender<ActionRequest>,
                 crate::companion::DECK_TALK.store(false, Ordering::Relaxed);
                 HELD.fetch_sub(1, Ordering::SeqCst);
                 if let Err(e) = r {
+                    // (Opened again in a moment, and drawn from scratch.)
                     note(true, capital(&e.to_string()));
-                    std::thread::sleep(Duration::from_secs(3));
+                    std::thread::sleep(Duration::from_secs(1));
                 }
             }
             Err(e) => {
@@ -1202,8 +1203,9 @@ fn hold_deck<P: galleon::device::Pipe>(d: &mut galleon::device::Deck<P>, p: &wat
         let k = ui.keys(show, &e);
 
         if show == Show::Quantum && e.sure.is_none() {
-            // (Twelve times a second: drawing it mustn't cost the game anything.)
-            let wait = Duration::from_millis(83).saturating_sub(drawn.elapsed());
+            // (Eight times a second: it mustn't cost the game anything, and a real deck took 14 at most
+            // and stalled when it was given no rest.)
+            let wait = Duration::from_millis(125).saturating_sub(drawn.elapsed());
             std::thread::sleep(wait);
             drawn = Instant::now();
             let (sc, ks) = tunnel(&e, if is(s, id::QT_THEME_COLORS) { [t.accent, t.text, t.ok] } else { [0x4c9dff, 0x8fe3f2, 0xc9b3ff] });
@@ -1222,9 +1224,9 @@ fn hold_deck<P: galleon::device::Pipe>(d: &mut galleon::device::Deck<P>, p: &wat
                     keys[i] = want;
                 }
             }
-            // The ship turns and the music moves: ten times a second at most.
+            // The ship turns and the music moves: seven times a second at most.
             let lively = matches!(show, Show::Page(Page::Fly | Page::Radio) | Show::Missile);
-            if drawn.elapsed() >= Duration::from_millis(100) {
+            if drawn.elapsed() >= Duration::from_millis(150) {
                 drawn = Instant::now();
                 let j = draw_screen(show, &ui, &e, &t).jpeg(85);
                 if j != screen {
@@ -1257,7 +1259,7 @@ fn hold_deck<P: galleon::device::Pipe>(d: &mut galleon::device::Deck<P>, p: &wat
         for i in 0..2 {
             if rings[i] != Some(want[i]) {
                 rings[i] = Some(want[i]);
-                d.ring(i, [bytes(want[i]); 4])?;
+                d.ring(i, [bytes(want[i]); proto::RING])?;
             }
         }
 

@@ -16,7 +16,7 @@ pub struct Board {
     pub waiting: HashMap<u8, ((u16, u16), Vec<u8>)>,
     pub keys: HashMap<u8, Vec<u8>>,
     pub screen: Vec<u8>,
-    pub rings: [[u8; 3]; 8],
+    pub rings: [[u8; 3]; 24],
     // The lights.
     pub firmware: [u8; 3],
     pub mode: u8,

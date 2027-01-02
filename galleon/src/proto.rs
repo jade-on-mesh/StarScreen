@@ -43,10 +43,19 @@ pub fn brightness(percent: u8) -> Feature {
     feature(&[0x03, 0x08, percent.min(100)])
 }
 
+/// Lights around a dial. (Twelve, as node-elgato-stream-deck has it. Others say four, which left the
+/// left dial dark on a real keyboard.)
+pub const RING: usize = 12;
+
 /// One light of a dial's ring: dial 0 left, 1 right; light 0 the top one, then clockwise.
 pub fn ring(dial: usize, light: usize, c: [u8; 3]) -> Feature {
-    const AT: [[u8; 4]; 2] = [[5, 4, 7, 6], [3, 2, 1, 0]];
-    feature(&[0x03, 0x24, AT[dial & 1][light & 3], c[0], c[1], c[2]])
+    let light = light % RING;
+    ring_raw(if dial == 0 { RING + light } else { (light + RING / 2) % RING }, c)
+}
+
+/// By the deck's own number, 0 to 23.
+pub fn ring_raw(at: usize, c: [u8; 3]) -> Feature {
+    feature(&[0x03, 0x24, (at % (2 * RING)) as u8, c[0], c[1], c[2]])
 }
 
 /// Image reports are always this long, zeros after the picture.
@@ -320,8 +329,8 @@ mod tests {
     #[test]
     fn deck_reports() {
         assert_eq!(&keep_alive()[..3], &[3, 0x27, 0]);
-        assert_eq!(&ring(0, 0, [1, 2, 3])[..6], &[3, 0x24, 5, 1, 2, 3]);
-        assert_eq!(&ring(1, 3, [1, 2, 3])[..6], &[3, 0x24, 0, 1, 2, 3]);
+        assert_eq!(&ring(0, 0, [1, 2, 3])[..6], &[3, 0x24, 12, 1, 2, 3]);
+        assert_eq!(&ring(1, 3, [1, 2, 3])[..6], &[3, 0x24, 9, 1, 2, 3]);
         let j: Vec<u8> = (0..2500u32).map(|i| i as u8).collect();
         let k = key_image(7, &j);
         assert_eq!((k.len(), k.iter().all(|r| r.len() == 1024)), (3, true));

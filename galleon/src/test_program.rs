@@ -95,11 +95,13 @@ fn main() {
         }
     });
     println!("StarScreen: Corsair Galleon 100 SD test, version {}\n", env!("CARGO_PKG_VERSION"));
-    println!("This draws on the keyboard's deck, lights its keys, and asks what you see. About five minutes.");
+    // "all" after its name: the first round again, lights and all.
+    let all = std::env::args().any(|a| a == "all");
+    println!("Round two: the lights around the dials, and how fast the deck takes pictures. About four minutes.");
     println!("It never opens the part of the keyboard that carries typing, and saves nothing on the keyboard.");
     println!("If anything looks stuck afterwards, unplug the keyboard and plug it back in.\n");
 
-    let mut report = format!("StarScreen Galleon test {}\n", env!("CARGO_PKG_VERSION"));
+    let mut report = format!("StarScreen Galleon test {}, round two\n", env!("CARGO_PKG_VERSION"));
     let others = win::others();
     let _ = writeln!(report, "Also running: {}", if others.is_empty() { "nothing that uses the keyboard".into() } else { others.join(", ") });
     if !others.is_empty() {
@@ -127,8 +129,8 @@ fn main() {
     }
     println!("Starting...");
     let mut who = Console(rx);
-    report += &trial::run(&mut who, usb::deck(), usb::lights);
-    let to = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("galleon-report.txt"))).unwrap_or_else(|| "galleon-report.txt".into());
+    report += &if all { trial::run(&mut who, usb::deck(), usb::lights) } else { trial::second(&mut who, usb::deck) };
+    let to = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("galleon-report-2.txt"))).unwrap_or_else(|| "galleon-report-2.txt".into());
     println!("\n---------------- Report ----------------\n{report}----------------------------------------");
     match std::fs::write(&to, report.replace('\n', "\r\n")) {
         Ok(()) => println!("\nSaved as {}. Send that file to Claude.", to.display()),

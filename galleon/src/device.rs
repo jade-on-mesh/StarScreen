@@ -117,8 +117,14 @@ impl<P: Pipe> Deck<P> {
         self.send(&proto::screen_image(x, y, w, h, jpeg), moving)
     }
 
-    /// A dial's four lights, from the top, clockwise.
-    pub fn ring(&mut self, dial: usize, colors: [[u8; 3]; 4]) -> Result<()> {
+    /// One light by the deck's own number, to find out which it is.
+    pub fn ring_raw(&mut self, at: usize, c: [u8; 3]) -> Result<()> {
+        self.keep_alive()?;
+        self.feature(&proto::ring_raw(at, c))
+    }
+
+    /// A dial's lights, from the top, clockwise.
+    pub fn ring(&mut self, dial: usize, colors: [[u8; 3]; proto::RING]) -> Result<()> {
         self.keep_alive()?;
         for (i, c) in colors.into_iter().enumerate() {
             self.feature(&proto::ring(dial, i, c))?;
@@ -319,8 +325,8 @@ mod tests {
         assert!(f.0.borrow().screen.is_empty(), "one behind, as on the real one");
         d.screen(s, true).unwrap();
         assert_eq!(f.0.borrow().screen, s);
-        d.ring(0, [[1, 1, 1], [2, 2, 2], [3, 3, 3], [4, 4, 4]]).unwrap();
-        assert_eq!(f.0.borrow().rings[5], [1, 1, 1]);
+        d.ring(0, std::array::from_fn(|i| [i as u8 + 1; 3])).unwrap();
+        assert_eq!((f.0.borrow().rings[12], f.0.borrow().rings[23]), ([1; 3], [12; 3]));
         d.release();
         assert!(!f.0.borrow().ours);
     }
